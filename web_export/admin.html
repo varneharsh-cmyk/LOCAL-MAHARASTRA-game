@@ -60,13 +60,6 @@
 </head>
 <body>
   <div class="container">
-    <div id="configWarning" class="notice err hidden" style="display:flex; flex-direction:column; gap:8px;">
-      <div id="configWarningText">⚠️ FIREBASE_API_KEY secret missing! Set FIREBASE_API_KEY in environment secrets or paste it below to connect.</div>
-      <div class="row">
-        <input id="manualApiKeyInput" class="input" style="flex:1;" type="password" placeholder="Paste FIREBASE_API_KEY (if no bundler)" />
-        <button id="saveManualApiKeyBtn" class="btn btn-gold">Connect Firebase</button>
-      </div>
-    </div>
 
     <!-- 1. Immediate Admin Login Screen -->
     <div id="adminLoginScreen" class="card" style="max-width:460px; margin:36px auto; width:100%;">
@@ -195,75 +188,24 @@
     const DEFAULT_ADMIN_PASS = "123456";
 
     // =========================================================================
-    // 2. FIREBASE REALTIME DATABASE CONFIG (apiKey read from FIREBASE_API_KEY):
+    // 2. FIREBASE REALTIME DATABASE CONFIG (Direct Static Browser Config):
     // =========================================================================
-    function extractFirebaseApiKey(raw) {
-      const s = String(raw || "").trim();
-      if (!s) return "";
-      const snippetMatch = s.match(/apiKey\s*:\s*["']([^"']+)["']/);
-      return (snippetMatch ? snippetMatch[1] : s).trim();
-    }
-
-    const rawEnvFirebaseApiKey =
-      (typeof import.meta !== "undefined" &&
-        import.meta.env &&
-        (import.meta.env.VITE_FIREBASE_API_KEY || import.meta.env.FIREBASE_API_KEY)) ||
-      (typeof process !== "undefined" &&
-        process.env &&
-        (process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY)) ||
-      (typeof window !== "undefined" && window.FIREBASE_API_KEY) ||
-      localStorage.getItem("lm_firebase_api_key") ||
-      "";
-
     const firebaseConfig = {
-      apiKey: extractFirebaseApiKey(rawEnvFirebaseApiKey),
-      authDomain: "firebaseapp.com",
+      apiKey: "BEp4dN2ZQsdA1QgxLwHFus15_K2ytVy6RSZNLYgNpWi1um6et10ySTYDrZpyvwbrf7uBXfGB2fJwpTTLXpDNz3w",
+      authDomain: "https://firebaseapp.com",
       databaseURL: "https://local-maharastra-default-rtdb.firebaseio.com/",
       projectId: "local-maharastra",
       storageBucket: "local-maharastra.firebasestorage.app",
       messagingSenderId: "434383642643",
-      appId: "1:434383642643:web:6c920bcd720784f7c5dfe6",
-      measurementId: "G-H76LMVFBCT"
+      appId: "1:434383642643:web:6c920bcd720784f7c5dfe6"
     };
 
     const $ = (id) => document.getElementById(id);
     const clearEl = (el) => { while (el.firstChild) el.removeChild(el.firstChild); };
     const formatRs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 
-    function isPlaceholderValue(val) {
-      const s = String(val || "").trim();
-      return !s || s.startsWith("YOUR_") || s.startsWith("PASTE_YOUR_") || s.startsWith("यहाँ_");
-    }
-
-    let db = null;
-    try {
-      const hasValidKey = !isPlaceholderValue(firebaseConfig.apiKey);
-      const hasValidDbUrl =
-        !isPlaceholderValue(firebaseConfig.databaseURL) &&
-        /^https:\/\/.+/i.test(String(firebaseConfig.databaseURL || "").trim());
-
-      if (!hasValidKey || !hasValidDbUrl) {
-        $("configWarningText").textContent =
-          "⚠️ FIREBASE_API_KEY secret is not injected in this static browser context. Set FIREBASE_API_KEY in environment secrets or paste it below to connect.";
-        $("configWarning").classList.remove("hidden");
-      } else {
-        const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-        db = getDatabase(app, firebaseConfig.databaseURL.trim());
-        $("configWarning").classList.add("hidden");
-      }
-    } catch (err) {
-      console.error("Firebase initialization failed:", err);
-      $("configWarningText").textContent = `⚠️ Firebase initialization error: ${err?.message || "Invalid firebaseConfig"}`;
-      $("configWarning").classList.remove("hidden");
-      db = null;
-    }
-
-    $("saveManualApiKeyBtn").onclick = () => {
-      const entered = extractFirebaseApiKey($("manualApiKeyInput").value);
-      if (!entered) return;
-      localStorage.setItem("lm_firebase_api_key", entered);
-      window.location.reload();
-    };
+    const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const db = getDatabase(app, firebaseConfig.databaseURL.trim());
 
     async function sha256Hex(text) {
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
