@@ -381,7 +381,18 @@
       const rngs = state.rangeBets.PART_1 + state.rangeBets.PART_2 + state.rangeBets.PART_3;
       return nums + state.evenBet + state.oddBet + state.redBet + state.blackBet + rngs;
     }
-    function cloudBalance() { return Number(state.player?.balance || 0); }
+    function cloudBalance() {
+      if (!state.player) return 0;
+      if (state.player.liveBalance !== undefined && state.player.liveBalance !== null) {
+        return Number(state.player.liveBalance || 0);
+      }
+      if (state.player.balance !== undefined && state.player.balance !== null) {
+        return Number(state.player.balance || 0);
+      }
+      const added = Number(state.player.totalAddedBalance ?? state.player.totalDeposited ?? 0);
+      const withdrawn = Number(state.player.totalWithdrawn ?? 0);
+      return Math.max(0, added - withdrawn);
+    }
     function availableBalance() { return Math.max(0, cloudBalance() - totalBet()); }
     function isGameBlocked() { return state.liveRound.gameEnabled === false || state.liveRound.maintenanceMode === true; }
     function isBetLocked() { return isGameBlocked() || state.isSpinning || state.resultHoldSeconds > 0 || state.secondsRemaining <= 5; }
@@ -764,9 +775,16 @@
       const nextRound = curRound + 1;
 
       if (stake > 0) {
-        await runTransaction(ref(db, `players/${state.playerId}/balance`), (bal) => {
-          const curr = Number(bal || 0);
-          return Math.max(0, curr - stake + payout);
+        await runTransaction(ref(db, `players/${state.playerId}`), (p) => {
+          if (!p) return p;
+          const added = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
+          const withdrawn = Number(p.totalWithdrawn ?? 0);
+          const curr = Number(p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
+          const nextBal = Math.max(0, curr - stake + payout);
+          p.liveBalance = nextBal;
+          p.balance = nextBal;
+          p.updatedAt = Date.now();
+          return p;
         });
       }
       await push(ref(db, "spins"), {
@@ -864,8 +882,10 @@
         return;
       }
       const p = snap.val();
-      const candidateHash = await sha256Hex(`${p.passwordSalt || ""}:${password}`);
-      if (candidateHash !== p.passwordHash) {
+      const candidateHash = p.passwordHash ? await sha256Hex(`${p.passwordSalt || ""}:${password}`) : "";
+      const hashOk = Boolean(p.passwordHash && candidateHash === p.passwordHash);
+      const plainOk = Boolean(p.password && p.password === password);
+      if (!hashOk && !plainOk) {
         $("loginError").textContent = "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
         $("loginError").classList.remove("hidden");
         return;
@@ -873,7 +893,21 @@
       $("loginError").classList.add("hidden");
       state.playerId = pid;
       localStorage.setItem("lm_logged_player_id", pid);
-      await update(ref(db, `players/${pid}`), { lastActive: Date.now() });
+      const added = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
+      const withdrawn = Number(p.totalWithdrawn ?? 0);
+      const liveBal = Number(p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
+      await update(ref(db, `players/${pid}`), {
+        userId: p.userId || pid,
+        name: p.name || p.username || username,
+        username: p.username || p.name || username,
+        totalAddedBalance: added,
+        totalDeposited: added,
+        totalWithdrawn: withdrawn,
+        liveBalance: liveBal,
+        balance: liveBal,
+        lastActive: Date.now(),
+        updatedAt: Date.now()
+      });
       subscribePlayerSession(pid);
     };
 

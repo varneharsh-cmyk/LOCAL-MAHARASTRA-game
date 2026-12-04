@@ -25,7 +25,7 @@
       min-height: 100vh;
       padding: 14px;
     }
-    .container { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .container { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
     .hidden { display: none !important; }
     .card {
       background: var(--card); border: 1px solid var(--border);
@@ -40,22 +40,68 @@
       border: none; border-radius: 10px; min-height: 44px; padding: 10px 14px;
       font-weight: 800; cursor: pointer; font-size: 13px;
     }
+    .btn-sm {
+      border: none; border-radius: 8px; min-height: 36px; padding: 6px 10px;
+      font-weight: 800; cursor: pointer; font-size: 12px;
+    }
     .btn-gold { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #090c0b; }
     .btn-green { background: var(--green); color: #fff; }
     .btn-red { background: var(--red); color: #fff; }
     .btn-dark { background: var(--elevated); color: var(--cream); border: 1px solid var(--border); }
+    .btn-dark.active { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #090c0b; }
     .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .kpi { background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
     .kpi-num { font-family: monospace; font-size: 24px; font-weight: 900; color: var(--gold-bright); }
     .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .tab.active { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #090c0b; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: var(--elevated); border: 1px solid var(--border); }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; background: var(--elevated); border: 1px solid var(--border); display: inline-flex; align-items: center; gap: 4px; }
     .badge.live { background: #14532d; color: #86efac; border-color: #22c55e; }
     .badge.locked { background: #7f1d1d; color: #fecaca; border-color: #ef4444; }
-    .player-card { background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
     .notice { padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; background: #14532d; border: 1px solid #22c55e; color: #dcfce7; }
     .notice.err { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .search-wrap {
+      display: flex; gap: 8px; align-items: center; background: var(--elevated);
+      border: 1px solid var(--border); border-radius: 12px; padding: 4px 10px;
+    }
+    .search-wrap input {
+      flex: 1; background: transparent; border: none; color: var(--cream);
+      min-height: 40px; font-size: 14px; outline: none;
+    }
+    .table-wrap {
+      width: 100%; overflow-x: auto; border: 1px solid var(--border);
+      border-radius: 12px; background: var(--elevated);
+    }
+    .user-table {
+      width: 100%; border-collapse: collapse; min-width: 820px; font-size: 13px;
+    }
+    .user-table thead th {
+      background: #0c1511; color: var(--gold-bright); text-align: left;
+      padding: 12px 10px; border-bottom: 1px solid var(--border); font-size: 12px;
+      text-transform: uppercase; letter-spacing: 0.4px; white-space: nowrap;
+    }
+    .user-table tbody td {
+      padding: 11px 10px; border-bottom: 1px solid rgba(212, 175, 55, 0.16);
+      vertical-align: middle;
+    }
+    .user-table tbody tr:last-child td { border-bottom: none; }
+    .user-table tbody tr:hover { background: rgba(212, 175, 55, 0.05); }
+    .mono { font-family: monospace; font-weight: 800; }
+    .pass-cell { display: flex; align-items: center; gap: 6px; }
+    .pass-text {
+      font-family: monospace; font-size: 13px; background: #0c1511;
+      border: 1px solid rgba(212, 175, 55, 0.22); border-radius: 6px; padding: 4px 8px;
+      min-width: 84px; display: inline-block;
+    }
+    .amt-added { color: #86efac; }
+    .amt-withdrawn { color: #fca5a5; }
+    .amt-live { color: var(--gold-bright); font-size: 15px; }
+    .actions-cell { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
+    .amt-input {
+      width: 92px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0c1511; color: var(--cream); padding: 6px 8px; font-size: 13px;
+    }
+    .empty-row { text-align: center; padding: 24px !important; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -77,7 +123,7 @@
         <div class="row" style="justify-content:space-between;">
           <div>
             <h2>LOCAL MAHARASHTRA — Super Admin Panel</h2>
-            <p style="font-size:12px; color:var(--muted);">Real-Time Firebase Sync • Game ON/OFF, Maintenance, Players & Results</p>
+            <p style="font-size:12px; color:var(--muted);">Real-Time Firebase Sync • User Management, Balances, Passwords & Results</p>
           </div>
           <button id="lockLogoutBtn" class="btn btn-red">🔒 Lock / Logout</button>
         </div>
@@ -85,14 +131,14 @@
 
       <!-- 3 Live User Status KPI Cards -->
       <div class="kpi-grid">
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">👥 Total Created IDs</div><div class="kpi-num" id="kpiTotal">0</div></div>
+        <div class="kpi"><div style="font-size:12px; color:var(--muted);">👥 Total Registered Users</div><div class="kpi-num" id="kpiTotal">0</div></div>
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">🟢 Live Online (≤25s)</div><div class="kpi-num" id="kpiLive" style="color:#4ade80;">0</div></div>
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">⚫ Offline Users</div><div class="kpi-num" id="kpiOffline" style="color:#9ca3af;">0</div></div>
       </div>
 
       <div class="tabs">
         <button class="btn btn-dark tab active" data-tab="monitor">Live Monitor</button>
-        <button class="btn btn-dark tab" data-tab="ledger">Players & Wallet</button>
+        <button class="btn btn-dark tab" data-tab="ledger">Users & Wallet</button>
         <button class="btn btn-dark tab" data-tab="settings">Game & Maintenance</button>
       </div>
 
@@ -115,21 +161,50 @@
         <div id="monitorNotice" class="notice hidden"></div>
       </div>
 
-      <!-- Tab 2: Players & Wallet Management -->
+      <!-- Tab 2: Real-Time User Management Dashboard -->
       <div id="tabLedger" class="card hidden">
-        <h3>👤 Create Player ID & Password (Strict ₹0 Balance)</h3>
+        <h3>👤 Register New User ID & Password (Starts at ₹0)</h3>
         <div class="row">
-          <input id="newPlayerName" class="input" style="flex:1;" type="text" placeholder="Player ID Name (2–32 chars)" />
-          <input id="newPlayerPass" class="input" style="flex:1;" type="password" placeholder="Player Password (4+ chars)" />
-          <button id="createPlayerBtn" class="btn btn-gold">Create Player (₹0)</button>
+          <input id="newPlayerName" class="input" style="flex:1;" type="text" placeholder="User Name / User ID (2–32 chars)" />
+          <input id="newPlayerPass" class="input" style="flex:1;" type="password" placeholder="User Password (4+ chars)" />
+          <button id="createPlayerBtn" class="btn btn-gold">Register User (₹0)</button>
         </div>
-        <div class="row">
-          <button class="btn btn-dark filter-btn active" data-filter="ALL">All</button>
-          <button class="btn btn-dark filter-btn" data-filter="LIVE">Live Only</button>
-          <button class="btn btn-dark filter-btn" data-filter="OFFLINE">Offline Only</button>
+
+        <hr style="border-color:var(--border);" />
+        <div class="row" style="justify-content:space-between;">
+          <h3>📊 Live User Management & Balance Ledger</h3>
+          <div class="row">
+            <button class="btn btn-dark filter-btn active" data-filter="ALL">All</button>
+            <button class="btn btn-dark filter-btn" data-filter="LIVE">Live Only</button>
+            <button class="btn btn-dark filter-btn" data-filter="OFFLINE">Offline Only</button>
+          </div>
         </div>
+
+        <!-- Search Bar at Top of User Table -->
+        <div class="search-wrap">
+          <span style="color:var(--gold-bright); font-size:15px;">🔍</span>
+          <input id="playerSearchInput" type="search" placeholder="Search users by Name or User ID…" autocomplete="off" />
+          <button id="clearSearchBtn" class="btn-sm btn-dark hidden">Clear</button>
+        </div>
+
         <div id="ledgerNotice" class="notice hidden"></div>
-        <div id="playersList" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+        <!-- Real-Time User Table -->
+        <div class="table-wrap">
+          <table class="user-table" aria-label="Registered Users Management Table">
+            <thead>
+              <tr>
+                <th>User Name / User ID</th>
+                <th>Password</th>
+                <th>Total Added Balance</th>
+                <th>Total Withdrawn</th>
+                <th>Live Balance</th>
+                <th>Actions (Add / Withdraw)</th>
+              </tr>
+            </thead>
+            <tbody id="playersTableBody"></tbody>
+          </table>
+        </div>
       </div>
 
       <!-- Tab 3: Game ON/OFF, Maintenance Mode, APK Link & Admin Credentials -->
@@ -215,7 +290,33 @@
       return username.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 64);
     }
 
-    const adminState = { players: [], roundBets: [], liveRound: {}, filter: "ALL" };
+    const adminState = {
+      players: [],
+      roundBets: [],
+      liveRound: {},
+      filter: "ALL",
+      searchQuery: "",
+      revealedPasswords: new Set(),
+      amountDrafts: new Map()
+    };
+
+    function getUserDisplayName(p) {
+      return String(p.name || p.username || p.id || "Unknown").trim();
+    }
+    function getUserDisplayId(p) {
+      return String(p.userId || p.id || "").trim();
+    }
+    function getTotalAdded(p) {
+      return Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
+    }
+    function getTotalWithdrawn(p) {
+      return Number(p.totalWithdrawn ?? 0);
+    }
+    function getLiveBalance(p) {
+      if (p.liveBalance !== undefined && p.liveBalance !== null) return Number(p.liveBalance);
+      if (p.balance !== undefined && p.balance !== null) return Number(p.balance);
+      return Math.max(0, getTotalAdded(p) - getTotalWithdrawn(p));
+    }
 
     function renderLockState() {
       const unlocked = localStorage.getItem("lm_admin_session") === "active";
@@ -285,6 +386,23 @@
       return ms > 0 && (Date.now() - ms) <= 25000;
     }
 
+    function updateLiveBadgesOnly() {
+      const total = adminState.players.length;
+      const live = adminState.players.filter(isPlayerLive).length;
+      $("kpiTotal").textContent = String(total);
+      $("kpiLive").textContent = String(live);
+      $("kpiOffline").textContent = String(total - live);
+
+      const byId = new Map(adminState.players.map((p) => [p.id, p]));
+      document.querySelectorAll("[data-status-pid]").forEach((badge) => {
+        const p = byId.get(badge.dataset.statusPid);
+        if (!p) return;
+        const isLive = isPlayerLive(p);
+        badge.className = `badge${isLive ? " live" : ""}`;
+        badge.textContent = isLive ? "🟢 LIVE" : "⚫ OFFLINE";
+      });
+    }
+
     function renderPlayers() {
       const total = adminState.players.length;
       const live = adminState.players.filter(isPlayerLive).length;
@@ -292,45 +410,163 @@
       $("kpiLive").textContent = String(live);
       $("kpiOffline").textContent = String(total - live);
 
-      const list = $("playersList");
-      clearEl(list);
-      const filtered = adminState.players.filter((p) => {
-        if (adminState.filter === "LIVE") return isPlayerLive(p);
-        if (adminState.filter === "OFFLINE") return !isPlayerLive(p);
-        return true;
-      });
-      if (!filtered.length) { list.textContent = "No players found."; return; }
+      const tbody = $("playersTableBody");
+      clearEl(tbody);
+
+      const query = adminState.searchQuery.trim().toLowerCase();
+      const filtered = adminState.players
+        .slice()
+        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+        .filter((p) => {
+          if (adminState.filter === "LIVE" && !isPlayerLive(p)) return false;
+          if (adminState.filter === "OFFLINE" && isPlayerLive(p)) return false;
+          if (!query) return true;
+          const name = getUserDisplayName(p).toLowerCase();
+          const uid = getUserDisplayId(p).toLowerCase();
+          const pid = String(p.id || "").toLowerCase();
+          return name.includes(query) || uid.includes(query) || pid.includes(query);
+        });
+
+      if (!filtered.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 6;
+        td.className = "empty-row";
+        td.textContent = query
+          ? `No registered users match "${adminState.searchQuery.trim()}".`
+          : "No registered users found.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
 
       filtered.forEach((p) => {
-        const card = document.createElement("div");
-        card.className = "player-card";
-        const top = document.createElement("div");
-        top.className = "row"; top.style.justifyContent = "space-between";
-        const title = document.createElement("strong");
-        title.textContent = `${p.username} — ${formatRs(p.balance)}`;
-        const badge = document.createElement("span");
+        const tr = document.createElement("tr");
         const isLive = isPlayerLive(p);
-        badge.className = `badge${isLive ? " live" : ""}`;
-        badge.textContent = isLive ? "🟢 LIVE" : "⚫ OFFLINE";
-        top.append(title, badge);
+        const totalAdded = getTotalAdded(p);
+        const totalWithdrawn = getTotalWithdrawn(p);
+        const liveBalance = getLiveBalance(p);
+        const savedPass = String(p.password || "");
+        const isRevealed = adminState.revealedPasswords.has(p.id);
 
-        const row = document.createElement("div");
-        row.className = "row";
+        // Column 1: User Name / User ID + Live Status
+        const tdUser = document.createElement("td");
+        const nameEl = document.createElement("div");
+        nameEl.style.fontWeight = "800";
+        nameEl.style.color = "var(--cream)";
+        nameEl.textContent = getUserDisplayName(p);
+
+        const idRow = document.createElement("div");
+        idRow.className = "row";
+        idRow.style.marginTop = "4px";
+        const idEl = document.createElement("span");
+        idEl.style.fontSize = "11px";
+        idEl.style.color = "var(--muted)";
+        idEl.style.fontFamily = "monospace";
+        idEl.textContent = `ID: ${getUserDisplayId(p)}`;
+
+        const badge = document.createElement("span");
+        badge.className = `badge${isLive ? " live" : ""}`;
+        badge.dataset.statusPid = p.id;
+        badge.textContent = isLive ? "🟢 LIVE" : "⚫ OFFLINE";
+        idRow.append(idEl, badge);
+        tdUser.append(nameEl, idRow);
+
+        // Column 2: Password with Quick Show / Hide Toggle
+        const tdPass = document.createElement("td");
+        const passWrap = document.createElement("div");
+        passWrap.className = "pass-cell";
+        const passVal = document.createElement("span");
+        passVal.className = "pass-text";
+        passVal.textContent = savedPass
+          ? (isRevealed ? savedPass : "••••••")
+          : "Hashed Only";
+
+        if (savedPass) {
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = "btn-sm btn-dark";
+          toggleBtn.textContent = isRevealed ? "🙈 Hide" : "👁 Show";
+          toggleBtn.onclick = () => {
+            if (adminState.revealedPasswords.has(p.id)) {
+              adminState.revealedPasswords.delete(p.id);
+            } else {
+              adminState.revealedPasswords.add(p.id);
+            }
+            renderPlayers();
+          };
+          passWrap.append(passVal, toggleBtn);
+        } else {
+          passWrap.appendChild(passVal);
+        }
+        tdPass.appendChild(passWrap);
+
+        // Column 3: Total Added Balance
+        const tdAdded = document.createElement("td");
+        tdAdded.className = "mono amt-added";
+        tdAdded.textContent = formatRs(totalAdded);
+
+        // Column 4: Total Withdrawn
+        const tdWithdrawn = document.createElement("td");
+        tdWithdrawn.className = "mono amt-withdrawn";
+        tdWithdrawn.textContent = formatRs(totalWithdrawn);
+
+        // Column 5: Live Balance
+        const tdLive = document.createElement("td");
+        tdLive.className = "mono amt-live";
+        tdLive.textContent = formatRs(liveBalance);
+
+        // Column 6: Actions (+ Add Balance / - Withdraw / Settle ₹0)
+        const tdActions = document.createElement("td");
+        const actWrap = document.createElement("div");
+        actWrap.className = "actions-cell";
+
         const amtInput = document.createElement("input");
-        amtInput.className = "input"; amtInput.style.maxWidth = "130px";
-        amtInput.type = "number"; amtInput.min = "1"; amtInput.placeholder = "₹ Amount";
+        amtInput.className = "amt-input";
+        amtInput.type = "number";
+        amtInput.min = "1";
+        amtInput.placeholder = "₹ Amt";
+        amtInput.value = adminState.amountDrafts.get(p.id) || "";
+        amtInput.oninput = () => {
+          adminState.amountDrafts.set(p.id, amtInput.value);
+        };
+
         const depBtn = document.createElement("button");
-        depBtn.className = "btn btn-green"; depBtn.textContent = "+ Deposit";
-        depBtn.onclick = () => adjustBalance(p.id, Number(amtInput.value), true);
+        depBtn.type = "button";
+        depBtn.className = "btn-sm btn-green";
+        depBtn.textContent = "+ Add";
+        depBtn.onclick = async () => {
+          const ok = await adjustBalance(p.id, Number(amtInput.value), true);
+          if (ok) {
+            adminState.amountDrafts.delete(p.id);
+            amtInput.value = "";
+          }
+        };
+
         const wdBtn = document.createElement("button");
-        wdBtn.className = "btn btn-red"; wdBtn.textContent = "- Withdraw";
-        wdBtn.onclick = () => adjustBalance(p.id, Number(amtInput.value), false);
+        wdBtn.type = "button";
+        wdBtn.className = "btn-sm btn-red";
+        wdBtn.textContent = "- Withdraw";
+        wdBtn.onclick = async () => {
+          const ok = await adjustBalance(p.id, Number(amtInput.value), false);
+          if (ok) {
+            adminState.amountDrafts.delete(p.id);
+            amtInput.value = "";
+          }
+        };
+
         const zeroBtn = document.createElement("button");
-        zeroBtn.className = "btn btn-dark"; zeroBtn.textContent = "Settle ₹0";
+        zeroBtn.type = "button";
+        zeroBtn.className = "btn-sm btn-dark";
+        zeroBtn.textContent = "₹0";
+        zeroBtn.title = "Settle Live Balance to ₹0";
         zeroBtn.onclick = () => settleZero(p.id);
-        row.append(amtInput, depBtn, wdBtn, zeroBtn);
-        card.append(top, row);
-        list.appendChild(card);
+
+        actWrap.append(amtInput, depBtn, wdBtn, zeroBtn);
+        tdActions.appendChild(actWrap);
+
+        tr.append(tdUser, tdPass, tdAdded, tdWithdrawn, tdLive, tdActions);
+        tbody.appendChild(tr);
       });
     }
 
@@ -362,52 +598,103 @@
     }
 
     async function adjustBalance(pid, amount, isDeposit) {
-      if (!db || !(amount > 0)) return;
+      if (!db || !(amount > 0)) {
+        showBanner("ledgerNotice", "Enter a valid positive ₹ amount.", true);
+        return false;
+      }
       try {
         await runTransaction(ref(db, `players/${pid}`), (p) => {
           if (!p) return p;
-          const bal = Number(p.balance || 0);
+          const prevAdded = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
+          const prevWithdrawn = Number(p.totalWithdrawn ?? 0);
+          const prevLive = Number(p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
+
           if (isDeposit) {
-            p.balance = bal + amount;
-            p.totalDeposited = Number(p.totalDeposited || 0) + amount;
+            const nextAdded = prevAdded + amount;
+            const nextLive = prevLive + amount;
+            p.totalAddedBalance = nextAdded;
+            p.totalDeposited = nextAdded;
+            p.liveBalance = nextLive;
+            p.balance = nextLive;
           } else {
-            if (bal < amount) throw new Error("Insufficient player balance");
-            p.balance = bal - amount;
-            p.totalWithdrawn = Number(p.totalWithdrawn || 0) + amount;
+            if (prevLive < amount) throw new Error(`Insufficient Live Balance (${formatRs(prevLive)})`);
+            const nextWithdrawn = prevWithdrawn + amount;
+            const nextLive = prevLive - amount;
+            p.totalWithdrawn = nextWithdrawn;
+            p.liveBalance = nextLive;
+            p.balance = nextLive;
           }
+          p.updatedAt = Date.now();
           return p;
         });
-        showBanner("ledgerNotice", "✅ Player balance updated live!");
-      } catch (e) { showBanner("ledgerNotice", e.message, true); }
+        showBanner(
+          "ledgerNotice",
+          isDeposit
+            ? `✅ Added ${formatRs(amount)} to Total Added Balance & Live Balance!`
+            : `✅ Withdrawn ${formatRs(amount)} — Live Balance & Total Withdrawn updated live!`
+        );
+        return true;
+      } catch (e) {
+        showBanner("ledgerNotice", e.message || "Balance update failed", true);
+        return false;
+      }
     }
 
     async function settleZero(pid) {
       if (!db) return;
-      await runTransaction(ref(db, `players/${pid}`), (p) => {
-        if (!p) return p;
-        const bal = Number(p.balance || 0);
-        p.totalWithdrawn = Number(p.totalWithdrawn || 0) + bal;
-        p.balance = 0;
-        return p;
-      });
-      showBanner("ledgerNotice", "🧹 Balance settled to ₹0!");
+      try {
+        await runTransaction(ref(db, `players/${pid}`), (p) => {
+          if (!p) return p;
+          const prevAdded = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
+          const prevWithdrawn = Number(p.totalWithdrawn ?? 0);
+          const prevLive = Number(p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
+          const nextWithdrawn = prevWithdrawn + prevLive;
+          p.totalWithdrawn = nextWithdrawn;
+          p.liveBalance = 0;
+          p.balance = 0;
+          p.updatedAt = Date.now();
+          return p;
+        });
+        showBanner("ledgerNotice", "🧹 Live Balance settled to ₹0 and added to Total Withdrawn!");
+      } catch (e) {
+        showBanner("ledgerNotice", e.message || "Failed to settle balance", true);
+      }
     }
 
     $("createPlayerBtn").onclick = async () => {
       if (!db) return;
       const name = $("newPlayerName").value.trim();
       const pass = $("newPlayerPass").value;
-      if (name.length < 2 || pass.length < 4) return showBanner("ledgerNotice", "Enter username (2+) & password (4+)", true);
+      if (name.length < 2 || pass.length < 4) {
+        return showBanner("ledgerNotice", "Enter User Name/ID (2+ chars) & Password (4+ chars)", true);
+      }
       const pid = derivePlayerId(name);
-      if ((await get(ref(db, `players/${pid}`))).exists()) return showBanner("ledgerNotice", "Player ID already exists!", true);
+      if (!pid) return showBanner("ledgerNotice", "Invalid User ID characters.", true);
+      if ((await get(ref(db, `players/${pid}`))).exists()) {
+        return showBanner("ledgerNotice", `User ID '${pid}' already exists!`, true);
+      }
       const salt = crypto.randomUUID();
       const hash = await sha256Hex(`${salt}:${pass}`);
+      const now = Date.now();
       await set(ref(db, `players/${pid}`), {
-        username: name, passwordSalt: salt, passwordHash: hash,
-        balance: 0, totalDeposited: 0, totalWithdrawn: 0, lastActive: 0, createdAt: Date.now()
+        userId: pid,
+        name: name,
+        username: name,
+        password: pass,
+        passwordSalt: salt,
+        passwordHash: hash,
+        totalAddedBalance: 0,
+        totalDeposited: 0,
+        totalWithdrawn: 0,
+        liveBalance: 0,
+        balance: 0,
+        lastActive: 0,
+        createdAt: now,
+        updatedAt: now
       });
-      $("newPlayerName").value = ""; $("newPlayerPass").value = "";
-      showBanner("ledgerNotice", `✅ Created '${name}' with strict ₹0 balance!`);
+      $("newPlayerName").value = "";
+      $("newPlayerPass").value = "";
+      showBanner("ledgerNotice", `✅ Registered '${name}' (ID: ${pid}) with ₹0 balance!`);
     };
 
     $("lockNumberBtn").onclick = async () => {
@@ -467,6 +754,19 @@
       };
     });
 
+    $("playerSearchInput").addEventListener("input", (e) => {
+      adminState.searchQuery = e.target.value;
+      $("clearSearchBtn").classList.toggle("hidden", !adminState.searchQuery.trim());
+      renderPlayers();
+    });
+
+    $("clearSearchBtn").onclick = () => {
+      adminState.searchQuery = "";
+      $("playerSearchInput").value = "";
+      $("clearSearchBtn").classList.add("hidden");
+      renderPlayers();
+    };
+
     if (db) {
       onValue(ref(db, "players"), (snap) => {
         adminState.players = snap.exists() ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })) : [];
@@ -494,7 +794,7 @@
       });
     }
 
-    setInterval(renderPlayers, 5000);
+    setInterval(updateLiveBadgesOnly, 5000);
     renderLockState();
   </script>
 </body>

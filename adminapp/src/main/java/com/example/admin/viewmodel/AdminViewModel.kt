@@ -46,6 +46,7 @@ data class AdminUiState(
   val topBetNumbers: List<NumberBetSummary> = emptyList(),
   val userStatusCounts: UserStatusCounts = UserStatusCounts(),
   val playerFilter: PlayerStatusFilter = PlayerStatusFilter.ALL,
+  val playerSearchQuery: String = "",
   val roundSecondsRemaining: Int = 30,
   val evaluationEpochMs: Long = System.currentTimeMillis(),
 )
@@ -148,6 +149,10 @@ class AdminViewModel(
 
   fun setPlayerFilter(filter: PlayerStatusFilter) {
     _uiState.update { it.copy(playerFilter = filter) }
+  }
+
+  fun setPlayerSearchQuery(query: String) {
+    _uiState.update { it.copy(playerSearchQuery = query.take(64)) }
   }
 
   fun syncFromRemote(silent: Boolean = false) {
@@ -263,10 +268,15 @@ class AdminViewModel(
       AdminPlayer(
         id = playerId,
         username = cleanName,
+        userId = playerId,
+        name = cleanName,
+        password = rawPassword,
         passwordHash = hash,
         passwordSalt = salt,
         balance = 0L,
+        liveBalance = 0L,
         totalDeposited = 0L,
+        totalAddedBalance = 0L,
         totalWithdrawn = 0L,
         lastActiveMs = 0L,
         createdAtMs = now,
@@ -290,21 +300,27 @@ class AdminViewModel(
       return
     }
     val existing = _uiState.value.players.firstOrNull { it.id == playerId } ?: return
-    if (!isDeposit && amount > existing.balance) {
-      showNotice("Cannot withdraw more than current balance (${AdminDomainRules.formatRupees(existing.balance)}).", isError = true)
+    if (!isDeposit && amount > existing.liveBalance) {
+      showNotice("Cannot withdraw more than current Live Balance (${AdminDomainRules.formatRupees(existing.liveBalance)}).", isError = true)
       return
     }
     val now = System.currentTimeMillis()
     val updated =
       if (isDeposit) {
+        val nextLive = existing.liveBalance + amount
+        val nextAdded = existing.totalAddedBalance + amount
         existing.copy(
-          balance = existing.balance + amount,
-          totalDeposited = existing.totalDeposited + amount,
+          balance = nextLive,
+          liveBalance = nextLive,
+          totalDeposited = nextAdded,
+          totalAddedBalance = nextAdded,
           updatedAtMs = now,
         )
       } else {
+        val nextLive = existing.liveBalance - amount
         existing.copy(
-          balance = existing.balance - amount,
+          balance = nextLive,
+          liveBalance = nextLive,
           totalWithdrawn = existing.totalWithdrawn + amount,
           updatedAtMs = now,
         )
@@ -325,7 +341,7 @@ class AdminViewModel(
 
   fun settleToZero(playerId: String) {
     val existing = _uiState.value.players.firstOrNull { it.id == playerId } ?: return
-    if (existing.balance == 0L) {
+    if (existing.liveBalance == 0L) {
       showNotice("${existing.username} is already at ₹0.")
       return
     }
@@ -333,7 +349,8 @@ class AdminViewModel(
     val updated =
       existing.copy(
         balance = 0L,
-        totalWithdrawn = existing.totalWithdrawn + existing.balance,
+        liveBalance = 0L,
+        totalWithdrawn = existing.totalWithdrawn + existing.liveBalance,
         updatedAtMs = now,
       )
     val updatedPlayers = _uiState.value.players.map { if (it.id == playerId) updated else it }

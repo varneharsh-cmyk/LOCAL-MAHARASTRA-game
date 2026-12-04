@@ -44,10 +44,15 @@ data class AdminAppRelease(
 data class AdminPlayer(
   val id: String,
   val username: String,
+  val userId: String = id,
+  val name: String = username,
+  val password: String = "",
   val passwordHash: String = "",
   val passwordSalt: String = "",
   val balance: Long = 0L,
+  val liveBalance: Long = balance,
   val totalDeposited: Long = 0L,
+  val totalAddedBalance: Long = totalDeposited,
   val totalWithdrawn: Long = 0L,
   val lastActiveMs: Long = 0L,
   val createdAtMs: Long = 0L,
@@ -154,6 +159,35 @@ object AdminDomainRules {
       }
       .sortedWith(compareByDescending<NumberBetSummary> { it.totalAmount }.thenBy { it.number })
       .take(3)
+  }
+
+  fun computeLiveBalance(
+    totalAddedBalance: Long,
+    totalWithdrawn: Long,
+    gameNetDelta: Long = 0L,
+  ): Long = (totalAddedBalance - totalWithdrawn + gameNetDelta).coerceAtLeast(0L)
+
+  fun filterPlayers(
+    players: List<AdminPlayer>,
+    filter: PlayerStatusFilter,
+    searchQuery: String,
+    nowMs: Long,
+  ): List<AdminPlayer> {
+    val cleanQuery = searchQuery.trim().lowercase(Locale.US)
+    return players.filter { player ->
+      val statusMatches =
+        when (filter) {
+          PlayerStatusFilter.ALL -> true
+          PlayerStatusFilter.LIVE_ONLY -> isPlayerLive(player.lastActiveMs, nowMs)
+          PlayerStatusFilter.OFFLINE_ONLY -> !isPlayerLive(player.lastActiveMs, nowMs)
+        }
+      if (!statusMatches) return@filter false
+      if (cleanQuery.isEmpty()) return@filter true
+      player.name.lowercase(Locale.US).contains(cleanQuery) ||
+        player.username.lowercase(Locale.US).contains(cleanQuery) ||
+        player.userId.lowercase(Locale.US).contains(cleanQuery) ||
+        player.id.lowercase(Locale.US).contains(cleanQuery)
+    }
   }
 }
 
@@ -355,15 +389,33 @@ class AdminRealtimeRepository(
       while (keys.hasNext()) {
         val id = keys.next()
         val p = playersObj.optJSONObject(id) ?: continue
+        val usernameVal = p.optString("username", p.optString("name", id)).ifBlank { id }
+        val nameVal = p.optString("name", usernameVal).ifBlank { usernameVal }
+        val userIdVal = p.optString("userId", id).ifBlank { id }
+        val addedVal =
+          (if (p.has("totalAddedBalance")) p.optLong("totalAddedBalance", 0L)
+          else p.optLong("totalDeposited", 0L)).coerceAtLeast(0L)
+        val withdrawnVal = p.optLong("totalWithdrawn", 0L).coerceAtLeast(0L)
+        val liveVal =
+          when {
+            p.has("liveBalance") -> p.optLong("liveBalance", 0L)
+            p.has("balance") -> p.optLong("balance", 0L)
+            else -> AdminDomainRules.computeLiveBalance(addedVal, withdrawnVal)
+          }.coerceAtLeast(0L)
         players.add(
           AdminPlayer(
             id = id,
-            username = p.optString("username", id),
+            username = usernameVal,
+            userId = userIdVal,
+            name = nameVal,
+            password = p.optString("password", ""),
             passwordHash = p.optString("passwordHash", ""),
             passwordSalt = p.optString("passwordSalt", ""),
-            balance = p.optLong("balance", 0L).coerceAtLeast(0L),
-            totalDeposited = p.optLong("totalDeposited", 0L).coerceAtLeast(0L),
-            totalWithdrawn = p.optLong("totalWithdrawn", 0L).coerceAtLeast(0L),
+            balance = liveVal,
+            liveBalance = liveVal,
+            totalDeposited = addedVal,
+            totalAddedBalance = addedVal,
+            totalWithdrawn = withdrawnVal,
             lastActiveMs = p.optLong("lastActive", 0L).coerceAtLeast(0L),
             createdAtMs = p.optLong("createdAt", 0L).coerceAtLeast(0L),
             updatedAtMs = p.optLong("updatedAt", 0L).coerceAtLeast(0L),
@@ -444,11 +496,16 @@ class AdminRealtimeRepository(
 
   private fun serializePlayer(p: AdminPlayer): JSONObject =
     JSONObject().apply {
+      put("userId", p.userId.ifBlank { p.id })
+      put("name", p.name.ifBlank { p.username })
       put("username", p.username)
+      put("password", p.password)
       put("passwordHash", p.passwordHash)
       put("passwordSalt", p.passwordSalt)
-      put("balance", p.balance)
-      put("totalDeposited", p.totalDeposited)
+      put("liveBalance", p.liveBalance)
+      put("balance", p.liveBalance)
+      put("totalAddedBalance", p.totalAddedBalance)
+      put("totalDeposited", p.totalAddedBalance)
       put("totalWithdrawn", p.totalWithdrawn)
       put("lastActive", p.lastActiveMs)
       put("createdAt", p.createdAtMs)

@@ -18,12 +18,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,10 +44,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.admin.data.AdminDomainRules
 import com.example.admin.data.AdminPlayer
@@ -50,6 +57,7 @@ import com.example.admin.data.PlayerStatusFilter
 import com.example.admin.data.UserStatusCounts
 import com.example.admin.ui.adminFieldColors
 import com.example.admin.ui.theme.CreamText
+import com.example.admin.ui.theme.CrimsonBright
 import com.example.admin.ui.theme.CrimsonTile
 import com.example.admin.ui.theme.EmeraldBright
 import com.example.admin.ui.theme.EmeraldFelt
@@ -68,8 +76,10 @@ fun AdminPlayersTab(
   players: List<AdminPlayer>,
   counts: UserStatusCounts,
   filter: PlayerStatusFilter,
+  searchQuery: String,
   evaluationEpochMs: Long,
   onSelectFilter: (PlayerStatusFilter) -> Unit,
+  onSearchQueryChange: (String) -> Unit,
   onCreatePlayer: (username: String, password: String) -> Unit,
   onDeposit: (playerId: String, amount: String) -> Unit,
   onWithdraw: (playerId: String, amount: String) -> Unit,
@@ -78,6 +88,7 @@ fun AdminPlayersTab(
   var usernameInput by remember { mutableStateOf("") }
   var passwordInput by remember { mutableStateOf("") }
   val amountInputs = remember { mutableStateMapOf<String, String>() }
+  val passwordVisibility = remember { mutableStateMapOf<String, Boolean>() }
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     // Create Player Card (₹0 Starting Balance)
@@ -93,14 +104,14 @@ fun AdminPlayersTab(
         verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Text(
-          text = "Create Player ID (Starts at ₹0)",
+          text = "Register User ID (Starts at ₹0)",
           style = MaterialTheme.typography.titleSmall,
           color = GoldBright,
         )
         OutlinedTextField(
           value = usernameInput,
           onValueChange = { if (it.length <= 32) usernameInput = it },
-          label = { Text("Player Username (e.g. Rahul99)") },
+          label = { Text("User Name / User ID (e.g. Rahul99)") },
           singleLine = true,
           colors = adminFieldColors(),
           shape = RoundedCornerShape(12.dp),
@@ -109,7 +120,7 @@ fun AdminPlayersTab(
         OutlinedTextField(
           value = passwordInput,
           onValueChange = { if (it.length <= 64) passwordInput = it },
-          label = { Text("Player Login Password (4+ chars)") },
+          label = { Text("User Password (4+ chars)") },
           singleLine = true,
           visualTransformation = PasswordVisualTransformation(),
           colors = adminFieldColors(),
@@ -138,10 +149,42 @@ fun AdminPlayersTab(
         ) {
           Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(8.dp))
-          Text("Create Player ID (₹0)", fontWeight = FontWeight.ExtraBold)
+          Text("Register User ID (₹0)", fontWeight = FontWeight.ExtraBold)
         }
       }
     }
+
+    // Search Bar at top of User Management Table
+    OutlinedTextField(
+      value = searchQuery,
+      onValueChange = onSearchQueryChange,
+      label = { Text("Search users by Name or User ID") },
+      singleLine = true,
+      leadingIcon = {
+        Icon(
+          imageVector = Icons.Filled.Search,
+          contentDescription = null,
+          tint = GoldBright,
+        )
+      },
+      trailingIcon = {
+        if (searchQuery.isNotEmpty()) {
+          IconButton(
+            onClick = { onSearchQueryChange("") },
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Close,
+              contentDescription = "Clear search",
+              tint = MutedGoldText,
+            )
+          }
+        }
+      },
+      colors = adminFieldColors(),
+      shape = RoundedCornerShape(12.dp),
+      modifier = Modifier.fillMaxWidth().testTag("admin_player_search_input"),
+    )
 
     // Filter Pills
     Row(
@@ -169,14 +212,8 @@ fun AdminPlayersTab(
     }
 
     val filtered =
-      remember(players, filter, evaluationEpochMs) {
-        when (filter) {
-          PlayerStatusFilter.ALL -> players
-          PlayerStatusFilter.LIVE_ONLY ->
-            players.filter { AdminDomainRules.isPlayerLive(it.lastActiveMs, evaluationEpochMs) }
-          PlayerStatusFilter.OFFLINE_ONLY ->
-            players.filter { !AdminDomainRules.isPlayerLive(it.lastActiveMs, evaluationEpochMs) }
-        }
+      remember(players, filter, searchQuery, evaluationEpochMs) {
+        AdminDomainRules.filterPlayers(players, filter, searchQuery, evaluationEpochMs)
       }
 
     if (filtered.isEmpty()) {
@@ -191,8 +228,11 @@ fun AdminPlayersTab(
       ) {
         Text(
           text =
-            if (players.isEmpty()) "No player IDs created yet."
-            else "No players match the selected filter.",
+            when {
+              players.isEmpty() -> "No registered user IDs yet."
+              searchQuery.isNotBlank() -> "No users match \"${searchQuery.trim()}\"."
+              else -> "No users match the selected filter."
+            },
           style = MaterialTheme.typography.bodyMedium,
           color = MutedGoldText,
         )
@@ -202,6 +242,7 @@ fun AdminPlayersTab(
         val isLive = AdminDomainRules.isPlayerLive(player.lastActiveMs, evaluationEpochMs)
         val lastSeen = AdminDomainRules.formatLastSeen(player.lastActiveMs, evaluationEpochMs)
         val amountText = amountInputs[player.id] ?: ""
+        val showPassword = passwordVisibility[player.id] == true
 
         Surface(
           shape = RoundedCornerShape(14.dp),
@@ -216,8 +257,9 @@ fun AdminPlayersTab(
         ) {
           Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
+            // Header: User Name / User ID + Live Badge
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -225,14 +267,18 @@ fun AdminPlayersTab(
             ) {
               Column(modifier = Modifier.weight(1f)) {
                 Text(
-                  text = player.username,
+                  text = player.name.ifBlank { player.username },
                   style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                   color = CreamText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  text = "ID: ${player.id}",
+                  text = "User ID: ${player.userId.ifBlank { player.id }}",
                   style = MaterialTheme.typography.bodySmall,
                   color = MutedGoldText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
               Surface(
@@ -254,25 +300,75 @@ fun AdminPlayersTab(
               }
             }
 
+            // Password Row with Show / Hide Toggle
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(VelvetElevated)
+                  .border(1.dp, SlateBorder.copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                  .padding(horizontal = 10.dp, vertical = 4.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = "Saved Password",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MutedGoldText,
+                )
+                Text(
+                  text =
+                    when {
+                      player.password.isEmpty() -> "Hashed Only"
+                      showPassword -> player.password
+                      else -> "••••••"
+                    },
+                  style =
+                    MaterialTheme.typography.bodyMedium.copy(
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontWeight = FontWeight.SemiBold,
+                    ),
+                  color = CreamText,
+                )
+              }
+              if (player.password.isNotEmpty()) {
+                IconButton(
+                  onClick = { passwordVisibility[player.id] = !showPassword },
+                  modifier = Modifier.minimumInteractiveComponentSize(),
+                ) {
+                  Icon(
+                    imageVector =
+                      if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = if (showPassword) "Hide password" else "Show password",
+                    tint = GoldBright,
+                  )
+                }
+              }
+            }
+
+            // 3 Balance Metrics: Total Added | Total Withdrawn | Live Balance
             Row(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-              Text(
-                text = AdminDomainRules.formatRupees(player.balance),
-                style =
-                  MaterialTheme.typography.titleLarge.copy(
-                    fontFamily = JetBrainsMonoFontFamily,
-                    fontWeight = FontWeight.ExtraBold,
-                  ),
-                color = GoldBright,
+              BalanceStatCell(
+                label = "Total Added",
+                value = AdminDomainRules.formatRupees(player.totalAddedBalance),
+                valueColor = EmeraldBright,
+                modifier = Modifier.weight(1f),
               )
-              Text(
-                text =
-                  "In: ${AdminDomainRules.formatRupees(player.totalDeposited)} • Out: ${AdminDomainRules.formatRupees(player.totalWithdrawn)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MutedGoldText,
+              BalanceStatCell(
+                label = "Total Withdrawn",
+                value = AdminDomainRules.formatRupees(player.totalWithdrawn),
+                valueColor = CrimsonBright,
+                modifier = Modifier.weight(1f),
+              )
+              BalanceStatCell(
+                label = "Live Balance",
+                value = AdminDomainRules.formatRupees(player.liveBalance),
+                valueColor = GoldBright,
+                modifier = Modifier.weight(1f),
               )
             }
 
@@ -307,16 +403,16 @@ fun AdminPlayersTab(
                   ),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(46.dp),
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp),
               ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Deposit", fontWeight = FontWeight.Bold)
+                Text("Add Balance", fontWeight = FontWeight.Bold, maxLines = 1)
               }
               Button(
                 onClick = {
                   onWithdraw(player.id, amountText)
-                  if ((amountText.toLongOrNull() ?: 0L) in 1L..player.balance) {
+                  if ((amountText.toLongOrNull() ?: 0L) in 1L..player.liveBalance) {
                     amountInputs[player.id] = ""
                   }
                 },
@@ -327,17 +423,17 @@ fun AdminPlayersTab(
                   ),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(46.dp),
+                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp),
               ) {
                 Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Withdraw", fontWeight = FontWeight.Bold)
+                Text("Withdraw", fontWeight = FontWeight.Bold, maxLines = 1)
               }
               OutlinedButton(
                 onClick = { onSettleToZero(player.id) },
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(0.9f).minimumInteractiveComponentSize().height(46.dp),
+                modifier = Modifier.weight(0.75f).minimumInteractiveComponentSize().height(48.dp),
               ) {
                 Icon(
                   Icons.Filled.DoneAll,
@@ -357,6 +453,44 @@ fun AdminPlayersTab(
 }
 
 @Composable
+private fun BalanceStatCell(
+  label: String,
+  value: String,
+  valueColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(10.dp))
+        .background(VelvetElevated)
+        .border(1.dp, RoyalGold.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+        .padding(horizontal = 8.dp, vertical = 8.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = MutedGoldText,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(modifier = Modifier.height(2.dp))
+    Text(
+      text = value,
+      style =
+        MaterialTheme.typography.titleSmall.copy(
+          fontFamily = JetBrainsMonoFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+        ),
+      color = valueColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+  }
+}
+
+@Composable
 private fun FilterChipButton(
   label: String,
   selected: Boolean,
@@ -366,7 +500,7 @@ private fun FilterChipButton(
   Box(
     modifier =
       modifier
-        .height(44.dp)
+        .height(48.dp)
         .clip(RoundedCornerShape(10.dp))
         .background(if (selected) RoyalGold else VelvetElevated)
         .border(1.dp, if (selected) GoldBright else SlateBorder, RoundedCornerShape(10.dp))

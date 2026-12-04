@@ -60,4 +60,38 @@ class AdminDomainRulesTest {
     assertTrue(StandalonePasswordHasher.verifyPbkdf2("123456", salt, hash))
     assertFalse(StandalonePasswordHasher.verifyPbkdf2("wrongpass", salt, hash))
   }
+
+  @Test
+  fun liveBalanceAndSearchFilterWorkCorrectly() {
+    assertEquals(700L, AdminDomainRules.computeLiveBalance(totalAddedBalance = 1000L, totalWithdrawn = 300L))
+    assertEquals(950L, AdminDomainRules.computeLiveBalance(totalAddedBalance = 1000L, totalWithdrawn = 300L, gameNetDelta = 250L))
+    assertEquals(0L, AdminDomainRules.computeLiveBalance(totalAddedBalance = 100L, totalWithdrawn = 300L))
+
+    val now = 1_700_000_050_000L
+    val players =
+      listOf(
+        com.example.admin.data.AdminPlayer(
+          id = "rahul_99",
+          username = "Rahul99",
+          userId = "rahul_99",
+          name = "Rahul Patil",
+          lastActiveMs = now - 5_000L,
+        ),
+        com.example.admin.data.AdminPlayer(
+          id = "amit_01",
+          username = "Amit01",
+          userId = "amit_01",
+          name = "Amit Deshmukh",
+          lastActiveMs = now - 60_000L,
+        ),
+      )
+
+    val byName = AdminDomainRules.filterPlayers(players, com.example.admin.data.PlayerStatusFilter.ALL, "patil", now)
+    assertEquals(1, byName.size)
+    assertEquals("rahul_99", byName.first().id)
+
+    val byId = AdminDomainRules.filterPlayers(players, com.example.admin.data.PlayerStatusFilter.OFFLINE_ONLY, "amit_01", now)
+    assertEquals(1, byId.size)
+    assertEquals("amit_01", byId.first().id)
+  }
 }
