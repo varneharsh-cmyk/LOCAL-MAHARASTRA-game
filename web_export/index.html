@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b3b27" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="LM Game" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <title>LOCAL MAHARASHTRA — Player Game</title>
   <style>
     :root {
@@ -135,6 +143,20 @@
       <a id="apkDownloadBtn" class="btn btn-green" href="#" download="Local_Maharashtra_Latest.apk">DOWNLOAD APK NOW</a>
     </div>
 
+    <!-- Prominent Native PWA Install Card -->
+    <div class="card" id="pwaInstallCard" style="background:linear-gradient(90deg, #17221d, #0f3d2e); border:1.5px solid var(--gold-bright); display:flex; flex-direction:column; gap:8px;">
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+        <div style="flex:1; min-width:190px;">
+          <div style="font-size:14px; font-weight:900; color:var(--gold-bright);">📱 Install App on Your Phone (PWA)</div>
+          <div id="pwaInstallSubtitle" style="font-size:12px; color:var(--cream); opacity:0.88; margin-top:2px;">
+            Works fullscreen &amp; offline directly from your Android Home Screen.
+          </div>
+        </div>
+        <button id="pwaInstallBtn" class="btn btn-gold" style="min-width:210px;">⬇️ Download &amp; Install Game</button>
+      </div>
+      <div id="pwaInstallStatus" class="notice ok hidden"></div>
+    </div>
+
     <div id="configWarning" class="notice hidden">
       ⚠️ Firebase Config missing! Paste your Firebase Realtime Database details inside &lt;script&gt; (firebaseConfig).
     </div>
@@ -239,9 +261,37 @@
   <div id="welcomeApkModal" class="overlay hidden">
     <div class="card modal-card">
       <h2 style="color:var(--gold-bright);">📲 Download Official LOCAL MAHARASHTRA App</h2>
-      <p style="font-size:13px; color:var(--muted);">Get the latest APK build synced live from Admin.</p>
+      <p style="font-size:13px; color:var(--muted);">Get the latest APK build synced live from Admin, or install directly as an app.</p>
       <a id="welcomeDownloadBtn" class="btn btn-green" href="#" download="Local_Maharashtra_Latest.apk">⬇️ Download Latest APK</a>
+      <button id="welcomePwaInstallBtn" class="btn btn-gold">📱 Install Web App (No APK Needed)</button>
       <button id="continueBrowserBtn" class="btn btn-dark">Continue in Browser</button>
+    </div>
+  </div>
+
+  <!-- Add to Home Screen Guide Popup (Fallback when native prompt isn't supported) -->
+  <div id="pwaGuideModal" class="overlay hidden">
+    <div class="card modal-card" style="text-align:left;">
+      <h2 style="color:var(--gold-bright); text-align:center;">📲 Add LOCAL MAHARASHTRA to Home Screen</h2>
+      <p style="font-size:13px; color:var(--muted); text-align:center;">
+        Follow these quick steps to install this game on your phone like a native app:
+      </p>
+      <div style="background:var(--elevated); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:13px; line-height:1.5;">
+        <strong style="color:var(--gold-bright);">🤖 Android (Chrome / Edge / Brave):</strong>
+        <ol style="padding-left:18px; margin-top:6px; color:var(--cream);">
+          <li>Tap the <strong>⋮ (3 dots)</strong> menu at the top-right of your browser.</li>
+          <li>Select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
+          <li>Tap <strong>Install</strong> to add the game icon to your phone.</li>
+        </ol>
+      </div>
+      <div style="background:var(--elevated); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:13px; line-height:1.5;">
+        <strong style="color:var(--gold-bright);">🍎 iPhone / iPad (Safari):</strong>
+        <ol style="padding-left:18px; margin-top:6px; color:var(--cream);">
+          <li>Tap the <strong>Share (⬆️)</strong> button at the bottom of Safari.</li>
+          <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+          <li>Tap <strong>Add</strong> at the top-right corner.</li>
+        </ol>
+      </div>
+      <button id="closePwaGuideBtn" class="btn btn-gold" style="width:100%;">Got It</button>
     </div>
   </div>
 
@@ -271,7 +321,12 @@
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
 
     // =========================================================================
-    // PASTE YOUR FIREBASE REALTIME DATABASE CONFIG DETAILS HERE:
+    // 1. DIRECT APK DOWNLOAD LINK (PASTE GOOGLE DRIVE OR GITHUB DIRECT LINK):
+    // =========================================================================
+    const DIRECT_APK_DOWNLOAD_URL = "[यहाँ अपना Google Drive या GitHub का डायरेक्ट लिंक पेस्ट करें]";
+
+    // =========================================================================
+    // 2. PASTE YOUR FIREBASE REALTIME DATABASE CONFIG DETAILS HERE:
     // (Firebase Console -> Project Settings -> Your Apps -> Web App Config)
     // =========================================================================
     const firebaseConfig = {
@@ -351,16 +406,55 @@
     function isGameBlocked() { return state.liveRound.gameEnabled === false || state.liveRound.maintenanceMode === true; }
     function isBetLocked() { return isGameBlocked() || state.isSpinning || state.resultHoldSeconds > 0 || state.secondsRemaining <= 5; }
 
+    function normalizeDirectApkUrl(raw) {
+      const trimmed = String(raw || "").trim();
+      if (!trimmed || trimmed.includes("यहाँ अपना") || trimmed.startsWith("[")) return "";
+      const driveMatch = trimmed.match(/drive\.google\.com\/file\/d\/([^/]+)/i);
+      if (driveMatch && driveMatch[1]) {
+        return `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+      }
+      if (/^(https?:\/\/|\.\/|\/)/i.test(trimmed)) return trimmed;
+      return "";
+    }
+
+    function getLatestApkUrlWithCacheBuster() {
+      const adminUrl = normalizeDirectApkUrl(state.appRelease.latestApkUrl);
+      const fallbackUrl = normalizeDirectApkUrl(DIRECT_APK_DOWNLOAD_URL);
+      const base = adminUrl || fallbackUrl;
+      if (!base) return "";
+      return `${base}${base.includes("?") ? "&" : "?"}t=${Date.now()}`;
+    }
+
     function updateApkBanner() {
       const ver = state.appRelease.appVersion || "v3.0";
       $("apkVersionBadge").textContent = `Version: ${ver} - Latest`;
-      const rawUrl = (state.appRelease.latestApkUrl || "").trim();
-      const valid = /^https?:\/\//i.test(rawUrl);
+      const initialUrl = getLatestApkUrlWithCacheBuster();
       [$("apkDownloadBtn"), $("welcomeDownloadBtn")].forEach((a) => {
-        a.href = valid ? `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}t=${Date.now()}` : "#";
+        a.setAttribute("download", "Local_Maharashtra_Latest.apk");
+        a.removeAttribute("target");
+        a.href = initialUrl || "#";
         a.onclick = (e) => {
-          if (!valid) { e.preventDefault(); alert("APK link not configured by Admin yet."); return; }
-          a.href = `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}t=${Date.now()}`;
+          e.preventDefault();
+          const finalUrl = getLatestApkUrlWithCacheBuster();
+          if (!finalUrl) {
+            showPwaStatus("⚠️ Paste your Google Drive / GitHub direct APK link in DIRECT_APK_DOWNLOAD_URL or Admin Settings.");
+            return;
+          }
+          a.href = finalUrl;
+          let isSameOrigin = false;
+          try {
+            isSameOrigin = new URL(finalUrl, window.location.href).origin === window.location.origin;
+          } catch (_) {}
+          if (isSameOrigin) {
+            const dlLink = document.createElement("a");
+            dlLink.href = finalUrl;
+            dlLink.setAttribute("download", "Local_Maharashtra_Latest.apk");
+            document.body.appendChild(dlLink);
+            dlLink.click();
+            dlLink.remove();
+          } else {
+            window.location.href = finalUrl;
+          }
         };
       });
     }
@@ -372,6 +466,79 @@
       sessionStorage.setItem("lm_welcome_apk_dismissed", "1");
       $("welcomeApkModal").classList.add("hidden");
     };
+
+    // =========================================================================
+    // PWA SERVICE WORKER & NATIVE INSTALL PROMPT HANDLER
+    // =========================================================================
+    let deferredInstallPrompt = null;
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./service-worker.js").catch((err) => {
+          console.warn("Service Worker registration skipped:", err);
+        });
+      });
+    }
+
+    function isRunningStandalone() {
+      return (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        window.navigator.standalone === true
+      );
+    }
+
+    function showPwaStatus(msg) {
+      const box = $("pwaInstallStatus");
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    function refreshInstallButtonState() {
+      if (isRunningStandalone()) {
+        $("pwaInstallCard").classList.add("hidden");
+      }
+    }
+
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferredInstallPrompt = event;
+      $("pwaInstallSubtitle").textContent = "Ready for 1-tap installation on your Android phone!";
+    });
+
+    window.addEventListener("appinstalled", () => {
+      deferredInstallPrompt = null;
+      showPwaStatus("✅ LOCAL MAHARASHTRA installed! Open it anytime from your Home Screen.");
+    });
+
+    async function handlePwaInstallClick() {
+      if (isRunningStandalone()) {
+        showPwaStatus("✅ App is already installed on your Home Screen.");
+        return;
+      }
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        deferredInstallPrompt = null;
+        if (choice && choice.outcome === "accepted") {
+          showPwaStatus("🎉 Installing LOCAL MAHARASHTRA to your Home Screen...");
+        } else {
+          showPwaStatus("Installation dismissed. Tap 'Download & Install Game' anytime.");
+        }
+      } else {
+        $("pwaGuideModal").classList.remove("hidden");
+      }
+    }
+
+    $("pwaInstallBtn").onclick = () => handlePwaInstallClick().catch(console.error);
+    $("welcomePwaInstallBtn").onclick = () => {
+      sessionStorage.setItem("lm_welcome_apk_dismissed", "1");
+      $("welcomeApkModal").classList.add("hidden");
+      handlePwaInstallClick().catch(console.error);
+    };
+    $("closePwaGuideBtn").onclick = () => {
+      $("pwaGuideModal").classList.add("hidden");
+    };
+    refreshInstallButtonState();
 
     function drawWheel(rotationRad = 0) {
       const canvas = $("wheelCanvas");
@@ -754,6 +921,7 @@
 
     buildBoard();
     drawWheel(0);
+    updateApkBanner();
     renderUI();
   </script>
 </body>
