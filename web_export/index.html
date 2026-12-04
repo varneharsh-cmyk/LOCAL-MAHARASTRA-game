@@ -134,8 +134,8 @@
 </head>
 <body>
   <div class="container">
-    <!-- Sticky Latest APK Download Banner -->
-    <div class="apk-banner" id="apkBanner">
+    <!-- Sticky Latest APK Download Banner (shown only when Admin sets a valid APK URL) -->
+    <div class="apk-banner hidden" id="apkBanner">
       <div>
         <div class="apk-banner-title">📲 Download Official LOCAL MAHARASHTRA App</div>
         <div class="apk-badge" id="apkVersionBadge">Version: v3.0 - Latest</div>
@@ -143,16 +143,16 @@
       <a id="apkDownloadBtn" class="btn btn-green" href="#" download="Local_Maharashtra_Latest.apk">DOWNLOAD APK NOW</a>
     </div>
 
-    <!-- Prominent Native PWA Install Card -->
-    <div class="card" id="pwaInstallCard" style="background:linear-gradient(90deg, #17221d, #0f3d2e); border:1.5px solid var(--gold-bright); display:flex; flex-direction:column; gap:8px;">
+    <!-- Prominent Native PWA Download Game Card -->
+    <div class="card" id="pwaInstallCard" style="background:linear-gradient(135deg, #0b3b27, #17221d); border:2px solid var(--gold-bright); box-shadow:0 0 18px rgba(247, 215, 116, 0.22); display:flex; flex-direction:column; gap:8px;">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
         <div style="flex:1; min-width:190px;">
-          <div style="font-size:14px; font-weight:900; color:var(--gold-bright);">📱 Install App on Your Phone (PWA)</div>
-          <div id="pwaInstallSubtitle" style="font-size:12px; color:var(--cream); opacity:0.88; margin-top:2px;">
-            Works fullscreen &amp; offline directly from your Android Home Screen.
+          <div style="font-size:15px; font-weight:900; color:var(--gold-bright);">📲 Install LOCAL MAHARASHTRA App</div>
+          <div id="pwaInstallSubtitle" style="font-size:12px; color:var(--cream); opacity:0.9; margin-top:2px;">
+            Install directly on your phone — no external APK needed!
           </div>
         </div>
-        <button id="pwaInstallBtn" class="btn btn-gold" style="min-width:210px;">⬇️ Download &amp; Install Game</button>
+        <button id="pwaInstallBtn" class="btn btn-gold" style="min-width:190px; font-size:14px; box-shadow:0 4px 14px rgba(212,175,55,0.45);">📲 Download Game</button>
       </div>
       <div id="pwaInstallStatus" class="notice ok hidden"></div>
     </div>
@@ -162,7 +162,7 @@
     </div>
 
     <!-- Player ID & Password Only Login Screen (NO Sign-Up, NO Demo, NO Admin links) -->
-    <div id="loginView" class="card" style="max-width:460px; margin:20px auto; width:100%; display:flex; flex-direction:column; gap:12px;">
+    <div id="loginView" class="card" style="max-width:460px; margin:12px auto; width:100%; display:flex; flex-direction:column; gap:12px;">
       <div style="text-align:center;">
         <h1 style="color:var(--gold-bright); margin-bottom:4px;">LOCAL MAHARASHTRA</h1>
         <p style="color:var(--muted); font-size:13px;">Royal Casino Roulette • Live 30s Auto-Spin</p>
@@ -171,6 +171,7 @@
       <input id="loginUserId" class="input" type="text" placeholder="User ID Name" />
       <input id="loginPassword" class="input" type="password" placeholder="Password" />
       <button id="loginBtn" class="btn btn-gold" style="width:100%;">LOGIN TO PLAY</button>
+      <button id="loginDownloadGameBtn" class="btn btn-green" style="width:100%; font-size:14px;">📲 Download Game (Install App)</button>
       <p style="font-size:12px; color:var(--muted); text-align:center;">
         New accounts cannot be created here. Please contact Admin to get your User ID and Password.
       </p>
@@ -268,28 +269,20 @@
     </div>
   </div>
 
-  <!-- Add to Home Screen Guide Popup (Fallback when native prompt isn't supported) -->
+  <!-- 2-Step Install / Add to Home Screen Fallback Modal -->
   <div id="pwaGuideModal" class="overlay hidden">
-    <div class="card modal-card" style="text-align:left;">
-      <h2 style="color:var(--gold-bright); text-align:center;">📲 Add LOCAL MAHARASHTRA to Home Screen</h2>
-      <p style="font-size:13px; color:var(--muted); text-align:center;">
-        Follow these quick steps to install this game on your phone like a native app:
+    <div class="card modal-card" style="text-align:left; border:1.5px solid var(--gold-bright);">
+      <h2 style="color:var(--gold-bright); text-align:center;">📲 Install LOCAL MAHARASHTRA</h2>
+      <p id="pwaGuideSubtitle" style="font-size:13px; color:var(--muted); text-align:center;">
+        Follow these 2 simple steps to install the game on your phone:
       </p>
-      <div style="background:var(--elevated); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:13px; line-height:1.5;">
-        <strong style="color:var(--gold-bright);">🤖 Android (Chrome / Edge / Brave):</strong>
-        <ol style="padding-left:18px; margin-top:6px; color:var(--cream);">
-          <li>Tap the <strong>⋮ (3 dots)</strong> menu at the top-right of your browser.</li>
-          <li>Select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</li>
-          <li>Tap <strong>Install</strong> to add the game icon to your phone.</li>
-        </ol>
-      </div>
-      <div style="background:var(--elevated); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:13px; line-height:1.5;">
-        <strong style="color:var(--gold-bright);">🍎 iPhone / iPad (Safari):</strong>
-        <ol style="padding-left:18px; margin-top:6px; color:var(--cream);">
-          <li>Tap the <strong>Share (⬆️)</strong> button at the bottom of Safari.</li>
-          <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
-          <li>Tap <strong>Add</strong> at the top-right corner.</li>
-        </ol>
+      <div style="background:var(--elevated); border:1px solid var(--border); border-radius:12px; padding:12px; font-size:13px; line-height:1.6;">
+        <div style="color:var(--cream);">
+          <strong style="color:var(--gold-bright);">Step 1:</strong> Tap browser menu <strong>⋮</strong> (or <strong>Share ⬆️</strong> on iPhone).
+        </div>
+        <div style="color:var(--cream); margin-top:8px;">
+          <strong style="color:var(--gold-bright);">Step 2:</strong> Tap <strong>'Install App'</strong> or <strong>'Add to Home Screen'</strong>.
+        </div>
       </div>
       <button id="closePwaGuideBtn" class="btn btn-gold" style="width:100%;">Got It</button>
     </div>
@@ -429,6 +422,7 @@
       const ver = state.appRelease.appVersion || "v3.0";
       $("apkVersionBadge").textContent = `Version: ${ver} - Latest`;
       const initialUrl = getLatestApkUrlWithCacheBuster();
+      $("apkBanner").classList.toggle("hidden", !initialUrl);
       [$("apkDownloadBtn"), $("welcomeDownloadBtn")].forEach((a) => {
         a.setAttribute("download", "Local_Maharashtra_Latest.apk");
         a.removeAttribute("target");
@@ -437,7 +431,7 @@
           e.preventDefault();
           const finalUrl = getLatestApkUrlWithCacheBuster();
           if (!finalUrl) {
-            showPwaStatus("⚠️ Paste your Google Drive / GitHub direct APK link in DIRECT_APK_DOWNLOAD_URL or Admin Settings.");
+            handlePwaInstallClick().catch(console.error);
             return;
           }
           a.href = finalUrl;
@@ -459,7 +453,7 @@
       });
     }
 
-    if (!sessionStorage.getItem("lm_welcome_apk_dismissed")) {
+    if (getLatestApkUrlWithCacheBuster() && !sessionStorage.getItem("lm_welcome_apk_dismissed")) {
       $("welcomeApkModal").classList.remove("hidden");
     }
     $("continueBrowserBtn").onclick = () => {
@@ -471,6 +465,7 @@
     // PWA SERVICE WORKER & NATIVE INSTALL PROMPT HANDLER
     // =========================================================================
     let deferredInstallPrompt = null;
+    let isPwaInstalled = false;
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -482,6 +477,7 @@
 
     function isRunningStandalone() {
       return (
+        isPwaInstalled ||
         window.matchMedia("(display-mode: standalone)").matches ||
         window.navigator.standalone === true
       );
@@ -493,26 +489,28 @@
       box.classList.remove("hidden");
     }
 
-    function refreshInstallButtonState() {
-      if (isRunningStandalone()) {
-        $("pwaInstallCard").classList.add("hidden");
-      }
+    function openInstallGuideModal(alreadyInstalled) {
+      $("pwaGuideSubtitle").textContent = alreadyInstalled
+        ? "✅ Game is already installed (or open it from your Home Screen). To reinstall or create a shortcut:"
+        : "Follow these 2 simple steps to install the game on your phone:";
+      $("pwaGuideModal").classList.remove("hidden");
     }
 
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
       deferredInstallPrompt = event;
-      $("pwaInstallSubtitle").textContent = "Ready for 1-tap installation on your Android phone!";
+      $("pwaInstallSubtitle").textContent = "Ready for 1-tap installation directly on your phone!";
     });
 
     window.addEventListener("appinstalled", () => {
       deferredInstallPrompt = null;
+      isPwaInstalled = true;
       showPwaStatus("✅ LOCAL MAHARASHTRA installed! Open it anytime from your Home Screen.");
     });
 
     async function handlePwaInstallClick() {
       if (isRunningStandalone()) {
-        showPwaStatus("✅ App is already installed on your Home Screen.");
+        openInstallGuideModal(true);
         return;
       }
       if (deferredInstallPrompt) {
@@ -522,14 +520,15 @@
         if (choice && choice.outcome === "accepted") {
           showPwaStatus("🎉 Installing LOCAL MAHARASHTRA to your Home Screen...");
         } else {
-          showPwaStatus("Installation dismissed. Tap 'Download & Install Game' anytime.");
+          openInstallGuideModal(false);
         }
       } else {
-        $("pwaGuideModal").classList.remove("hidden");
+        openInstallGuideModal(false);
       }
     }
 
     $("pwaInstallBtn").onclick = () => handlePwaInstallClick().catch(console.error);
+    $("loginDownloadGameBtn").onclick = () => handlePwaInstallClick().catch(console.error);
     $("welcomePwaInstallBtn").onclick = () => {
       sessionStorage.setItem("lm_welcome_apk_dismissed", "1");
       $("welcomeApkModal").classList.add("hidden");
@@ -538,7 +537,6 @@
     $("closePwaGuideBtn").onclick = () => {
       $("pwaGuideModal").classList.add("hidden");
     };
-    refreshInstallButtonState();
 
     function drawWheel(rotationRad = 0) {
       const canvas = $("wheelCanvas");
