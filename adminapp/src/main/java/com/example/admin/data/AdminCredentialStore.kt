@@ -22,8 +22,9 @@ private val Context.standaloneAdminDataStore: DataStore<Preferences> by
   preferencesDataStore(name = "lm_admin_standalone_prefs")
 
 object AdminCredentialDefaults {
-  const val DEFAULT_ADMIN_ID = "admin"
-  const val DEFAULT_ADMIN_PASS = "admin123"
+  const val DEFAULT_ADMIN_ID = "admin@gmail.com"
+  const val DEFAULT_ADMIN_PASS = "123456"
+  const val DEFAULT_CREDS_VERSION = 2
   const val SESSION_ACTIVE = "active"
   const val SESSION_LOCKED = "locked"
 }
@@ -102,13 +103,18 @@ class AdminCredentialStore(context: Context) {
 
   suspend fun ensureInitialized() {
     dataStore.edit { prefs ->
-      if (prefs[KEY_ADMIN_HASH].isNullOrBlank() || prefs[KEY_ADMIN_SALT].isNullOrBlank()) {
+      val needsInit =
+        prefs[KEY_ADMIN_HASH].isNullOrBlank() || prefs[KEY_ADMIN_SALT].isNullOrBlank()
+      val isDefaultStillActive = prefs[KEY_IS_DEFAULT] ?: true
+      val defaultVer = prefs[KEY_DEFAULT_CREDS_VER]?.toIntOrNull() ?: 1
+      if (needsInit || (isDefaultStillActive && defaultVer < AdminCredentialDefaults.DEFAULT_CREDS_VERSION)) {
         val salt = StandalonePasswordHasher.generateSaltHex()
         val hash = StandalonePasswordHasher.hashPbkdf2Hex(AdminCredentialDefaults.DEFAULT_ADMIN_PASS, salt)
         prefs[KEY_ADMIN_ID] = AdminCredentialDefaults.DEFAULT_ADMIN_ID
         prefs[KEY_ADMIN_SALT] = salt
         prefs[KEY_ADMIN_HASH] = hash
         prefs[KEY_IS_DEFAULT] = true
+        prefs[KEY_DEFAULT_CREDS_VER] = AdminCredentialDefaults.DEFAULT_CREDS_VERSION.toString()
         if (prefs[KEY_SESSION] == null) {
           prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_LOCKED
         }
@@ -123,7 +129,7 @@ class AdminCredentialStore(context: Context) {
     val salt = prefs[KEY_ADMIN_SALT].orEmpty()
     val hash = prefs[KEY_ADMIN_HASH].orEmpty()
     val valid =
-      enteredId.trim() == storedId &&
+      enteredId.trim().equals(storedId, ignoreCase = storedId.contains("@")) &&
         StandalonePasswordHasher.verifyPbkdf2(enteredPassword, salt, hash)
     if (valid) {
       dataStore.edit { mutable -> mutable[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE }
@@ -137,8 +143,8 @@ class AdminCredentialStore(context: Context) {
 
   suspend fun updateCredentials(newAdminId: String, newPassword: String): Result<String> {
     val cleanId = newAdminId.trim()
-    if (cleanId.length !in 2..32 || newPassword.length !in 4..64) {
-      return Result.failure(IllegalArgumentException("Admin ID (2-32 chars) and Password (4-64 chars) required."))
+    if (cleanId.length !in 2..64 || newPassword.length !in 4..64) {
+      return Result.failure(IllegalArgumentException("Admin ID (2-64 chars) and Password (4-64 chars) required."))
     }
     val salt = StandalonePasswordHasher.generateSaltHex()
     val hash = StandalonePasswordHasher.hashPbkdf2Hex(newPassword, salt)
@@ -186,6 +192,7 @@ class AdminCredentialStore(context: Context) {
     private val KEY_ADMIN_HASH = stringPreferencesKey("admin_hash")
     private val KEY_SESSION = stringPreferencesKey("admin_session")
     private val KEY_IS_DEFAULT = booleanPreferencesKey("admin_is_default")
+    private val KEY_DEFAULT_CREDS_VER = stringPreferencesKey("admin_default_ver")
     private val KEY_FIREBASE_DB_URL = stringPreferencesKey("firebase_db_url")
     private val KEY_FIREBASE_AUTH_TOKEN = stringPreferencesKey("firebase_auth_token")
     private val KEY_LOCAL_SNAPSHOT_JSON = stringPreferencesKey("local_snapshot_json")

@@ -73,8 +73,8 @@
       <h1 style="text-align:center;">🔐 Super Admin Login</h1>
       <p style="text-align:center; font-size:13px; color:var(--muted);">Enter your Admin ID and Password to unlock the dashboard.</p>
       <div id="loginNotice" class="notice err hidden"></div>
-      <input id="loginAdminId" class="input" type="text" placeholder="Admin ID (default: admin)" />
-      <input id="loginAdminPass" class="input" type="password" placeholder="Admin Password (default: admin123)" />
+      <input id="loginAdminId" class="input" type="email" autocomplete="username" placeholder="Admin ID (default: admin@gmail.com)" />
+      <input id="loginAdminPass" class="input" type="password" autocomplete="current-password" placeholder="Admin Password (default: 123456)" />
       <button id="unlockBtn" class="btn btn-gold">UNLOCK ADMIN PANEL</button>
     </div>
 
@@ -191,8 +191,8 @@
     // =========================================================================
     // 1. DEFAULT ADMIN LOGIN CREDENTIALS (CHANGE THESE ANYTIME IN CODE):
     // =========================================================================
-    const DEFAULT_ADMIN_ID = "admin";
-    const DEFAULT_ADMIN_PASS = "admin123";
+    const DEFAULT_ADMIN_ID = "admin@gmail.com";
+    const DEFAULT_ADMIN_PASS = "123456";
 
     // =========================================================================
     // 2. FIREBASE REALTIME DATABASE CONFIG (apiKey read from FIREBASE_API_KEY):
@@ -287,12 +287,15 @@
       const customSet = localStorage.getItem("lm_admin_custom_set") === "1";
       let ok = false;
       if (customSet) {
-        const storedId = localStorage.getItem("lm_admin_id");
-        const salt = localStorage.getItem("lm_admin_salt");
-        const expected = localStorage.getItem("lm_admin_hash");
-        ok = id === storedId && (await sha256Hex(`${salt}:${pass}`)) === expected;
+        const storedId = String(localStorage.getItem("lm_admin_id") || "").trim();
+        const salt = localStorage.getItem("lm_admin_salt") || "";
+        const expected = localStorage.getItem("lm_admin_hash") || "";
+        const idMatches = storedId.includes("@")
+          ? id.toLowerCase() === storedId.toLowerCase()
+          : id === storedId;
+        ok = idMatches && (await sha256Hex(`${salt}:${pass}`)) === expected;
       } else {
-        ok = id === DEFAULT_ADMIN_ID && pass === DEFAULT_ADMIN_PASS;
+        ok = id.toLowerCase() === DEFAULT_ADMIN_ID.toLowerCase() && pass === DEFAULT_ADMIN_PASS;
       }
       if (ok) {
         localStorage.setItem("lm_admin_session", "active");
@@ -303,6 +306,15 @@
         $("loginNotice").classList.remove("hidden");
       }
     };
+
+    [$("loginAdminId"), $("loginAdminPass")].forEach((el) => {
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          $("unlockBtn").click();
+        }
+      });
+    });
 
     $("lockLogoutBtn").onclick = () => {
       localStorage.setItem("lm_admin_session", "locked");

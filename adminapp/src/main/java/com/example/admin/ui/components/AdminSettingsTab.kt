@@ -464,7 +464,7 @@ fun AdminSettingsTab(
         }
         OutlinedTextField(
           value = newAdminId,
-          onValueChange = { if (it.length <= 32) newAdminId = it },
+          onValueChange = { if (it.length <= 64) newAdminId = it },
           label = { Text("New Admin ID (2+ chars)") },
           singleLine = true,
           colors = adminFieldColors(),

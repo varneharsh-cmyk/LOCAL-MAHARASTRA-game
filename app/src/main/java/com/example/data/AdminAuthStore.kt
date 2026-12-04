@@ -30,9 +30,9 @@ data class AdminSessionState(
 )
 
 object AdminAuthDefaults {
-  const val DEFAULT_ADMIN_ID = "admin"
-  const val DEFAULT_ADMIN_PASS = "admin123"
-  const val DEFAULT_CREDS_VERSION = 2
+  const val DEFAULT_ADMIN_ID = "admin@gmail.com"
+  const val DEFAULT_ADMIN_PASS = "123456"
+  const val DEFAULT_CREDS_VERSION = 3
   const val SESSION_ACTIVE = "active"
   const val SESSION_LOCKED = "locked"
 }
@@ -157,7 +157,7 @@ class AdminAuthStore(context: Context) : AdminAuthRepository {
     val hash = prefs[KEY_ADMIN_HASH].orEmpty()
 
     val valid =
-      enteredId.trim() == storedId &&
+      enteredId.trim().equals(storedId, ignoreCase = storedId.contains("@")) &&
         AdminPasswordHasher.verifyPassword(enteredPassword, salt, hash)
 
     if (valid) {
@@ -176,7 +176,7 @@ class AdminAuthStore(context: Context) : AdminAuthRepository {
 
   override suspend fun updateCredentials(newAdminId: String, newPassword: String): Result<String> {
     val trimmedId = newAdminId.trim()
-    if (trimmedId.length !in 2..32) {
+    if (trimmedId.length !in 2..64) {
       return Result.failure(IllegalArgumentException("INVALID_ADMIN_CREDS_FORMAT"))
     }
     if (newPassword.length !in 4..64) {

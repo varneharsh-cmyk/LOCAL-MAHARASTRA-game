@@ -191,7 +191,7 @@ fun AdminLoginScreen(
         OutlinedTextField(
           value = adminIdInput,
           onValueChange = {
-            if (it.length <= 32) {
+            if (it.length <= 64) {
               adminIdInput = it
               if (errorNotice != null) onClearNotice()
             }
@@ -199,7 +199,7 @@ fun AdminLoginScreen(
           label = { Text("Admin ID Name") },
           singleLine = true,
           enabled = !isBusy,
-          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
           colors = adminFieldColors(),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier.fillMaxWidth().testTag("admin_login_id_input"),

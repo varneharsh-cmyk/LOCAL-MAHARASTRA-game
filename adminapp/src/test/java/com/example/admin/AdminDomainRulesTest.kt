@@ -48,10 +48,16 @@ class AdminDomainRulesTest {
   }
 
   @Test
+  fun defaultAdminCredentials_matchExpectedValues() {
+    assertEquals("admin@gmail.com", com.example.admin.data.AdminCredentialDefaults.DEFAULT_ADMIN_ID)
+    assertEquals("123456", com.example.admin.data.AdminCredentialDefaults.DEFAULT_ADMIN_PASS)
+  }
+
+  @Test
   fun pbkdf2PasswordVerificationSucceedsAndRejectsWrongPassword() {
     val salt = StandalonePasswordHasher.generateSaltHex()
-    val hash = StandalonePasswordHasher.hashPbkdf2Hex("admin123", salt)
-    assertTrue(StandalonePasswordHasher.verifyPbkdf2("admin123", salt, hash))
+    val hash = StandalonePasswordHasher.hashPbkdf2Hex("123456", salt)
+    assertTrue(StandalonePasswordHasher.verifyPbkdf2("123456", salt, hash))
     assertFalse(StandalonePasswordHasher.verifyPbkdf2("wrongpass", salt, hash))
   }
 }

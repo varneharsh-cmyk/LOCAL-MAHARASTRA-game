@@ -154,7 +154,7 @@ fun AdminLoginGateCard(
 
       OutlinedTextField(
         value = adminIdInput,
-        onValueChange = { if (it.length <= 32) adminIdInput = it },
+        onValueChange = { if (it.length <= 64) adminIdInput = it },
         singleLine = true,
         enabled = !isBusy,
         label = { Text(text = strings.adminIdHint, color = MutedGoldText) },
@@ -165,7 +165,7 @@ fun AdminLoginGateCard(
             tint = GoldBright,
           )
         },
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
         colors =
           OutlinedTextFieldDefaults.colors(
             focusedBorderColor = GoldBright,
@@ -343,7 +343,7 @@ fun AdminCredentialsSettingsContent(
 
         OutlinedTextField(
           value = newAdminId,
-          onValueChange = { if (it.length <= 32) newAdminId = it },
+          onValueChange = { if (it.length <= 64) newAdminId = it },
           singleLine = true,
           enabled = !isBusy,
           label = { Text(text = strings.newAdminIdHint, color = MutedGoldText) },
