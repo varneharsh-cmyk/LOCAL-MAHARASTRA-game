@@ -60,8 +60,12 @@
 </head>
 <body>
   <div class="container">
-    <div id="configWarning" class="notice err hidden">
-      ⚠️ Firebase Config missing! Paste your Firebase Realtime Database details inside &lt;script&gt; (firebaseConfig).
+    <div id="configWarning" class="notice err hidden" style="display:flex; flex-direction:column; gap:8px;">
+      <div id="configWarningText">⚠️ FIREBASE_API_KEY secret missing! Set FIREBASE_API_KEY in environment secrets or paste it below to connect.</div>
+      <div class="row">
+        <input id="manualApiKeyInput" class="input" style="flex:1;" type="password" placeholder="Paste FIREBASE_API_KEY (if no bundler)" />
+        <button id="saveManualApiKeyBtn" class="btn btn-gold">Connect Firebase</button>
+      </div>
     </div>
 
     <!-- 1. Immediate Admin Login Screen -->
@@ -179,10 +183,10 @@
   </div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
     import {
       getDatabase, ref, get, set, update, onValue, runTransaction
-    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
     // =========================================================================
     // 1. DEFAULT ADMIN LOGIN CREDENTIALS (CHANGE THESE ANYTIME IN CODE):
@@ -191,34 +195,75 @@
     const DEFAULT_ADMIN_PASS = "admin123";
 
     // =========================================================================
-    // 2. PASTE YOUR FIREBASE REALTIME DATABASE CONFIG DETAILS HERE:
-    // (Firebase Console -> Project Settings -> Your Apps -> Web App Config)
+    // 2. FIREBASE REALTIME DATABASE CONFIG (apiKey read from FIREBASE_API_KEY):
     // =========================================================================
-    const firebaseConfig = {
-      apiKey: "PASTE_YOUR_API_KEY_HERE",
-      authDomain: "PASTE_YOUR_AUTH_DOMAIN_HERE",
-      databaseURL: "PASTE_YOUR_DATABASE_URL_HERE",
-      projectId: "PASTE_YOUR_PROJECT_ID_HERE",
-      storageBucket: "PASTE_YOUR_STORAGE_BUCKET_HERE",
-      messagingSenderId: "PASTE_YOUR_MESSAGING_SENDER_ID_HERE",
-      appId: "PASTE_YOUR_APP_ID_HERE"
-    };
+    function extractFirebaseApiKey(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return "";
+      const snippetMatch = s.match(/apiKey\s*:\s*["']([^"']+)["']/);
+      return (snippetMatch ? snippetMatch[1] : s).trim();
+    }
 
-    const isConfigured =
-      firebaseConfig.apiKey !== "PASTE_YOUR_API_KEY_HERE" &&
-      firebaseConfig.databaseURL.startsWith("https://");
+    const rawEnvFirebaseApiKey =
+      (typeof import.meta !== "undefined" &&
+        import.meta.env &&
+        (import.meta.env.VITE_FIREBASE_API_KEY || import.meta.env.FIREBASE_API_KEY)) ||
+      (typeof process !== "undefined" &&
+        process.env &&
+        (process.env.FIREBASE_API_KEY || process.env.VITE_FIREBASE_API_KEY)) ||
+      (typeof window !== "undefined" && window.FIREBASE_API_KEY) ||
+      localStorage.getItem("lm_firebase_api_key") ||
+      "";
+
+    const firebaseConfig = {
+      apiKey: extractFirebaseApiKey(rawEnvFirebaseApiKey),
+      authDomain: "firebaseapp.com",
+      databaseURL: "https://local-maharastra-default-rtdb.firebaseio.com/",
+      projectId: "local-maharastra",
+      storageBucket: "local-maharastra.firebasestorage.app",
+      messagingSenderId: "434383642643",
+      appId: "1:434383642643:web:6c920bcd720784f7c5dfe6",
+      measurementId: "G-H76LMVFBCT"
+    };
 
     const $ = (id) => document.getElementById(id);
     const clearEl = (el) => { while (el.firstChild) el.removeChild(el.firstChild); };
     const formatRs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
 
-    let db = null;
-    if (!isConfigured) {
-      $("configWarning").classList.remove("hidden");
-    } else {
-      const app = initializeApp(firebaseConfig);
-      db = getDatabase(app);
+    function isPlaceholderValue(val) {
+      const s = String(val || "").trim();
+      return !s || s.startsWith("YOUR_") || s.startsWith("PASTE_YOUR_") || s.startsWith("यहाँ_");
     }
+
+    let db = null;
+    try {
+      const hasValidKey = !isPlaceholderValue(firebaseConfig.apiKey);
+      const hasValidDbUrl =
+        !isPlaceholderValue(firebaseConfig.databaseURL) &&
+        /^https:\/\/.+/i.test(String(firebaseConfig.databaseURL || "").trim());
+
+      if (!hasValidKey || !hasValidDbUrl) {
+        $("configWarningText").textContent =
+          "⚠️ FIREBASE_API_KEY secret is not injected in this static browser context. Set FIREBASE_API_KEY in environment secrets or paste it below to connect.";
+        $("configWarning").classList.remove("hidden");
+      } else {
+        const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+        db = getDatabase(app, firebaseConfig.databaseURL.trim());
+        $("configWarning").classList.add("hidden");
+      }
+    } catch (err) {
+      console.error("Firebase initialization failed:", err);
+      $("configWarningText").textContent = `⚠️ Firebase initialization error: ${err?.message || "Invalid firebaseConfig"}`;
+      $("configWarning").classList.remove("hidden");
+      db = null;
+    }
+
+    $("saveManualApiKeyBtn").onclick = () => {
+      const entered = extractFirebaseApiKey($("manualApiKeyInput").value);
+      if (!entered) return;
+      localStorage.setItem("lm_firebase_api_key", entered);
+      window.location.reload();
+    };
 
     async function sha256Hex(text) {
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
