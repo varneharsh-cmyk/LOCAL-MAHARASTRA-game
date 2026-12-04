@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">LM Admin</string>
+    <string name="cd_lock_admin">Lock and log out of admin panel</string>
+    <string name="cd_toggle_password">Toggle password visibility</string>
+    <string name="cd_dismiss_notice">Dismiss notice</string>
+    <string name="cd_sync_now">Sync now with Firebase</string>
+</resources>

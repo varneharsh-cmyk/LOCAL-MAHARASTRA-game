@@ -1,0 +1,434 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default-deny global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserWallet(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.walletBalance is int &&
+             data.walletBalance >= 0 &&
+             data.walletBalance <= 1000000000 &&
+             data.totalSpins is int &&
+             data.totalSpins >= 0 &&
+             data.totalSpins <= 100000000 &&
+             data.totalWon is int &&
+             data.totalWon >= 0 &&
+             data.totalWon <= 1000000000 &&
+             data.languageCode is string &&
+             data.languageCode.size() == 2 &&
+             data.languageCode in ['HI', 'MR', 'EN'] &&
+             data.muted is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidSpinRecord(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.winningNumber is int &&
+             data.winningNumber >= 0 &&
+             data.winningNumber <= 36 &&
+             data.parity is string &&
+             data.parity.size() >= 3 &&
+             data.parity.size() <= 10 &&
+             data.parity in ['ZERO', 'EVEN', 'ODD'] &&
+             data.winningRange is string &&
+             data.winningRange.size() >= 4 &&
+             data.winningRange.size() <= 10 &&
+             data.winningRange in ['NONE', 'PART_1', 'PART_2', 'PART_3'] &&
+             data.totalBet is int &&
+             data.totalBet >= 0 &&
+             data.totalBet <= 1000000000 &&
+             data.payoutWon is int &&
+             data.payoutWon >= 0 &&
+             data.payoutWon <= 1000000000 &&
+             data.numberWin is int &&
+             data.numberWin >= 0 &&
+             data.numberWin <= 1000000000 &&
+             data.parityWin is int &&
+             data.parityWin >= 0 &&
+             data.parityWin <= 1000000000 &&
+             data.rangeWin is int &&
+             data.rangeWin >= 0 &&
+             data.rangeWin <= 1000000000 &&
+             data.colorWin is int &&
+             data.colorWin >= 0 &&
+             data.colorWin <= 1000000000 &&
+             data.roundNumber is int &&
+             data.roundNumber >= 1 &&
+             data.roundNumber <= 100000000 &&
+             data.playerName is string &&
+             data.playerName.size() >= 1 &&
+             data.playerName.size() <= 40 &&
+             data.betSummary is string &&
+             data.betSummary.size() >= 1 &&
+             data.betSummary.size() <= 240 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidLmPlayer(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.username is string &&
+             data.username.size() >= 2 &&
+             data.username.size() <= 32 &&
+             data.balance is int &&
+             data.balance >= 0 &&
+             data.balance <= 1000000000 &&
+             data.totalDeposited is int &&
+             data.totalDeposited >= 0 &&
+             data.totalDeposited <= 1000000000 &&
+             data.totalWithdrawn is int &&
+             data.totalWithdrawn >= 0 &&
+             data.totalWithdrawn <= 1000000000 &&
+             (!('lastActive' in data) || data.lastActive == null ||
+              (data.lastActive is timestamp && data.lastActive <= request.time)) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidLiveRoundSettings(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.mode is string &&
+             data.mode.size() >= 4 &&
+             data.mode.size() <= 6 &&
+             data.mode in ['AUTO', 'LOCKED'] &&
+             (!('forcedWinningNumber' in data) ||
+              data.forcedWinningNumber == null ||
+              (data.forcedWinningNumber is int && data.forcedWinningNumber >= 0 && data.forcedWinningNumber <= 36)) &&
+             (data.mode != 'LOCKED' ||
+              ('forcedWinningNumber' in data && data.forcedWinningNumber is int &&
+               data.forcedWinningNumber >= 0 && data.forcedWinningNumber <= 36)) &&
+             data.roundNumber is int &&
+             data.roundNumber >= 1 &&
+             data.roundNumber <= 100000000 &&
+             data.roundDurationSeconds is int &&
+             data.roundDurationSeconds >= 5 &&
+             data.roundDurationSeconds <= 300 &&
+             (!('maintenanceMode' in data) || data.maintenanceMode is bool) &&
+             (!('maintenanceMessage' in data) ||
+              (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 200)) &&
+             data.roundStartedAt is timestamp &&
+             data.roundStartedAt <= request.time &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidAppReleaseSettings(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.latestApkUrl is string &&
+             data.latestApkUrl.size() <= 512 &&
+             (data.latestApkUrl == '' || data.latestApkUrl.matches('^https?://.*')) &&
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 32 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidRoundBet(data, userId) {
+      return data.userId is string &&
+             data.userId.size() >= 1 &&
+             data.userId.size() <= 128 &&
+             data.userId == request.auth.uid &&
+             data.userId == userId &&
+             data.playerId is string &&
+             data.playerId.size() >= 1 &&
+             data.playerId.size() <= 128 &&
+             data.playerName is string &&
+             data.playerName.size() >= 1 &&
+             data.playerName.size() <= 40 &&
+             data.number is int &&
+             data.number >= 0 &&
+             data.number <= 36 &&
+             data.amount is int &&
+             data.amount >= 0 &&
+             data.amount <= 1000000000 &&
+             data.roundNumber is int &&
+             data.roundNumber >= 1 &&
+             data.roundNumber <= 100000000 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'walletBalance', 'totalSpins', 'totalWon',
+                         'languageCode', 'muted', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'walletBalance', 'totalSpins', 'totalWon',
+                         'languageCode', 'muted', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserWallet(incoming()) &&
+                       incoming().walletBalance == 0 &&
+                       incoming().totalSpins == 0 &&
+                       incoming().totalWon == 0;
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserWallet(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'walletBalance', 'totalSpins', 'totalWon', 'updatedAt'
+                           ]) &&
+                           incoming().totalSpins == existing().totalSpins + 1
+                         ) ||
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'languageCode', 'muted', 'updatedAt'
+                         ])
+                       );
+
+      allow delete: if false;
+
+      match /spins/{spinId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(spinId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(spinId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'winningNumber', 'parity', 'winningRange',
+                           'totalBet', 'payoutWon', 'numberWin', 'parityWin', 'rangeWin',
+                           'colorWin', 'roundNumber', 'playerName', 'betSummary', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'winningNumber', 'parity', 'winningRange',
+                           'totalBet', 'payoutWon', 'numberWin', 'parityWin', 'rangeWin',
+                           'colorWin', 'roundNumber', 'playerName', 'betSummary', 'createdAt'
+                         ]) &&
+                         isValidSpinRecord(incoming(), userId) &&
+                         exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update, delete: if false;
+      }
+
+      match /lm_players/{playerId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(playerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(playerId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'username', 'balance', 'totalDeposited',
+                           'totalWithdrawn', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'username', 'balance', 'totalDeposited',
+                           'totalWithdrawn', 'lastActive', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLmPlayer(incoming(), userId) &&
+                         incoming().balance == 0 &&
+                         incoming().totalDeposited == 0 &&
+                         incoming().totalWithdrawn == 0;
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(playerId) &&
+                         isValidLmPlayer(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().username == existing().username &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'balance', 'totalDeposited', 'updatedAt'
+                             ]) &&
+                             incoming().balance > existing().balance &&
+                             incoming().totalDeposited > existing().totalDeposited
+                           ) ||
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'balance', 'totalWithdrawn', 'updatedAt'
+                             ]) &&
+                             incoming().balance < existing().balance &&
+                             incoming().totalWithdrawn > existing().totalWithdrawn
+                           ) ||
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'balance', 'updatedAt'
+                             ]) &&
+                             incoming().totalDeposited == existing().totalDeposited &&
+                             incoming().totalWithdrawn == existing().totalWithdrawn
+                           ) ||
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'balance', 'lastActive', 'updatedAt'
+                             ]) &&
+                             incoming().totalDeposited == existing().totalDeposited &&
+                             incoming().totalWithdrawn == existing().totalWithdrawn
+                           ) ||
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'lastActive', 'updatedAt'
+                             ]) &&
+                             incoming().balance == existing().balance &&
+                             incoming().totalDeposited == existing().totalDeposited &&
+                             incoming().totalWithdrawn == existing().totalWithdrawn
+                           )
+                         );
+
+        allow delete: if false;
+      }
+
+      match /settings/{settingId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(settingId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         (
+                           (
+                             settingId == 'liveRound' &&
+                             incoming().keys().hasAll([
+                               'userId', 'mode', 'roundNumber', 'roundDurationSeconds',
+                               'roundStartedAt', 'createdAt', 'updatedAt'
+                             ]) &&
+                             incoming().keys().hasOnly([
+                               'userId', 'mode', 'forcedWinningNumber', 'roundNumber',
+                               'roundDurationSeconds', 'maintenanceMode', 'maintenanceMessage',
+                               'roundStartedAt', 'createdAt', 'updatedAt'
+                             ]) &&
+                             isValidLiveRoundSettings(incoming(), userId)
+                           ) ||
+                           (
+                             settingId == 'appRelease' &&
+                             incoming().keys().hasAll([
+                               'userId', 'latestApkUrl', 'appVersion', 'createdAt', 'updatedAt'
+                             ]) &&
+                             incoming().keys().hasOnly([
+                               'userId', 'latestApkUrl', 'appVersion', 'createdAt', 'updatedAt'
+                             ]) &&
+                             isValidAppReleaseSettings(incoming(), userId)
+                           )
+                         );
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         (
+                           (
+                             settingId == 'liveRound' &&
+                             isValidLiveRoundSettings(incoming(), userId) &&
+                             (
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'mode', 'forcedWinningNumber', 'updatedAt'
+                               ]) ||
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'mode', 'forcedWinningNumber', 'roundNumber', 'roundStartedAt', 'updatedAt'
+                               ]) ||
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'roundNumber', 'roundStartedAt', 'updatedAt'
+                               ]) ||
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'maintenanceMode', 'maintenanceMessage', 'roundDurationSeconds', 'updatedAt'
+                               ])
+                             )
+                           ) ||
+                           (
+                             settingId == 'appRelease' &&
+                             isValidAppReleaseSettings(incoming(), userId) &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'latestApkUrl', 'appVersion', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if false;
+      }
+
+      match /current_round_bets/{betId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(betId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(betId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'playerId', 'playerName', 'number', 'amount',
+                           'roundNumber', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'playerId', 'playerName', 'number', 'amount',
+                           'roundNumber', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidRoundBet(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(betId) &&
+                         isValidRoundBet(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'amount', 'roundNumber', 'playerName', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(betId);
+      }
+    }
+  }
+}

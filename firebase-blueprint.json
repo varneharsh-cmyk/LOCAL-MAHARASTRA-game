@@ -1,0 +1,368 @@
+{
+  "entities": {
+    "UserWalletProfile": {
+      "title": "UserWalletProfile",
+      "description": "Cloud-synced wallet balance, cumulative spin metrics, and UI preferences for an authenticated Local Maharashtra player (strictly starts at 0).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this wallet profile."
+        },
+        "walletBalance": {
+          "type": "integer",
+          "description": "Current live wallet balance in INR (starts at 0)."
+        },
+        "totalSpins": {
+          "type": "integer",
+          "description": "Total number of completed wheel spins."
+        },
+        "totalWon": {
+          "type": "integer",
+          "description": "Cumulative coins won across spins."
+        },
+        "languageCode": {
+          "type": "string",
+          "enum": ["HI", "MR", "EN"],
+          "description": "Preferred UI language code."
+        },
+        "muted": {
+          "type": "boolean",
+          "description": "Whether procedural casino sound effects are muted."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) of the most recent update."
+        }
+      },
+      "required": [
+        "userId",
+        "walletBalance",
+        "totalSpins",
+        "totalWon",
+        "languageCode",
+        "muted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SpinRecord": {
+      "title": "SpinRecord",
+      "description": "Immutable audit record of a single roulette wheel spin and its payout breakdown.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID who executed the spin."
+        },
+        "winningNumber": {
+          "type": "integer",
+          "description": "Spun wheel pocket between 0 and 36."
+        },
+        "parity": {
+          "type": "string",
+          "enum": ["ZERO", "EVEN", "ODD"],
+          "description": "Parity classification of the winning number."
+        },
+        "winningRange": {
+          "type": "string",
+          "enum": ["NONE", "PART_1", "PART_2", "PART_3"],
+          "description": "3-part range group (1-12, 13-24, 25-36, or NONE for 0)."
+        },
+        "totalBet": {
+          "type": "integer",
+          "description": "Total coins staked on this spin."
+        },
+        "payoutWon": {
+          "type": "integer",
+          "description": "Total coins returned on this spin."
+        },
+        "numberWin": {
+          "type": "integer",
+          "description": "Payout from single number (35x) bets."
+        },
+        "parityWin": {
+          "type": "integer",
+          "description": "Payout from Even/Odd (2x) bets."
+        },
+        "rangeWin": {
+          "type": "integer",
+          "description": "Payout from 3-part Range (2x) bets."
+        },
+        "colorWin": {
+          "type": "integer",
+          "description": "Payout from Red/Black color (2x) bets."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Sequential 30-second round number."
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Display name of the active player ID or Main Wallet."
+        },
+        "betSummary": {
+          "type": "string",
+          "description": "Complete summary of number, Even/Odd, Red/Black, and 3-part range bets placed in this round."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when the spin completed."
+        }
+      },
+      "required": [
+        "userId",
+        "winningNumber",
+        "parity",
+        "winningRange",
+        "totalBet",
+        "payoutWon",
+        "numberWin",
+        "parityWin",
+        "rangeWin",
+        "colorWin",
+        "roundNumber",
+        "playerName",
+        "betSummary",
+        "createdAt"
+      ]
+    },
+    "LmPlayer": {
+      "title": "LmPlayer",
+      "description": "Per-user admin-managed player ledger entry tracking balance, totalDeposited, and totalWithdrawn (strictly starts at 0, no plaintext credentials stored).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this player ledger entry."
+        },
+        "username": {
+          "type": "string",
+          "description": "Display username of the player in the admin ledger."
+        },
+        "balance": {
+          "type": "integer",
+          "description": "Current remaining live balance."
+        },
+        "totalDeposited": {
+          "type": "integer",
+          "description": "Cumulative amount deposited by admin."
+        },
+        "totalWithdrawn": {
+          "type": "integer",
+          "description": "Cumulative amount withdrawn or settled by admin."
+        },
+        "lastActive": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional server timestamp (FieldValue.serverTimestamp()) of the player's last active heartbeat."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "username",
+        "balance",
+        "totalDeposited",
+        "totalWithdrawn",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveRoundSettings": {
+      "title": "LiveRoundSettings",
+      "description": "Live 30-second round state and Admin manual/auto winning number override settings.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this live round monitor."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["AUTO", "LOCKED"],
+          "description": "Current result selection mode: 24/7 AUTO random or LOCKED Admin override."
+        },
+        "forcedWinningNumber": {
+          "type": "integer",
+          "description": "Optional locked winning number (0-36) when mode is LOCKED; omitted when AUTO."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Sequential round counter."
+        },
+        "roundDurationSeconds": {
+          "type": "integer",
+          "description": "Round countdown duration in seconds (default 30)."
+        },
+        "maintenanceMode": {
+          "type": "boolean",
+          "description": "Optional flag placing the game into Maintenance Mode when true."
+        },
+        "maintenanceMessage": {
+          "type": "string",
+          "description": "Optional custom message shown to players during Maintenance Mode."
+        },
+        "roundStartedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when the current round started."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "mode",
+        "roundNumber",
+        "roundDurationSeconds",
+        "roundStartedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoundBetEntry": {
+      "title": "RoundBetEntry",
+      "description": "Real-time per-number active bet entry for aggregating Top 3 Highest Bet Numbers and Safe Numbers in the current round.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this round bet record."
+        },
+        "playerId": {
+          "type": "string",
+          "description": "Player ID that placed the bet (or 'main' for primary wallet)."
+        },
+        "playerName": {
+          "type": "string",
+          "description": "Display name of the player."
+        },
+        "number": {
+          "type": "integer",
+          "description": "Bet roulette number from 0 to 36."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Total bet amount on this number in INR."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Round number when this bet was placed."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "playerId",
+        "playerName",
+        "number",
+        "amount",
+        "roundNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppReleaseSettings": {
+      "title": "AppReleaseSettings",
+      "description": "Admin-configured latest APK download URL and version badge stored in settings/appRelease.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated Firebase user UID owning this release config."
+        },
+        "latestApkUrl": {
+          "type": "string",
+          "description": "Direct HTTPS/HTTP download link for the newest APK release (empty if not configured)."
+        },
+        "appVersion": {
+          "type": "string",
+          "description": "Display version label (e.g., v3.0)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp()) when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "latestApkUrl",
+        "appVersion",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserWalletProfile"
+      },
+      "description": "Per-user wallet balance (starts at 0), stats, and preferences document."
+    },
+    "/users/{userId}/spins/{spinId}": {
+      "schema": {
+        "$ref": "#/entities/SpinRecord"
+      },
+      "description": "Per-user chronological history of wheel spins (queried descending limit 10)."
+    },
+    "/users/{userId}/lm_players/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/LmPlayer"
+      },
+      "description": "Per-user admin-controlled player ledger entries (Deposit, Withdraw, Settle to 0, and active spin balance updates)."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": {
+        "$ref": "#/entities/LiveRoundSettings"
+      },
+      "description": "Live round settings ('liveRound') and APK release config ('appRelease')."
+    },
+    "/users/{userId}/current_round_bets/{betId}": {
+      "schema": {
+        "$ref": "#/entities/RoundBetEntry"
+      },
+      "description": "Active bets placed in the current 30-second round for real-time Top 3 Most Bet Numbers analytics."
+    }
+  }
+}

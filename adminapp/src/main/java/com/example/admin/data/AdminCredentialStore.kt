@@ -1,0 +1,193 @@
+package com.example.admin.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.standaloneAdminDataStore: DataStore<Preferences> by
+  preferencesDataStore(name = "lm_admin_standalone_prefs")
+
+object AdminCredentialDefaults {
+  const val DEFAULT_ADMIN_ID = "admin"
+  const val DEFAULT_ADMIN_PASS = "admin123"
+  const val SESSION_ACTIVE = "active"
+  const val SESSION_LOCKED = "locked"
+}
+
+data class StandaloneAdminSession(
+  val isUnlocked: Boolean = false,
+  val adminId: String = AdminCredentialDefaults.DEFAULT_ADMIN_ID,
+  val isUsingDefaultCreds: Boolean = true,
+  val firebaseDbUrl: String = "",
+  val firebaseAuthToken: String = "",
+)
+
+object StandalonePasswordHasher {
+  private const val ITERATIONS = 100_000
+  private const val KEY_LENGTH_BITS = 256
+  private const val SALT_BYTES = 16
+  private val secureRandom = SecureRandom()
+
+  fun generateSaltHex(): String {
+    val bytes = ByteArray(SALT_BYTES)
+    secureRandom.nextBytes(bytes)
+    return bytes.joinToString("") { "%02x".format(it) }
+  }
+
+  fun hashPbkdf2Hex(password: String, saltHex: String): String {
+    val saltBytes = saltHex.fromHex()
+    val spec = PBEKeySpec(password.toCharArray(), saltBytes, ITERATIONS, KEY_LENGTH_BITS)
+    val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+    return try {
+      factory.generateSecret(spec).encoded.joinToString("") { "%02x".format(it) }
+    } finally {
+      spec.clearPassword()
+    }
+  }
+
+  fun verifyPbkdf2(password: String, saltHex: String, expectedHashHex: String): Boolean {
+    if (saltHex.isBlank() || expectedHashHex.isBlank()) return false
+    val candidate = hashPbkdf2Hex(password, saltHex).fromHex()
+    val expected = expectedHashHex.fromHex()
+    return MessageDigest.isEqual(candidate, expected)
+  }
+
+  fun hashSha256Hex(password: String, saltHex: String): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val bytes = digest.digest("$saltHex:$password".toByteArray(Charsets.UTF_8))
+    return bytes.joinToString("") { "%02x".format(it) }
+  }
+
+  private fun String.fromHex(): ByteArray {
+    if (length % 2 != 0) return ByteArray(0)
+    return ByteArray(length / 2) { idx ->
+      val hi = Character.digit(this[idx * 2], 16)
+      val lo = Character.digit(this[idx * 2 + 1], 16)
+      if (hi == -1 || lo == -1) 0 else ((hi shl 4) or lo).toByte()
+    }
+  }
+}
+
+class AdminCredentialStore(context: Context) {
+  private val dataStore = context.applicationContext.standaloneAdminDataStore
+
+  val sessionFlow: Flow<StandaloneAdminSession> =
+    dataStore.data
+      .catch { e ->
+        if (e is IOException) emit(emptyPreferences()) else throw e
+      }
+      .map { prefs ->
+        StandaloneAdminSession(
+          isUnlocked = prefs[KEY_SESSION] == AdminCredentialDefaults.SESSION_ACTIVE,
+          adminId = prefs[KEY_ADMIN_ID] ?: AdminCredentialDefaults.DEFAULT_ADMIN_ID,
+          isUsingDefaultCreds = prefs[KEY_IS_DEFAULT] ?: true,
+          firebaseDbUrl = prefs[KEY_FIREBASE_DB_URL].orEmpty(),
+          firebaseAuthToken = prefs[KEY_FIREBASE_AUTH_TOKEN].orEmpty(),
+        )
+      }
+
+  suspend fun ensureInitialized() {
+    dataStore.edit { prefs ->
+      if (prefs[KEY_ADMIN_HASH].isNullOrBlank() || prefs[KEY_ADMIN_SALT].isNullOrBlank()) {
+        val salt = StandalonePasswordHasher.generateSaltHex()
+        val hash = StandalonePasswordHasher.hashPbkdf2Hex(AdminCredentialDefaults.DEFAULT_ADMIN_PASS, salt)
+        prefs[KEY_ADMIN_ID] = AdminCredentialDefaults.DEFAULT_ADMIN_ID
+        prefs[KEY_ADMIN_SALT] = salt
+        prefs[KEY_ADMIN_HASH] = hash
+        prefs[KEY_IS_DEFAULT] = true
+        if (prefs[KEY_SESSION] == null) {
+          prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_LOCKED
+        }
+      }
+    }
+  }
+
+  suspend fun unlock(enteredId: String, enteredPassword: String): Boolean {
+    ensureInitialized()
+    val prefs = dataStore.data.first()
+    val storedId = prefs[KEY_ADMIN_ID] ?: AdminCredentialDefaults.DEFAULT_ADMIN_ID
+    val salt = prefs[KEY_ADMIN_SALT].orEmpty()
+    val hash = prefs[KEY_ADMIN_HASH].orEmpty()
+    val valid =
+      enteredId.trim() == storedId &&
+        StandalonePasswordHasher.verifyPbkdf2(enteredPassword, salt, hash)
+    if (valid) {
+      dataStore.edit { mutable -> mutable[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE }
+    }
+    return valid
+  }
+
+  suspend fun lock() {
+    dataStore.edit { prefs -> prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_LOCKED }
+  }
+
+  suspend fun updateCredentials(newAdminId: String, newPassword: String): Result<String> {
+    val cleanId = newAdminId.trim()
+    if (cleanId.length !in 2..32 || newPassword.length !in 4..64) {
+      return Result.failure(IllegalArgumentException("Admin ID (2-32 chars) and Password (4-64 chars) required."))
+    }
+    val salt = StandalonePasswordHasher.generateSaltHex()
+    val hash = StandalonePasswordHasher.hashPbkdf2Hex(newPassword, salt)
+    dataStore.edit { prefs ->
+      prefs[KEY_ADMIN_ID] = cleanId
+      prefs[KEY_ADMIN_SALT] = salt
+      prefs[KEY_ADMIN_HASH] = hash
+      prefs[KEY_IS_DEFAULT] = false
+      prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE
+    }
+    return Result.success(cleanId)
+  }
+
+  suspend fun saveFirebaseConfig(dbUrl: String, authToken: String): Result<String> {
+    val normalized = normalizeFirebaseUrl(dbUrl)
+    if (dbUrl.isNotBlank() && normalized == null) {
+      return Result.failure(IllegalArgumentException("Enter a valid https:// Firebase Realtime Database URL."))
+    }
+    dataStore.edit { prefs ->
+      prefs[KEY_FIREBASE_DB_URL] = normalized.orEmpty()
+      prefs[KEY_FIREBASE_AUTH_TOKEN] = authToken.trim().take(256)
+    }
+    return Result.success(normalized.orEmpty())
+  }
+
+  suspend fun saveLocalSnapshotJson(json: String) {
+    dataStore.edit { prefs -> prefs[KEY_LOCAL_SNAPSHOT_JSON] = json }
+  }
+
+  suspend fun loadLocalSnapshotJson(): String? {
+    return dataStore.data.first()[KEY_LOCAL_SNAPSHOT_JSON]
+  }
+
+  companion object {
+    fun normalizeFirebaseUrl(raw: String): String? {
+      val trimmed = raw.trim().trimEnd('/')
+      if (trimmed.isEmpty()) return ""
+      if (!trimmed.startsWith("https://", ignoreCase = true)) return null
+      if (trimmed.contains(" ") || trimmed.contains("PASTE_YOUR")) return null
+      return trimmed
+    }
+
+    private val KEY_ADMIN_ID = stringPreferencesKey("admin_id")
+    private val KEY_ADMIN_SALT = stringPreferencesKey("admin_salt")
+    private val KEY_ADMIN_HASH = stringPreferencesKey("admin_hash")
+    private val KEY_SESSION = stringPreferencesKey("admin_session")
+    private val KEY_IS_DEFAULT = booleanPreferencesKey("admin_is_default")
+    private val KEY_FIREBASE_DB_URL = stringPreferencesKey("firebase_db_url")
+    private val KEY_FIREBASE_AUTH_TOKEN = stringPreferencesKey("firebase_auth_token")
+    private val KEY_LOCAL_SNAPSHOT_JSON = stringPreferencesKey("local_snapshot_json")
+  }
+}

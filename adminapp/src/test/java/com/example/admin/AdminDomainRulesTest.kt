@@ -1,0 +1,57 @@
+package com.example.admin
+
+import com.example.admin.data.AdminDomainRules
+import com.example.admin.data.AdminRoundBet
+import com.example.admin.data.NumberColor
+import com.example.admin.data.StandalonePasswordHasher
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdminDomainRulesTest {
+  @Test
+  fun colorMappingMatchesRouletteRules() {
+    assertEquals(NumberColor.GREEN, AdminDomainRules.getColor(0))
+    assertEquals(NumberColor.RED, AdminDomainRules.getColor(1))
+    assertEquals(NumberColor.BLACK, AdminDomainRules.getColor(2))
+    assertEquals(NumberColor.RED, AdminDomainRules.getColor(36))
+    assertEquals(NumberColor.BLACK, AdminDomainRules.getColor(35))
+  }
+
+  @Test
+  fun liveThresholdEvaluates25SecondsCorrectly() {
+    val now = 1_700_000_050_000L
+    assertTrue(AdminDomainRules.isPlayerLive(now - 10_000L, now))
+    assertTrue(AdminDomainRules.isPlayerLive(now - 25_000L, now))
+    assertFalse(AdminDomainRules.isPlayerLive(now - 25_001L, now))
+    assertFalse(AdminDomainRules.isPlayerLive(0L, now))
+  }
+
+  @Test
+  fun topBetNumbersRanksCurrentRoundDescending() {
+    val bets =
+      listOf(
+        AdminRoundBet("1", "p1", "A", 7, 200L, 4L),
+        AdminRoundBet("2", "p2", "B", 7, 300L, 4L),
+        AdminRoundBet("3", "p1", "A", 17, 450L, 4L),
+        AdminRoundBet("4", "p3", "C", 0, 100L, 4L),
+        AdminRoundBet("5", "p4", "D", 22, 999L, 3L),
+      )
+    val top = AdminDomainRules.computeTopBetNumbers(bets, currentRoundNumber = 4L)
+    assertEquals(3, top.size)
+    assertEquals(7, top[0].number)
+    assertEquals(500L, top[0].totalAmount)
+    assertEquals(2, top[0].bettorCount)
+    assertEquals(17, top[1].number)
+    assertEquals(0, top[2].number)
+  }
+
+  @Test
+  fun pbkdf2PasswordVerificationSucceedsAndRejectsWrongPassword() {
+    val salt = StandalonePasswordHasher.generateSaltHex()
+    val hash = StandalonePasswordHasher.hashPbkdf2Hex("admin123", salt)
+    assertTrue(StandalonePasswordHasher.verifyPbkdf2("admin123", salt, hash))
+    assertFalse(StandalonePasswordHasher.verifyPbkdf2("wrongpass", salt, hash))
+  }
+}

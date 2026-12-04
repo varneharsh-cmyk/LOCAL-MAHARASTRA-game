@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Local Maharashtra</string>
+    <string name="disclaimer_footer">For Entertainment &amp; Skill Simulation Purpose Only (18+)</string>
+    <string name="cd_sound_toggle">Toggle sound effects</string>
+    <string name="cd_roulette_wheel">Royal Maharashtra Roulette Wheel</string>
+    <string name="cd_clear_bets">Clear all placed bets</string>
+    <string name="cd_undo_bet">Undo last bet</string>
+    <string name="cd_sign_out">Sign out of Google account</string>
+    <string name="cd_open_ledger">Open admin player ledger</string>
+    <string name="cd_lock_admin">Lock and log out of admin panel</string>
+    <string name="cd_toggle_password_visibility">Toggle password visibility</string>
+    <string name="cd_dismiss_apk_popup">Dismiss APK download popup</string>
+</resources>

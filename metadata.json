@@ -1,0 +1,6 @@
+{
+  "name": "Local Maharashtra",
+  "description": "Royal casino themed 0-36 roulette wheel and number grid game for entertainment and skill simulation (18+).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>LOCAL MAHARASHTRA — Player Game</title>
+  <style>
+    :root {
+      --bg: #080d0b;
+      --velvet: #111815;
+      --elevated: #17221d;
+      --emerald: #0f3d2e;
+      --gold: #d4af37;
+      --gold-bright: #f7d774;
+      --red: #b91c1c;
+      --red-dark: #7f1d1d;
+      --black-tile: #1a1f24;
+      --green-tile: #15803d;
+      --cream: #f8f4e8;
+      --muted: #bfa97a;
+      --border: rgba(212, 175, 55, 0.35);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #103226 0%, var(--bg) 65%);
+      color: var(--cream);
+      min-height: 100vh;
+      padding-bottom: 120px;
+    }
+    .container { max-width: 680px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    .hidden { display: none !important; }
+    .card { background: var(--velvet); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .apk-banner {
+      background: linear-gradient(90deg, #0b3b27, #14532d, #0b3b27);
+      border: 1.5px solid var(--gold); border-radius: 14px; padding: 10px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .apk-banner-title { font-size: 13px; font-weight: 700; color: var(--gold-bright); }
+    .apk-badge { font-size: 11px; color: #a7f3d0; margin-top: 2px; }
+    .btn {
+      border: none; border-radius: 10px; padding: 10px 14px; font-weight: 800; cursor: pointer;
+      font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+      gap: 6px; text-decoration: none;
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-gold { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #0b0e0d; }
+    .btn-green { background: #16a34a; color: #fff; }
+    .btn-dark { background: var(--elevated); color: var(--cream); border: 1px solid var(--border); }
+    .btn-danger { background: var(--red-dark); color: var(--cream); border: 1px solid #ef4444; }
+    .input {
+      width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); padding: 10px 12px; font-size: 14px;
+    }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .brand h1 { font-size: 20px; color: var(--gold-bright); letter-spacing: 1px; }
+    .brand p { font-size: 12px; color: var(--muted); }
+    .timer-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--gold);
+      background: linear-gradient(90deg, var(--emerald), var(--velvet));
+    }
+    .timer-banner.locked { border-color: #ef4444; background: linear-gradient(90deg, #450a0a, var(--velvet)); }
+    .timer-digits { font-family: monospace; font-size: 28px; font-weight: 900; color: var(--gold-bright); }
+    .wallet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .wallet-amount { font-family: monospace; font-size: 24px; font-weight: 900; color: var(--gold-bright); }
+    .history-strip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+    .ball {
+      min-width: 32px; height: 32px; border-radius: 50%; display: inline-flex;
+      align-items: center; justify-content: center; font-weight: 800; font-size: 12px;
+      border: 1px solid rgba(255,255,255,0.28); flex-shrink: 0;
+    }
+    .ball.red { background: var(--red); }
+    .ball.black { background: var(--black-tile); }
+    .ball.green { background: var(--green-tile); }
+    .stats-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; display: grid; gap: 6px; }
+    .wheel-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    canvas#wheelCanvas { width: 250px; height: 250px; max-width: 100%; }
+    .chips-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+    .chip-btn {
+      min-height: 44px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer;
+    }
+    .chip-btn.active { background: var(--gold-bright); color: #0b0e0d; border-color: #fff; }
+    .custom-chip-row { display: flex; gap: 8px; margin-top: 8px; }
+    .zero-tile {
+      width: 100%; min-height: 46px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.3);
+      background: var(--green-tile); color: #fff; font-weight: 900; font-size: 16px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 14px; cursor: pointer;
+    }
+    .board-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 6px; }
+    .num-tile {
+      min-height: 50px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.22);
+      color: #fff; font-weight: 800; cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 4px 2px;
+    }
+    .num-tile.red { background: var(--red); }
+    .num-tile.black { background: var(--black-tile); }
+    .bet-tag { font-size: 10px; color: var(--gold-bright); font-family: monospace; margin-top: 2px; }
+    .outside-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
+    .range-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .outside-btn {
+      min-height: 50px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px;
+    }
+    .outside-btn.red-btn { background: #7f1d1d; }
+    .outside-btn.black-btn { background: #111827; }
+    .footer-bar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+      background: rgba(12, 18, 16, 0.96); border-top: 1px solid var(--border); padding: 10px 14px;
+    }
+    .footer-inner { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
+    .payout-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; }
+    .overlay {
+      position: fixed; inset: 0; z-index: 50; background: rgba(6, 9, 8, 0.94);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-card { max-width: 440px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+    .notice {
+      padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      background: rgba(185, 28, 28, 0.25); border: 1px solid #ef4444; color: #fecaca;
+    }
+    .notice.ok { background: rgba(21, 128, 61, 0.28); border-color: #22c55e; color: #bbf7d0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Sticky Latest APK Download Banner -->
+    <div class="apk-banner" id="apkBanner">
+      <div>
+        <div class="apk-banner-title">📲 Download Official LOCAL MAHARASHTRA App</div>
+        <div class="apk-badge" id="apkVersionBadge">Version: v3.0 - Latest</div>
+      </div>
+      <a id="apkDownloadBtn" class="btn btn-green" href="#" download="Local_Maharashtra_Latest.apk">DOWNLOAD APK NOW</a>
+    </div>
+
+    <div id="configWarning" class="notice hidden">
+      ⚠️ Firebase Config missing! Paste your Firebase Realtime Database details inside &lt;script&gt; (firebaseConfig).
+    </div>
+
+    <!-- Player ID & Password Only Login Screen (NO Sign-Up, NO Demo, NO Admin links) -->
+    <div id="loginView" class="card" style="max-width:460px; margin:20px auto; width:100%; display:flex; flex-direction:column; gap:12px;">
+      <div style="text-align:center;">
+        <h1 style="color:var(--gold-bright); margin-bottom:4px;">LOCAL MAHARASHTRA</h1>
+        <p style="color:var(--muted); font-size:13px;">Royal Casino Roulette • Live 30s Auto-Spin</p>
+      </div>
+      <div id="loginError" class="notice hidden"></div>
+      <input id="loginUserId" class="input" type="text" placeholder="User ID Name" />
+      <input id="loginPassword" class="input" type="password" placeholder="Password" />
+      <button id="loginBtn" class="btn btn-gold" style="width:100%;">LOGIN TO PLAY</button>
+      <p style="font-size:12px; color:var(--muted); text-align:center;">
+        New accounts cannot be created here. Please contact Admin to get your User ID and Password.
+      </p>
+    </div>
+
+    <!-- Player Game View -->
+    <div id="gameView" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+      <div class="card">
+        <div class="header">
+          <div class="brand">
+            <h1>LOCAL MAHARASHTRA</h1>
+            <p id="activePlayerSubtitle">Player: —</p>
+          </div>
+          <button id="logoutBtn" class="btn btn-dark">Logout</button>
+        </div>
+      </div>
+
+      <div id="timerBanner" class="timer-banner">
+        <div>
+          <div id="roundBadge" style="font-size:12px; color:var(--muted); font-weight:800;">Round #1 • 24/7 AUTO</div>
+          <div id="timerPhaseText" style="font-size:14px; font-weight:800; color:var(--cream);">PLACE YOUR BETS</div>
+        </div>
+        <div id="timerDigits" class="timer-digits">30s</div>
+      </div>
+
+      <div class="card">
+        <div class="wallet-row">
+          <div>
+            <div style="font-size:12px; color:var(--muted);">Live Admin-Controlled Wallet</div>
+            <div class="wallet-amount" id="walletBalanceText">₹0</div>
+          </div>
+          <div style="font-size:12px; color:var(--muted);" id="cloudBalanceTag">Synced Balance: ₹0</div>
+        </div>
+        <div id="insufficientMsg" class="notice hidden" style="margin-top:10px;"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:13px; color:var(--gold-bright);">📊 Live Past Results Chart (Last 20 Spins)</strong>
+          <button id="toggleStatsBtn" class="btn btn-dark" style="min-height:34px; padding:4px 10px; font-size:11px;">View Stats</button>
+        </div>
+        <div id="historyStrip" class="history-strip"></div>
+        <div id="statsPanel" class="stats-box hidden"></div>
+      </div>
+
+      <div class="card wheel-wrap">
+        <canvas id="wheelCanvas" width="280" height="280"></canvas>
+        <div id="spinOutcomeBanner" class="notice ok hidden" style="width:100%;"></div>
+      </div>
+
+      <div class="card">
+        <div style="font-size:13px; font-weight:800; color:var(--gold-bright); margin-bottom:8px;">Select Chip</div>
+        <div class="chips-row" id="chipsRow"></div>
+        <div class="custom-chip-row">
+          <input id="customChipInput" class="input" type="number" min="1" placeholder="Custom ₹" />
+          <button id="applyChipBtn" class="btn btn-gold">Use</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <strong style="font-size:13px; color:var(--gold-bright);">0–36 Board (35x Payout)</strong>
+          <div style="display:flex; gap:6px;">
+            <button id="undoBtn" class="btn btn-dark" style="min-height:36px; padding:6px 10px;">Undo</button>
+            <button id="clearBtn" class="btn btn-danger" style="min-height:36px; padding:6px 10px;">Clear</button>
+          </div>
+        </div>
+        <button class="zero-tile" data-number="0"><span>0 (GREEN)</span><span class="bet-tag" id="betTag0"></span></button>
+        <div class="board-grid" id="boardGrid"></div>
+
+        <div class="outside-grid">
+          <button class="outside-btn red-btn" data-outside="RED"><span>🔴 RED (लाल • 2x)</span><span class="bet-tag" id="betTagRED"></span></button>
+          <button class="outside-btn black-btn" data-outside="BLACK"><span>⚫ BLACK (काला • 2x)</span><span class="bet-tag" id="betTagBLACK"></span></button>
+          <button class="outside-btn" data-outside="EVEN"><span>EVEN • सम (2x)</span><span class="bet-tag" id="betTagEVEN"></span></button>
+          <button class="outside-btn" data-outside="ODD"><span>ODD • विषम (2x)</span><span class="bet-tag" id="betTagODD"></span></button>
+        </div>
+
+        <div class="range-grid">
+          <button class="outside-btn" data-range="PART_1"><span>1–12 (2x)</span><span class="bet-tag" id="betTagPART_1"></span></button>
+          <button class="outside-btn" data-range="PART_2"><span>13–24 (2x)</span><span class="bet-tag" id="betTagPART_2"></span></button>
+          <button class="outside-btn" data-range="PART_3"><span>25–36 (2x)</span><span class="bet-tag" id="betTagPART_3"></span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Welcome APK Popup -->
+  <div id="welcomeApkModal" class="overlay hidden">
+    <div class="card modal-card">
+      <h2 style="color:var(--gold-bright);">📲 Download Official LOCAL MAHARASHTRA App</h2>
+      <p style="font-size:13px; color:var(--muted);">Get the latest APK build synced live from Admin.</p>
+      <a id="welcomeDownloadBtn" class="btn btn-green" href="#" download="Local_Maharashtra_Latest.apk">⬇️ Download Latest APK</a>
+      <button id="continueBrowserBtn" class="btn btn-dark">Continue in Browser</button>
+    </div>
+  </div>
+
+  <!-- Maintenance / Game OFF Blocking Overlay -->
+  <div id="blockingOverlay" class="overlay hidden">
+    <div class="card modal-card" style="border-color:#ef4444;">
+      <h2 id="blockingTitle" style="color:var(--gold-bright);">🛠️ Game Under Maintenance</h2>
+      <p id="blockingMessage" style="font-size:14px; color:var(--cream);"></p>
+    </div>
+  </div>
+
+  <!-- Fixed Footer -->
+  <div id="footerBar" class="footer-bar hidden">
+    <div class="footer-inner">
+      <div class="payout-row">
+        <span id="totalBetText">Total Bet: ₹0</span>
+        <span id="maxWinText" style="color:var(--gold-bright);">Potential Max Win: ₹0</span>
+      </div>
+      <div style="font-size:11px; color:var(--muted); text-align:center;">For Entertainment & Skill Simulation Purpose Only (18+)</div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import {
+      getDatabase, ref, get, set, update, remove, push, onValue, runTransaction
+    } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    // =========================================================================
+    // PASTE YOUR FIREBASE REALTIME DATABASE CONFIG DETAILS HERE:
+    // (Firebase Console -> Project Settings -> Your Apps -> Web App Config)
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "PASTE_YOUR_API_KEY_HERE",
+      authDomain: "PASTE_YOUR_AUTH_DOMAIN_HERE",
+      databaseURL: "PASTE_YOUR_DATABASE_URL_HERE",
+      projectId: "PASTE_YOUR_PROJECT_ID_HERE",
+      storageBucket: "PASTE_YOUR_STORAGE_BUCKET_HERE",
+      messagingSenderId: "PASTE_YOUR_MESSAGING_SENDER_ID_HERE",
+      appId: "PASTE_YOUR_APP_ID_HERE"
+    };
+
+    const isConfigured =
+      firebaseConfig.apiKey !== "PASTE_YOUR_API_KEY_HERE" &&
+      firebaseConfig.databaseURL.startsWith("https://");
+
+    const $ = (id) => document.getElementById(id);
+    const clearEl = (el) => { while (el.firstChild) el.removeChild(el.firstChild); };
+    const formatRs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+    const RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+    const CHIPS = [2, 10, 20, 50, 100, 500];
+
+    let db = null;
+    if (!isConfigured) {
+      $("configWarning").classList.remove("hidden");
+    } else {
+      const app = initializeApp(firebaseConfig);
+      db = getDatabase(app);
+    }
+
+    const state = {
+      playerId: localStorage.getItem("lm_logged_player_id") || "",
+      player: null,
+      selectedChip: 10,
+      numberBets: {},
+      evenBet: 0,
+      oddBet: 0,
+      redBet: 0,
+      blackBet: 0,
+      rangeBets: { PART_1: 0, PART_2: 0, PART_3: 0 },
+      stack: [],
+      liveRound: {
+        gameEnabled: true,
+        maintenanceMode: false,
+        maintenanceMessage: "",
+        mode: "AUTO",
+        forcedWinningNumber: null,
+        roundNumber: 1,
+        roundDurationSeconds: 30,
+        roundStartedAt: Date.now()
+      },
+      lastRoundAnchored: -1,
+      lastExpiredHandled: -1,
+      roundAnchorMs: Date.now(),
+      secondsRemaining: 30,
+      resultHoldSeconds: 0,
+      isSpinning: false,
+      history: [],
+      appRelease: { latestApkUrl: "", appVersion: "v3.0" }
+    };
+
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+    }
+    function derivePlayerId(username) {
+      return username.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 64);
+    }
+    function tileColor(n) { return n === 0 ? "green" : (RED_NUMS.has(n) ? "red" : "black"); }
+    function totalBet() {
+      const nums = Object.values(state.numberBets).reduce((a, b) => a + b, 0);
+      const rngs = state.rangeBets.PART_1 + state.rangeBets.PART_2 + state.rangeBets.PART_3;
+      return nums + state.evenBet + state.oddBet + state.redBet + state.blackBet + rngs;
+    }
+    function cloudBalance() { return Number(state.player?.balance || 0); }
+    function availableBalance() { return Math.max(0, cloudBalance() - totalBet()); }
+    function isGameBlocked() { return state.liveRound.gameEnabled === false || state.liveRound.maintenanceMode === true; }
+    function isBetLocked() { return isGameBlocked() || state.isSpinning || state.resultHoldSeconds > 0 || state.secondsRemaining <= 5; }
+
+    function updateApkBanner() {
+      const ver = state.appRelease.appVersion || "v3.0";
+      $("apkVersionBadge").textContent = `Version: ${ver} - Latest`;
+      const rawUrl = (state.appRelease.latestApkUrl || "").trim();
+      const valid = /^https?:\/\//i.test(rawUrl);
+      [$("apkDownloadBtn"), $("welcomeDownloadBtn")].forEach((a) => {
+        a.href = valid ? `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}t=${Date.now()}` : "#";
+        a.onclick = (e) => {
+          if (!valid) { e.preventDefault(); alert("APK link not configured by Admin yet."); return; }
+          a.href = `${rawUrl}${rawUrl.includes("?") ? "&" : "?"}t=${Date.now()}`;
+        };
+      });
+    }
+
+    if (!sessionStorage.getItem("lm_welcome_apk_dismissed")) {
+      $("welcomeApkModal").classList.remove("hidden");
+    }
+    $("continueBrowserBtn").onclick = () => {
+      sessionStorage.setItem("lm_welcome_apk_dismissed", "1");
+      $("welcomeApkModal").classList.add("hidden");
+    };
+
+    function drawWheel(rotationRad = 0) {
+      const canvas = $("wheelCanvas");
+      const ctx = canvas.getContext("2d");
+      const cx = canvas.width / 2, cy = canvas.height / 2, r = 126;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const slice = (Math.PI * 2) / 37;
+      for (let i = 0; i < 37; i++) {
+        const start = rotationRad + i * slice - Math.PI / 2 - slice / 2;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, start, start + slice); ctx.closePath();
+        ctx.fillStyle = i === 0 ? "#15803d" : (RED_NUMS.has(i) ? "#b91c1c" : "#1a1f24");
+        ctx.fill(); ctx.strokeStyle = "#d4af37"; ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(start + slice / 2);
+        ctx.fillStyle = "#f8f4e8"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "right";
+        ctx.fillText(String(i), r - 8, 3); ctx.restore();
+      }
+      ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.fillStyle = "#111815"; ctx.fill(); ctx.strokeStyle = "#f7d774"; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, 4); ctx.lineTo(cx - 8, 20); ctx.lineTo(cx + 8, 20); ctx.closePath();
+      ctx.fillStyle = "#f7d774"; ctx.fill();
+    }
+
+    function buildBoard() {
+      const chipsRow = $("chipsRow");
+      clearEl(chipsRow);
+      CHIPS.forEach((amt) => {
+        const b = document.createElement("button");
+        b.className = `chip-btn${state.selectedChip === amt ? " active" : ""}`;
+        b.textContent = `₹${amt}`;
+        b.onclick = () => { if (!isBetLocked()) { state.selectedChip = amt; buildBoard(); } };
+        chipsRow.appendChild(b);
+      });
+      const grid = $("boardGrid");
+      clearEl(grid);
+      for (let n = 1; n <= 36; n++) {
+        const btn = document.createElement("button");
+        btn.className = `num-tile ${tileColor(n)}`;
+        const lbl = document.createElement("span"); lbl.textContent = String(n);
+        const tag = document.createElement("span"); tag.className = "bet-tag"; tag.id = `betTag${n}`;
+        btn.append(lbl, tag);
+        btn.onclick = () => placeBet({ type: "NUM", value: n });
+        grid.appendChild(btn);
+      }
+    }
+
+    function renderUI() {
+      const loggedIn = Boolean(state.playerId && state.player);
+      $("loginView").classList.toggle("hidden", loggedIn);
+      $("gameView").classList.toggle("hidden", !loggedIn);
+      $("footerBar").classList.toggle("hidden", !loggedIn);
+      if (!loggedIn) { $("blockingOverlay").classList.add("hidden"); return; }
+
+      $("activePlayerSubtitle").textContent = `Player ID: ${state.player.username}`;
+      const bal = availableBalance();
+      const cloudBal = cloudBalance();
+      $("walletBalanceText").textContent = formatRs(bal);
+      $("cloudBalanceTag").textContent = `Live Balance: ${formatRs(cloudBal)}`;
+
+      const insuf = cloudBal <= 0 || (totalBet() === 0 && bal < state.selectedChip);
+      $("insufficientMsg").classList.toggle("hidden", !insuf);
+      if (insuf) {
+        $("insufficientMsg").textContent = `Insufficient Balance (${formatRs(cloudBal)}). Contact Admin to add balance to your ID.`;
+      }
+
+      const blocked = isGameBlocked();
+      $("blockingOverlay").classList.toggle("hidden", !blocked);
+      if (blocked) {
+        $("blockingTitle").textContent = state.liveRound.gameEnabled === false ? "⛔ Game Temporarily OFF" : "🛠️ Game Under Maintenance";
+        $("blockingMessage").textContent = (state.liveRound.maintenanceMessage || "").trim() ||
+          "Admin has temporarily paused the game. Please wait until it resumes.";
+      }
+
+      $("roundBadge").textContent = `Round #${state.liveRound.roundNumber || 1} • 24/7 AUTO`;
+      $("timerBanner").classList.toggle("locked", state.secondsRemaining <= 5 && !state.isSpinning && state.resultHoldSeconds === 0);
+      if (state.isSpinning) {
+        $("timerPhaseText").textContent = "🎰 AUTO-SPINNING WHEEL…";
+        $("timerDigits").textContent = "SPIN";
+      } else if (state.resultHoldSeconds > 0) {
+        $("timerPhaseText").textContent = "🏆 ROUND COMPLETE";
+        $("timerDigits").textContent = `${state.resultHoldSeconds}s`;
+      } else if (state.secondsRemaining <= 5) {
+        $("timerPhaseText").textContent = "🔒 BETS LOCKED - SPINNING SOON";
+        $("timerDigits").textContent = `${state.secondsRemaining}s`;
+      } else {
+        $("timerPhaseText").textContent = "PLACE YOUR BETS";
+        $("timerDigits").textContent = `${state.secondsRemaining}s`;
+      }
+
+      for (let n = 0; n <= 36; n++) {
+        const el = $(`betTag${n}`);
+        if (el) el.textContent = state.numberBets[n] ? formatRs(state.numberBets[n]) : "";
+      }
+      $("betTagRED").textContent = state.redBet ? formatRs(state.redBet) : "";
+      $("betTagBLACK").textContent = state.blackBet ? formatRs(state.blackBet) : "";
+      $("betTagEVEN").textContent = state.evenBet ? formatRs(state.evenBet) : "";
+      $("betTagODD").textContent = state.oddBet ? formatRs(state.oddBet) : "";
+      $("betTagPART_1").textContent = state.rangeBets.PART_1 ? formatRs(state.rangeBets.PART_1) : "";
+      $("betTagPART_2").textContent = state.rangeBets.PART_2 ? formatRs(state.rangeBets.PART_2) : "";
+      $("betTagPART_3").textContent = state.rangeBets.PART_3 ? formatRs(state.rangeBets.PART_3) : "";
+
+      let maxWin = 0;
+      for (let n = 0; n <= 36; n++) {
+        let w = (state.numberBets[n] || 0) * 35;
+        if (n >= 1) {
+          w += (n % 2 === 0 ? state.evenBet : state.oddBet) * 2;
+          w += (RED_NUMS.has(n) ? state.redBet : state.blackBet) * 2;
+          if (n <= 12) w += state.rangeBets.PART_1 * 2;
+          else if (n <= 24) w += state.rangeBets.PART_2 * 2;
+          else w += state.rangeBets.PART_3 * 2;
+        }
+        if (w > maxWin) maxWin = w;
+      }
+      $("totalBetText").textContent = `Total Bet: ${formatRs(totalBet())}`;
+      $("maxWinText").textContent = `Potential Max Win: ${formatRs(maxWin)}`;
+
+      const strip = $("historyStrip");
+      clearEl(strip);
+      state.history.slice(0, 20).forEach((num) => {
+        const b = document.createElement("span");
+        b.className = `ball ${tileColor(num)}`;
+        b.textContent = String(num);
+        strip.appendChild(b);
+      });
+      renderStats();
+    }
+
+    function renderStats() {
+      const panel = $("statsPanel");
+      clearEl(panel);
+      const list = state.history.slice(0, 20);
+      if (!list.length) { panel.textContent = "No spins recorded yet."; return; }
+      const red = list.filter((n) => n > 0 && RED_NUMS.has(n)).length;
+      const black = list.filter((n) => n > 0 && !RED_NUMS.has(n)).length;
+      const green = list.filter((n) => n === 0).length;
+      const even = list.filter((n) => n > 0 && n % 2 === 0).length;
+      const odd = list.filter((n) => n > 0 && n % 2 === 1).length;
+      const d1 = document.createElement("div");
+      d1.textContent = `Colors: RED ${red} • BLACK ${black} • GREEN ${green}`;
+      const d2 = document.createElement("div");
+      d2.textContent = `Even: ${even} • Odd: ${odd}`;
+      panel.append(d1, d2);
+    }
+
+    async function syncNumberBetsToRTDB() {
+      if (!db || !state.playerId) return;
+      const roundNo = Number(state.liveRound.roundNumber || 1);
+      for (let n = 0; n <= 36; n++) {
+        const amt = state.numberBets[n] || 0;
+        const betRef = ref(db, `current_round_bets/${state.playerId}_num_${n}`);
+        if (amt > 0) {
+          await set(betRef, {
+            playerId: state.playerId,
+            playerName: state.player?.username || state.playerId,
+            number: n,
+            amount: amt,
+            roundNumber: roundNo,
+            updatedAt: Date.now()
+          });
+        } else {
+          await remove(betRef);
+        }
+      }
+    }
+
+    function placeBet(target) {
+      if (isBetLocked()) return;
+      if (availableBalance() < state.selectedChip || cloudBalance() <= 0) { renderUI(); return; }
+      const amt = state.selectedChip;
+      if (target.type === "NUM") state.numberBets[target.value] = (state.numberBets[target.value] || 0) + amt;
+      else if (target.type === "EVEN") state.evenBet += amt;
+      else if (target.type === "ODD") state.oddBet += amt;
+      else if (target.type === "RED") state.redBet += amt;
+      else if (target.type === "BLACK") state.blackBet += amt;
+      else if (target.type === "RANGE") state.rangeBets[target.value] += amt;
+      state.stack.push({ target, amt });
+      renderUI();
+      if (target.type === "NUM") syncNumberBetsToRTDB().catch(console.warn);
+    }
+
+    document.querySelector(".zero-tile").onclick = () => placeBet({ type: "NUM", value: 0 });
+    document.querySelectorAll("[data-outside]").forEach((btn) => { btn.onclick = () => placeBet({ type: btn.dataset.outside }); });
+    document.querySelectorAll("[data-range]").forEach((btn) => { btn.onclick = () => placeBet({ type: "RANGE", value: btn.dataset.range }); });
+    $("applyChipBtn").onclick = () => {
+      const val = parseInt($("customChipInput").value, 10);
+      if (val > 0 && !isBetLocked()) { state.selectedChip = val; buildBoard(); }
+    };
+    $("undoBtn").onclick = () => {
+      if (isBetLocked() || !state.stack.length) return;
+      const last = state.stack.pop();
+      if (last.target.type === "NUM") {
+        const rem = (state.numberBets[last.target.value] || 0) - last.amt;
+        if (rem > 0) state.numberBets[last.target.value] = rem; else delete state.numberBets[last.target.value];
+        syncNumberBetsToRTDB().catch(console.warn);
+      } else if (last.target.type === "EVEN") state.evenBet = Math.max(0, state.evenBet - last.amt);
+      else if (last.target.type === "ODD") state.oddBet = Math.max(0, state.oddBet - last.amt);
+      else if (last.target.type === "RED") state.redBet = Math.max(0, state.redBet - last.amt);
+      else if (last.target.type === "BLACK") state.blackBet = Math.max(0, state.blackBet - last.amt);
+      else if (last.target.type === "RANGE") state.rangeBets[last.target.value] = Math.max(0, state.rangeBets[last.target.value] - last.amt);
+      renderUI();
+    };
+    $("clearBtn").onclick = () => {
+      if (isBetLocked()) return;
+      const hadNums = Object.keys(state.numberBets).length > 0;
+      state.numberBets = {}; state.evenBet = 0; state.oddBet = 0; state.redBet = 0; state.blackBet = 0;
+      state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 }; state.stack = [];
+      renderUI();
+      if (hadNums) syncNumberBetsToRTDB().catch(console.warn);
+    };
+    $("toggleStatsBtn").onclick = () => $("statsPanel").classList.toggle("hidden");
+
+    async function spinAndSettle() {
+      if (!db || !state.playerId || state.isSpinning || isGameBlocked()) return;
+      state.isSpinning = true;
+      renderUI();
+      const forced = state.liveRound.mode === "LOCKED" && Number.isInteger(state.liveRound.forcedWinningNumber)
+        ? state.liveRound.forcedWinningNumber : null;
+      const winner = forced !== null && forced >= 0 && forced <= 36 ? forced : Math.floor(Math.random() * 37);
+
+      const start = performance.now();
+      const targetAngle = (Math.PI * 2 * 5) - ((winner / 37) * Math.PI * 2);
+      await new Promise((resolve) => {
+        function frame(now) {
+          const t = Math.min(1, (now - start) / 3600);
+          drawWheel(targetAngle * (1 - Math.pow(1 - t, 3)));
+          if (t < 1) requestAnimationFrame(frame); else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+
+      const stake = totalBet();
+      const numWin = (state.numberBets[winner] || 0) * 35;
+      const parityWin = winner > 0 ? (winner % 2 === 0 ? state.evenBet * 2 : state.oddBet * 2) : 0;
+      const colorWin = winner > 0 ? (RED_NUMS.has(winner) ? state.redBet * 2 : state.blackBet * 2) : 0;
+      const winRange = winner === 0 ? "NONE" : (winner <= 12 ? "PART_1" : (winner <= 24 ? "PART_2" : "PART_3"));
+      const rangeWin = winRange !== "NONE" ? state.rangeBets[winRange] * 2 : 0;
+      const payout = numWin + parityWin + colorWin + rangeWin;
+      const curRound = Number(state.liveRound.roundNumber || 1);
+      const nextRound = curRound + 1;
+
+      if (stake > 0) {
+        await runTransaction(ref(db, `players/${state.playerId}/balance`), (bal) => {
+          const curr = Number(bal || 0);
+          return Math.max(0, curr - stake + payout);
+        });
+      }
+      await push(ref(db, "spins"), {
+        roundNumber: curRound,
+        winningNumber: winner,
+        playerId: state.playerId,
+        playerName: state.player?.username || state.playerId,
+        totalBet: stake,
+        payoutWon: payout,
+        betSummary: stake > 0 ? `Stake ${formatRs(stake)} | Won ${formatRs(payout)}` : "Auto Watch",
+        createdAt: Date.now()
+      });
+      await update(ref(db, "settings/liveRound"), {
+        mode: "AUTO",
+        forcedWinningNumber: null,
+        roundNumber: nextRound,
+        roundStartedAt: Date.now()
+      });
+      await remove(ref(db, "current_round_bets"));
+
+      const banner = $("spinOutcomeBanner");
+      banner.classList.remove("hidden");
+      banner.textContent = payout > 0 ? `🏆 Winner #${winner} — Won ${formatRs(payout)}!` : `Result #${winner} — Next round starting…`;
+
+      state.numberBets = {}; state.evenBet = 0; state.oddBet = 0; state.redBet = 0; state.blackBet = 0;
+      state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 }; state.stack = [];
+      state.isSpinning = false;
+      state.resultHoldSeconds = 4;
+      state.roundAnchorMs = Date.now();
+      state.lastRoundAnchored = nextRound;
+      renderUI();
+    }
+
+    setInterval(() => {
+      if (!state.player || isGameBlocked() || state.isSpinning) return;
+      const dur = Math.max(10, Math.min(300, Number(state.liveRound.roundDurationSeconds || 30)));
+      if (state.resultHoldSeconds > 0) {
+        state.resultHoldSeconds -= 1;
+        if (state.resultHoldSeconds === 0) {
+          state.roundAnchorMs = Date.now();
+          state.secondsRemaining = dur;
+          $("spinOutcomeBanner").classList.add("hidden");
+        }
+        renderUI();
+        return;
+      }
+      const elapsed = Math.floor((Date.now() - state.roundAnchorMs) / 1000);
+      state.secondsRemaining = Math.max(0, Math.min(dur, dur - elapsed));
+      renderUI();
+      const rNum = Number(state.liveRound.roundNumber || 1);
+      if (state.secondsRemaining === 0 && state.lastExpiredHandled !== rNum) {
+        state.lastExpiredHandled = rNum;
+        spinAndSettle().catch(console.error);
+      }
+    }, 1000);
+
+    setInterval(() => {
+      if (db && state.playerId && state.player) {
+        update(ref(db, `players/${state.playerId}`), { lastActive: Date.now() }).catch(() => {});
+      }
+    }, 10000);
+
+    function subscribePlayerSession(pid) {
+      if (!db || !pid) return;
+      onValue(ref(db, `players/${pid}`), (snap) => {
+        if (!snap.exists()) {
+          localStorage.removeItem("lm_logged_player_id");
+          state.playerId = "";
+          state.player = null;
+        } else {
+          state.player = snap.val();
+        }
+        renderUI();
+      });
+    }
+
+    $("loginBtn").onclick = async () => {
+      if (!db) return;
+      const username = $("loginUserId").value.trim();
+      const password = $("loginPassword").value;
+      if (!username || !password) {
+        $("loginError").textContent = "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+        $("loginError").classList.remove("hidden");
+        return;
+      }
+      const pid = derivePlayerId(username);
+      const snap = await get(ref(db, `players/${pid}`));
+      if (!snap.exists()) {
+        $("loginError").textContent = "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+        $("loginError").classList.remove("hidden");
+        return;
+      }
+      const p = snap.val();
+      const candidateHash = await sha256Hex(`${p.passwordSalt || ""}:${password}`);
+      if (candidateHash !== p.passwordHash) {
+        $("loginError").textContent = "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+        $("loginError").classList.remove("hidden");
+        return;
+      }
+      $("loginError").classList.add("hidden");
+      state.playerId = pid;
+      localStorage.setItem("lm_logged_player_id", pid);
+      await update(ref(db, `players/${pid}`), { lastActive: Date.now() });
+      subscribePlayerSession(pid);
+    };
+
+    $("logoutBtn").onclick = () => {
+      localStorage.removeItem("lm_logged_player_id");
+      state.playerId = "";
+      state.player = null;
+      renderUI();
+    };
+
+    if (db) {
+      onValue(ref(db, "settings/liveRound"), (snap) => {
+        if (snap.exists()) {
+          state.liveRound = { ...state.liveRound, ...snap.val() };
+          const rn = Number(state.liveRound.roundNumber || 1);
+          if (rn !== state.lastRoundAnchored) {
+            state.lastRoundAnchored = rn;
+            state.roundAnchorMs = Date.now();
+          }
+          renderUI();
+        }
+      });
+      onValue(ref(db, "settings/appRelease"), (snap) => {
+        if (snap.exists()) { state.appRelease = snap.val(); updateApkBanner(); }
+      });
+      onValue(ref(db, "spins"), (snap) => {
+        if (!snap.exists()) { state.history = []; renderUI(); return; }
+        const arr = Object.values(snap.val()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+        state.history = arr.slice(0, 20).map((s) => Number(s.winningNumber || 0));
+        renderUI();
+      });
+      if (state.playerId) subscribePlayerSession(state.playerId);
+    }
+
+    buildBoard();
+    drawWheel(0);
+    renderUI();
+  </script>
+</body>
+</html>
