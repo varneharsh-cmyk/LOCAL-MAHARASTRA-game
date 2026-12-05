@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Key
@@ -74,6 +75,8 @@ fun AdminSettingsTab(
   currentAdminId: String,
   onSaveFirebaseConfig: (dbUrl: String, token: String) -> Unit,
   onSaveGameSettings: (gameEnabled: Boolean, maintenanceMode: Boolean, maintenanceMessage: String, roundDurationSeconds: Int) -> Unit,
+  onPublishAnnouncement: (String) -> Unit,
+  onClearAnnouncement: () -> Unit,
   onSaveAppRelease: (apkUrl: String, version: String) -> Unit,
   onUpdateAdminCreds: (newId: String, newPassword: String) -> Unit,
 ) {
@@ -84,6 +87,7 @@ fun AdminSettingsTab(
   var maintenanceMode by remember { mutableStateOf(settings.maintenanceMode) }
   var maintenanceMessage by remember { mutableStateOf(settings.maintenanceMessage) }
   var roundDuration by remember { mutableIntStateOf(settings.roundDurationSeconds) }
+  var announcementInput by remember { mutableStateOf(settings.announcementText) }
 
   var apkUrlInput by remember { mutableStateOf(appRelease.latestApkUrl) }
   var appVersionInput by remember { mutableStateOf(appRelease.appVersion) }
@@ -100,6 +104,7 @@ fun AdminSettingsTab(
     maintenanceMode = settings.maintenanceMode
     maintenanceMessage = settings.maintenanceMessage
     roundDuration = settings.roundDurationSeconds
+    announcementInput = settings.announcementText
   }
   LaunchedEffect(appRelease) {
     apkUrlInput = appRelease.latestApkUrl
@@ -373,6 +378,84 @@ fun AdminSettingsTab(
           Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(8.dp))
           Text("Save Game & Maintenance Settings", fontWeight = FontWeight.ExtraBold)
+        }
+      }
+    }
+
+    // 2.5 Live Scrolling Announcement / Notice Banner Control
+    Surface(
+      shape = RoundedCornerShape(16.dp),
+      color = VelvetCard,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.dp, RoyalGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(
+            imageVector = Icons.Filled.Campaign,
+            contentDescription = null,
+            tint = GoldBright,
+            modifier = Modifier.size(20.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "Live Announcement / Notice Banner",
+            style = MaterialTheme.typography.titleSmall,
+            color = GoldBright,
+          )
+        }
+        Text(
+          text = "Shows as a scrolling marquee notice at the top of the User App & Web Panel.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MutedGoldText,
+        )
+        OutlinedTextField(
+          value = announcementInput,
+          onValueChange = { if (it.length <= 240) announcementInput = it },
+          label = { Text("Announcement Notice Text") },
+          singleLine = true,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_announcement_input"),
+        )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Button(
+            onClick = { onPublishAnnouncement(announcementInput) },
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = EmeraldFelt,
+                contentColor = CreamText,
+              ),
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.weight(1.3f)
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .testTag("admin_publish_announcement_button"),
+          ) {
+            Text("Publish Notice", fontWeight = FontWeight.ExtraBold)
+          }
+          OutlinedButton(
+            onClick = {
+              announcementInput = ""
+              onClearAnnouncement()
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .testTag("admin_clear_announcement_button"),
+          ) {
+            Text("Clear Notice", color = MutedGoldText, fontWeight = FontWeight.Bold)
+          }
         }
       }
     }

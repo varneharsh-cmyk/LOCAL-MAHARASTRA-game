@@ -6,8 +6,13 @@ import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.SecureRandom
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -34,6 +39,7 @@ data class AdminGameSettings(
   val forcedWinningNumber: Int? = null,
   val roundNumber: Long = 1L,
   val roundStartedAtMs: Long = System.currentTimeMillis(),
+  val announcementText: String = "",
 )
 
 data class AdminAppRelease(
@@ -57,6 +63,14 @@ data class AdminPlayer(
   val lastActiveMs: Long = 0L,
   val createdAtMs: Long = 0L,
   val updatedAtMs: Long = 0L,
+  val currentSessionId: String = "",
+  val loginTimestampMs: Long = 0L,
+  val isLoggedIn: Boolean = false,
+  val role: String = "user",
+  val referralCode: String = "",
+  val isActive: Boolean = true,
+  val forceLogoutAtMs: Long = 0L,
+  val createdAtIso: String = "",
 )
 
 data class AdminRoundBet(
@@ -66,7 +80,43 @@ data class AdminRoundBet(
   val number: Int,
   val amount: Long,
   val roundNumber: Long,
+  val status: String = "PENDING",
 )
+
+data class AdminSessionBet(
+  val betId: String,
+  val sessionId: String,
+  val playerId: String,
+  val playerName: String,
+  val roundNumber: Long,
+  val selectedLabel: String,
+  val selectedNumber: Int? = null,
+  val betType: String = "number",
+  val betAmount: Long = 0L,
+  val status: String = "LIVE / PENDING",
+  val winAmount: Long = 0L,
+  val winningNumber: Int? = null,
+  val placedAtMs: Long = 0L,
+  val settledAtMs: Long = 0L,
+  val updatedAtMs: Long = 0L,
+)
+
+data class ActiveSessionSummary(
+  val sessionId: String,
+  val playerId: String,
+  val playerName: String,
+  val userId: String,
+  val isLive: Boolean,
+  val loginTimestampMs: Long,
+  val totalBet: Long,
+  val totalWon: Long,
+  val pendingCount: Int,
+  val settledCount: Int,
+  val bets: List<AdminSessionBet>,
+) {
+  val netProfitLoss: Long
+    get() = totalWon - totalBet
+}
 
 data class AdminSpinRecord(
   val id: String,
@@ -90,16 +140,28 @@ data class UserStatusCounts(
   val offline: Int = 0,
 )
 
+data class AdminAnalyticsSummary(
+  val onlineUsersCount: Int = 0,
+  val currentRoundCollectedCoins: Long = 0L,
+  val totalPaidOutTodayCoins: Long = 0L,
+  val totalCollectedTodayCoins: Long = 0L,
+) {
+  val netProfitLossTodayCoins: Long
+    get() = totalCollectedTodayCoins - totalPaidOutTodayCoins
+}
+
 data class AdminSnapshot(
   val settings: AdminGameSettings = AdminGameSettings(),
   val appRelease: AdminAppRelease = AdminAppRelease(),
   val players: List<AdminPlayer> = emptyList(),
   val roundBets: List<AdminRoundBet> = emptyList(),
+  val sessionBets: List<AdminSessionBet> = emptyList(),
   val recentSpins: List<AdminSpinRecord> = emptyList(),
 )
 
 object AdminDomainRules {
   const val LIVE_THRESHOLD_MS = 25_000L
+  const val SESSION_MAX_AGE_MS = 12L * 3600_000L
   private val RED_NUMBERS =
     setOf(1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36)
   private val indiaLocale = Locale.Builder().setLanguage("en").setRegion("IN").build()
@@ -113,7 +175,7 @@ object AdminDomainRules {
 
   fun formatRupees(amount: Long): String {
     val formatter = NumberFormat.getNumberInstance(indiaLocale)
-    return "₹${formatter.format(amount)}"
+    return if (amount < 0L) "-₹${formatter.format(-amount)}" else "₹${formatter.format(amount)}"
   }
 
   fun derivePlayerId(username: String): String {
@@ -125,10 +187,104 @@ object AdminDomainRules {
       .take(64)
   }
 
+  private val referralRandom = SecureRandom()
+
+  fun generateReferralCode(usernameOrId: String, suffixOverride: String? = null): String {
+    val cleanPrefix =
+      usernameOrId
+        .trim()
+        .uppercase(Locale.US)
+        .replace(Regex("[^A-Z0-9]"), "")
+        .take(6)
+        .ifEmpty { "PLAYER" }
+    val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    val suffix =
+      suffixOverride?.takeIf { it.isNotBlank() }
+        ?: buildString(4) {
+          repeat(4) { append(alphabet[referralRandom.nextInt(alphabet.length)]) }
+        }
+    return "LM-$cleanPrefix$suffix"
+  }
+
+  fun hasDuplicatePlayer(
+    players: List<AdminPlayer>,
+    rawUsername: String,
+    derivedId: String,
+  ): Boolean {
+    val cleanName = rawUsername.trim()
+    return players.any { p ->
+      p.id.equals(derivedId, ignoreCase = true) ||
+        p.userId.trim().equals(derivedId, ignoreCase = true) ||
+        p.username.trim().equals(cleanName, ignoreCase = true)
+    }
+  }
+
+  fun formatIsoTimestamp(epochMs: Long): String {
+    val safeMs = if (epochMs > 0L) epochMs else System.currentTimeMillis()
+    val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
+    fmt.timeZone = TimeZone.getTimeZone("UTC")
+    return fmt.format(Date(safeMs))
+  }
+
   fun isPlayerLive(lastActiveMs: Long, nowMs: Long): Boolean {
     if (lastActiveMs <= 0L) return false
     val diff = nowMs - lastActiveMs
     return diff in -5_000L..LIVE_THRESHOLD_MS
+  }
+
+  fun isPlayerSessionActive(player: AdminPlayer, nowMs: Long): Boolean {
+    if (player.currentSessionId.isBlank()) return false
+    if (!player.isLoggedIn && !isPlayerLive(player.lastActiveMs, nowMs)) return false
+    if (player.loginTimestampMs > 0L && (nowMs - player.loginTimestampMs) > SESSION_MAX_AGE_MS) {
+      return false
+    }
+    return true
+  }
+
+  fun computeActiveSessionHistories(
+    players: List<AdminPlayer>,
+    sessionBets: List<AdminSessionBet>,
+    nowMs: Long,
+  ): List<ActiveSessionSummary> {
+    val activePlayers = players.filter { isPlayerSessionActive(it, nowMs) }
+    if (activePlayers.isEmpty()) return emptyList()
+
+    val betsBySession = sessionBets.groupBy { it.sessionId }
+    return activePlayers
+      .map { player ->
+        val rawBets = betsBySession[player.currentSessionId].orEmpty()
+        val sortedBets =
+          rawBets.sortedWith(
+            compareByDescending<AdminSessionBet> {
+              it.status.contains("PENDING", ignoreCase = true)
+            }
+              .thenByDescending { it.roundNumber }
+              .thenByDescending { it.placedAtMs }
+              .thenByDescending { it.updatedAtMs }
+          )
+        val totalBet = sortedBets.sumOf { it.betAmount.coerceAtLeast(0L) }
+        val totalWon = sortedBets.sumOf { it.winAmount.coerceAtLeast(0L) }
+        val pendingCount = sortedBets.count { it.status.contains("PENDING", ignoreCase = true) }
+        val settledCount = (sortedBets.size - pendingCount).coerceAtLeast(0)
+        ActiveSessionSummary(
+          sessionId = player.currentSessionId,
+          playerId = player.id,
+          playerName = player.username.ifBlank { player.name.ifBlank { player.id } },
+          userId = player.userId.ifBlank { player.id },
+          isLive = isPlayerLive(player.lastActiveMs, nowMs),
+          loginTimestampMs = player.loginTimestampMs,
+          totalBet = totalBet,
+          totalWon = totalWon,
+          pendingCount = pendingCount,
+          settledCount = settledCount,
+          bets = sortedBets,
+        )
+      }
+      .sortedWith(
+        compareByDescending<ActiveSessionSummary> { it.pendingCount > 0 }
+          .thenByDescending { it.isLive }
+          .thenByDescending { it.bets.firstOrNull()?.placedAtMs ?: it.loginTimestampMs }
+      )
   }
 
   fun formatLastSeen(lastActiveMs: Long, nowMs: Long): String {
@@ -146,7 +302,12 @@ object AdminDomainRules {
     bets: List<AdminRoundBet>,
     currentRoundNumber: Long,
   ): List<NumberBetSummary> {
-    val active = bets.filter { it.roundNumber == currentRoundNumber && it.amount > 0L }
+    val active =
+      bets.filter {
+        it.roundNumber == currentRoundNumber &&
+          it.status.trim().equals("PENDING", ignoreCase = true) &&
+          it.amount > 0L
+      }
     if (active.isEmpty()) return emptyList()
     return active
       .groupBy { it.number }
@@ -154,18 +315,89 @@ object AdminDomainRules {
         NumberBetSummary(
           number = number,
           totalAmount = entries.sumOf { it.amount },
-          bettorCount = entries.map { it.playerId }.distinct().size,
+          bettorCount = entries.map { it.playerId.trim() }.filter { it.isNotEmpty() }.distinct().size,
         )
       }
       .sortedWith(compareByDescending<NumberBetSummary> { it.totalAmount }.thenBy { it.number })
-      .take(3)
+      .take(5)
   }
+
+  fun computeAutoExcludedNumbers(
+    bets: List<AdminRoundBet>,
+    currentRoundNumber: Long,
+  ): List<Int> =
+    bets
+      .filter {
+        it.roundNumber == currentRoundNumber &&
+          it.status.trim().equals("PENDING", ignoreCase = true) &&
+          it.number in 0..36 &&
+          it.amount > 0L
+      }
+      .map { it.number }
+      .distinct()
+      .sorted()
 
   fun computeLiveBalance(
     totalAddedBalance: Long,
     totalWithdrawn: Long,
     gameNetDelta: Long = 0L,
   ): Long = (totalAddedBalance - totalWithdrawn + gameNetDelta).coerceAtLeast(0L)
+
+  fun computeDashboardAnalytics(
+    players: List<AdminPlayer>,
+    roundBets: List<AdminRoundBet>,
+    sessionBets: List<AdminSessionBet>,
+    recentSpins: List<AdminSpinRecord>,
+    currentRoundNumber: Long,
+    nowMs: Long,
+    timeZone: TimeZone = TimeZone.getDefault(),
+  ): AdminAnalyticsSummary {
+    val onlineCount = players.count { isPlayerLive(it.lastActiveMs, nowMs) }
+    val roundBetSum =
+      roundBets
+        .filter {
+          it.roundNumber == currentRoundNumber &&
+            it.status.trim().equals("PENDING", ignoreCase = true) &&
+            it.amount > 0L
+        }
+        .sumOf { it.amount }
+    val sessionPendingSum =
+      sessionBets
+        .filter {
+          it.roundNumber == currentRoundNumber &&
+            it.status.contains("PENDING", ignoreCase = true) &&
+            it.betAmount > 0L
+        }
+        .sumOf { it.betAmount }
+    val currentRoundCollected = maxOf(roundBetSum, sessionPendingSum)
+
+    val calNow = Calendar.getInstance(timeZone).apply { timeInMillis = nowMs }
+    val todayYear = calNow.get(Calendar.YEAR)
+    val todayDay = calNow.get(Calendar.DAY_OF_YEAR)
+    val calSpin = Calendar.getInstance(timeZone)
+
+    var paidOutToday = 0L
+    var collectedToday = 0L
+    recentSpins.forEach { spin ->
+      if (spin.createdAtMs > 0L) {
+        calSpin.timeInMillis = spin.createdAtMs
+        if (
+          calSpin.get(Calendar.YEAR) == todayYear &&
+            calSpin.get(Calendar.DAY_OF_YEAR) == todayDay
+        ) {
+          paidOutToday += spin.payoutWon.coerceAtLeast(0L)
+          collectedToday += spin.totalBet.coerceAtLeast(0L)
+        }
+      }
+    }
+
+    return AdminAnalyticsSummary(
+      onlineUsersCount = onlineCount,
+      currentRoundCollectedCoins = currentRoundCollected,
+      totalPaidOutTodayCoins = paidOutToday,
+      totalCollectedTodayCoins = collectedToday,
+    )
+  }
 
   fun filterPlayers(
     players: List<AdminPlayer>,
@@ -254,14 +486,32 @@ class AdminRealtimeRepository(
             if (forcedNumber == null) {
               put("mode", "AUTO")
               put("forcedWinningNumber", JSONObject.NULL)
+              put("admin_forced_number", JSONObject.NULL)
+              put("temporaryRoundLock", JSONObject.NULL)
+              put("temporaryFilterOverride", JSONObject.NULL)
             } else {
+              val bounded = forcedNumber.coerceIn(0, 36)
               put("mode", "LOCKED")
-              put("forcedWinningNumber", forcedNumber.coerceIn(0, 36))
+              put("forcedWinningNumber", bounded)
+              put("admin_forced_number", bounded)
             }
             put("updatedAt", System.currentTimeMillis())
           }
         httpRequest("PATCH", buildEndpoint(dbUrl, "settings/liveRound", authToken), payload.toString())
         Unit
+      }
+    }
+
+  suspend fun checkPlayerExists(
+    dbUrl: String,
+    authToken: String,
+    playerId: String,
+  ): Result<Boolean> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching false
+        val raw = httpRequest("GET", buildEndpoint(dbUrl, "players/$playerId", authToken), null)
+        raw.isNotBlank() && raw.trim() != "null"
       }
     }
 
@@ -277,6 +527,159 @@ class AdminRealtimeRepository(
         httpRequest(
           "PUT",
           buildEndpoint(dbUrl, "players/${player.id}", authToken),
+          payload.toString(),
+        )
+        Unit
+      }
+    }
+
+  suspend fun updatePlayerStatus(
+    dbUrl: String,
+    authToken: String,
+    playerId: String,
+    isActive: Boolean,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching
+        val now = System.currentTimeMillis()
+        val payload =
+          JSONObject().apply {
+            put("is_active", isActive)
+            put("isActive", isActive)
+            put("isBlocked", !isActive)
+            if (!isActive) {
+              put("forceLogoutAt", now)
+              put("current_session_id", JSONObject.NULL)
+              put("login_timestamp", JSONObject.NULL)
+              put("isLoggedIn", false)
+              put("lastActive", 0L)
+            }
+            put("updatedAt", now)
+          }
+        httpRequest(
+          "PATCH",
+          buildEndpoint(dbUrl, "players/$playerId", authToken),
+          payload.toString(),
+        )
+        Unit
+      }
+    }
+
+  suspend fun resetPlayerPassword(
+    dbUrl: String,
+    authToken: String,
+    playerId: String,
+    newPassword: String,
+    newSalt: String,
+    newHash: String,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching
+        val payload =
+          JSONObject().apply {
+            put("password", newPassword)
+            put("passwordSalt", newSalt)
+            put("passwordHash", newHash)
+            put("updatedAt", System.currentTimeMillis())
+          }
+        httpRequest(
+          "PATCH",
+          buildEndpoint(dbUrl, "players/$playerId", authToken),
+          payload.toString(),
+        )
+        Unit
+      }
+    }
+
+  suspend fun forceLogoutPlayer(
+    dbUrl: String,
+    authToken: String,
+    playerId: String,
+    currentSessionId: String,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching
+        val now = System.currentTimeMillis()
+        if (currentSessionId.isNotBlank()) {
+          runCatching {
+            httpRequest(
+              "DELETE",
+              buildEndpoint(dbUrl, "active_session_bets/$currentSessionId", authToken),
+              null,
+            )
+          }
+        }
+        val payload =
+          JSONObject().apply {
+            put("current_session_id", JSONObject.NULL)
+            put("login_timestamp", JSONObject.NULL)
+            put("isLoggedIn", false)
+            put("lastActive", 0L)
+            put("forceLogoutAt", now)
+            put("updatedAt", now)
+          }
+        httpRequest(
+          "PATCH",
+          buildEndpoint(dbUrl, "players/$playerId", authToken),
+          payload.toString(),
+        )
+        Unit
+      }
+    }
+
+  suspend fun pushAnnouncement(
+    dbUrl: String,
+    authToken: String,
+    announcementText: String,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching
+        val cleanText = announcementText.trim().take(240)
+        val now = System.currentTimeMillis()
+        val payload =
+          JSONObject().apply {
+            put("text", cleanText)
+            put("updatedAt", now)
+          }
+        httpRequest(
+          "PUT",
+          buildEndpoint(dbUrl, "settings/announcement", authToken),
+          payload.toString(),
+        )
+        Unit
+      }
+    }
+
+  suspend fun logWalletTransaction(
+    dbUrl: String,
+    authToken: String,
+    playerId: String,
+    type: String,
+    amount: Long,
+    balanceAfter: Long,
+    note: String,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank() || playerId.isBlank() || amount <= 0L) return@runCatching
+        val ts = System.currentTimeMillis()
+        val txId = "tx_${ts}_${type.lowercase(Locale.US)}"
+        val payload =
+          JSONObject().apply {
+            put("txId", txId)
+            put("type", type.uppercase(Locale.US))
+            put("amount", amount)
+            put("balanceAfter", balanceAfter)
+            put("note", note.take(180))
+            put("timestamp", ts)
+          }
+        httpRequest(
+          "PUT",
+          buildEndpoint(dbUrl, "wallet_transactions/$playerId/$txId", authToken),
           payload.toString(),
         )
         Unit
@@ -348,27 +751,42 @@ class AdminRealtimeRepository(
 
   private fun parseSnapshotJson(root: JSONObject): AdminSnapshot {
     val settingsRoot = root.optJSONObject("settings")
+    val announcementObj = settingsRoot?.optJSONObject("announcement")
+    val parsedAnnouncement =
+      when {
+        announcementObj != null -> announcementObj.optString("text", "").trim()
+        settingsRoot?.has("announcement") == true && !settingsRoot.isNull("announcement") ->
+          settingsRoot.optString("announcement", "").trim()
+        else -> ""
+      }
     val sObj = settingsRoot?.optJSONObject("liveRound") ?: settingsRoot
     val settings =
       if (sObj != null) {
         val forcedRaw =
-          if (sObj.has("forcedWinningNumber") && !sObj.isNull("forcedWinningNumber")) {
-            sObj.optInt("forcedWinningNumber", -1).takeIf { it in 0..36 }
-          } else null
+          when {
+            sObj.has("admin_forced_number") && !sObj.isNull("admin_forced_number") ->
+              sObj.optInt("admin_forced_number", -1).takeIf { it in 0..36 }
+            sObj.has("forcedWinningNumber") && !sObj.isNull("forcedWinningNumber") ->
+              sObj.optInt("forcedWinningNumber", -1).takeIf { it in 0..36 }
+            else -> null
+          }
+        val rawMode = sObj.optString("mode", "AUTO")
+        val normalizedMode = if (forcedRaw != null) "LOCKED" else rawMode
         AdminGameSettings(
           gameEnabled = sObj.optBoolean("gameEnabled", true),
           maintenanceMode = sObj.optBoolean("maintenanceMode", false),
           maintenanceMessage = sObj.optString("maintenanceMessage", ""),
           roundDurationSeconds = sObj.optInt("roundDurationSeconds", 30).coerceIn(10, 300),
-          mode = sObj.optString("mode", "AUTO"),
+          mode = normalizedMode,
           forcedWinningNumber = forcedRaw,
           roundNumber = sObj.optLong("roundNumber", 1L).coerceAtLeast(1L),
           roundStartedAtMs =
             sObj.optLong("roundStartedAt", System.currentTimeMillis()).takeIf { it > 0L }
               ?: System.currentTimeMillis(),
+          announcementText = parsedAnnouncement,
         )
       } else {
-        AdminGameSettings()
+        AdminGameSettings(announcementText = parsedAnnouncement)
       }
 
     val relObj = settingsRoot?.optJSONObject("appRelease") ?: root.optJSONObject("app_release")
@@ -393,11 +811,17 @@ class AdminRealtimeRepository(
         val nameVal = p.optString("name", usernameVal).ifBlank { usernameVal }
         val userIdVal = p.optString("userId", id).ifBlank { id }
         val addedVal =
-          (if (p.has("totalAddedBalance")) p.optLong("totalAddedBalance", 0L)
-          else p.optLong("totalDeposited", 0L)).coerceAtLeast(0L)
-        val withdrawnVal = p.optLong("totalWithdrawn", 0L).coerceAtLeast(0L)
+          when {
+            p.has("totalAddedPoints") -> p.optLong("totalAddedPoints", 0L)
+            p.has("totalAddedBalance") -> p.optLong("totalAddedBalance", 0L)
+            else -> p.optLong("totalDeposited", 0L)
+          }.coerceAtLeast(0L)
+        val withdrawnVal =
+          (if (p.has("totalWithdrawnPoints")) p.optLong("totalWithdrawnPoints", 0L)
+          else p.optLong("totalWithdrawn", 0L)).coerceAtLeast(0L)
         val liveVal =
           when {
+            p.has("livePoints") -> p.optLong("livePoints", 0L)
             p.has("liveBalance") -> p.optLong("liveBalance", 0L)
             p.has("balance") -> p.optLong("balance", 0L)
             else -> AdminDomainRules.computeLiveBalance(addedVal, withdrawnVal)
@@ -419,6 +843,25 @@ class AdminRealtimeRepository(
             lastActiveMs = p.optLong("lastActive", 0L).coerceAtLeast(0L),
             createdAtMs = p.optLong("createdAt", 0L).coerceAtLeast(0L),
             updatedAtMs = p.optLong("updatedAt", 0L).coerceAtLeast(0L),
+            currentSessionId =
+              if (p.isNull("current_session_id")) ""
+              else p.optString("current_session_id", "").trim(),
+            loginTimestampMs =
+              if (p.isNull("login_timestamp")) 0L
+              else p.optLong("login_timestamp", 0L).coerceAtLeast(0L),
+            isLoggedIn = p.optBoolean("isLoggedIn", false),
+            role = p.optString("role", "user").ifBlank { "user" },
+            referralCode =
+              p.optString("referral_code", p.optString("referralCode", "")).trim(),
+            isActive =
+              when {
+                p.optBoolean("isBlocked", false) -> false
+                p.has("is_active") -> p.optBoolean("is_active", true)
+                p.has("isActive") -> p.optBoolean("isActive", true)
+                else -> true
+              },
+            forceLogoutAtMs = p.optLong("forceLogoutAt", 0L).coerceAtLeast(0L),
+            createdAtIso = p.optString("created_at", "").trim(),
           )
         )
       }
@@ -432,16 +875,94 @@ class AdminRealtimeRepository(
       while (keys.hasNext()) {
         val id = keys.next()
         val b = betsObj.optJSONObject(id) ?: continue
+        val userIdVal =
+          when {
+            b.has("userId") -> b.optString("userId", id)
+            b.has("user_id") -> b.optString("user_id", id)
+            else -> b.optString("playerId", id)
+          }.ifBlank { id }
+        val numVal =
+          when {
+            b.has("selected_number") -> b.optInt("selected_number", 0)
+            b.has("selectedNumber") -> b.optInt("selectedNumber", 0)
+            else -> b.optInt("number", 0)
+          }.coerceIn(0, 36)
+        val amtVal =
+          when {
+            b.has("coins_bet") -> b.optLong("coins_bet", 0L)
+            b.has("coinsBet") -> b.optLong("coinsBet", 0L)
+            else -> b.optLong("amount", 0L)
+          }.coerceAtLeast(0L)
+        val roundVal =
+          when {
+            b.has("roundId") -> b.optLong("roundId", settings.roundNumber)
+            b.has("round_id") -> b.optLong("round_id", settings.roundNumber)
+            else -> b.optLong("roundNumber", settings.roundNumber)
+          }
         roundBets.add(
           AdminRoundBet(
             id = id,
-            playerId = b.optString("playerId", id),
+            playerId = userIdVal,
             playerName = b.optString("playerName", "Player"),
-            number = b.optInt("number", 0).coerceIn(0, 36),
-            amount = b.optLong("amount", 0L).coerceAtLeast(0L),
-            roundNumber = b.optLong("roundNumber", settings.roundNumber),
+            number = numVal,
+            amount = amtVal,
+            roundNumber = roundVal,
+            status = b.optString("status", "PENDING").ifBlank { "PENDING" },
           )
         )
+      }
+    }
+
+    val sessionBets = mutableListOf<AdminSessionBet>()
+    val activeSessionsObj = root.optJSONObject("active_session_bets")
+    if (activeSessionsObj != null) {
+      val sessionKeys = activeSessionsObj.keys()
+      while (sessionKeys.hasNext()) {
+        val sessId = sessionKeys.next()
+        val sessMap = activeSessionsObj.optJSONObject(sessId) ?: continue
+        val betKeys = sessMap.keys()
+        while (betKeys.hasNext()) {
+          val bKey = betKeys.next()
+          val sb = sessMap.optJSONObject(bKey) ?: continue
+          val pid =
+            sb.optString("user_id", sb.optString("userId", "")).ifBlank { "player" }
+          val pname = sb.optString("username", pid).ifBlank { pid }
+          val selNum =
+            if (sb.has("selected_number") && !sb.isNull("selected_number")) {
+              sb.optInt("selected_number", -1).takeIf { it in 0..36 }
+            } else {
+              null
+            }
+          val selLabel =
+            sb.optString("selected_label", selNum?.toString() ?: "-").ifBlank {
+              selNum?.toString() ?: "-"
+            }
+          val winNum =
+            if (sb.has("winning_number") && !sb.isNull("winning_number")) {
+              sb.optInt("winning_number", -1).takeIf { it in 0..36 }
+            } else {
+              null
+            }
+          sessionBets.add(
+            AdminSessionBet(
+              betId = sb.optString("bet_id", bKey).ifBlank { bKey },
+              sessionId = sb.optString("session_id", sessId).ifBlank { sessId },
+              playerId = pid,
+              playerName = pname,
+              roundNumber = sb.optLong("round_id", settings.roundNumber).coerceAtLeast(1L),
+              selectedLabel = selLabel,
+              selectedNumber = selNum,
+              betType = sb.optString("bet_type", "number").ifBlank { "number" },
+              betAmount = sb.optLong("bet_amount", 0L).coerceAtLeast(0L),
+              status = sb.optString("status", "LIVE / PENDING").ifBlank { "LIVE / PENDING" },
+              winAmount = sb.optLong("win_amount", 0L).coerceAtLeast(0L),
+              winningNumber = winNum,
+              placedAtMs = sb.optLong("placed_at", 0L).coerceAtLeast(0L),
+              settledAtMs = sb.optLong("settled_at", 0L).coerceAtLeast(0L),
+              updatedAtMs = sb.optLong("updated_at", 0L).coerceAtLeast(0L),
+            )
+          )
+        }
       }
     }
 
@@ -490,7 +1011,8 @@ class AdminRealtimeRepository(
       appRelease = release,
       players = players,
       roundBets = roundBets,
-      recentSpins = recentSpins.take(20),
+      sessionBets = sessionBets,
+      recentSpins = recentSpins.take(150),
     )
   }
 
@@ -502,14 +1024,37 @@ class AdminRealtimeRepository(
       put("password", p.password)
       put("passwordHash", p.passwordHash)
       put("passwordSalt", p.passwordSalt)
+      put("livePoints", p.liveBalance)
       put("liveBalance", p.liveBalance)
       put("balance", p.liveBalance)
+      put("coins", p.liveBalance)
+      put("totalAddedPoints", p.totalAddedBalance)
       put("totalAddedBalance", p.totalAddedBalance)
       put("totalDeposited", p.totalAddedBalance)
+      put("totalWithdrawnPoints", p.totalWithdrawn)
       put("totalWithdrawn", p.totalWithdrawn)
+      put("role", p.role.ifBlank { "user" })
+      if (p.referralCode.isNotBlank()) {
+        put("referral_code", p.referralCode)
+        put("referralCode", p.referralCode)
+      }
+      put("is_active", p.isActive)
+      put("isActive", p.isActive)
       put("lastActive", p.lastActiveMs)
+      put("created_at", p.createdAtIso.ifBlank { AdminDomainRules.formatIsoTimestamp(p.createdAtMs) })
       put("createdAt", p.createdAtMs)
       put("updatedAt", p.updatedAtMs)
+      if (p.currentSessionId.isNotBlank()) {
+        put("current_session_id", p.currentSessionId)
+      } else {
+        put("current_session_id", JSONObject.NULL)
+      }
+      if (p.loginTimestampMs > 0L) {
+        put("login_timestamp", p.loginTimestampMs)
+      } else {
+        put("login_timestamp", JSONObject.NULL)
+      }
+      put("isLoggedIn", p.isLoggedIn)
     }
 
   private fun serializeSnapshotJson(snapshot: AdminSnapshot): JSONObject {
@@ -523,8 +1068,10 @@ class AdminRealtimeRepository(
         put("mode", snapshot.settings.mode)
         if (snapshot.settings.forcedWinningNumber != null) {
           put("forcedWinningNumber", snapshot.settings.forcedWinningNumber)
+          put("admin_forced_number", snapshot.settings.forcedWinningNumber)
         } else {
           put("forcedWinningNumber", JSONObject.NULL)
+          put("admin_forced_number", JSONObject.NULL)
         }
         put("roundNumber", snapshot.settings.roundNumber)
         put("roundStartedAt", snapshot.settings.roundStartedAtMs)
@@ -539,6 +1086,12 @@ class AdminRealtimeRepository(
       JSONObject().apply {
         put("liveRound", liveRoundObj)
         put("appRelease", appRelObj)
+        put(
+          "announcement",
+          JSONObject().apply {
+            put("text", snapshot.settings.announcementText)
+          },
+        )
       },
     )
     val pObj = JSONObject()
@@ -558,6 +1111,35 @@ class AdminRealtimeRepository(
       )
     }
     root.put("recent_spins", sArr)
+    val sessRootObj = JSONObject()
+    snapshot.sessionBets.groupBy { it.sessionId }.forEach { (sessId, entries) ->
+      val sessMapObj = JSONObject()
+      entries.forEach { sb ->
+        sessMapObj.put(
+          sb.betId,
+          JSONObject().apply {
+            put("bet_id", sb.betId)
+            put("session_id", sb.sessionId)
+            put("user_id", sb.playerId)
+            put("userId", sb.playerId)
+            put("username", sb.playerName)
+            put("round_id", sb.roundNumber)
+            put("selected_number", sb.selectedNumber ?: JSONObject.NULL)
+            put("selected_label", sb.selectedLabel)
+            put("bet_type", sb.betType)
+            put("bet_amount", sb.betAmount)
+            put("status", sb.status)
+            put("win_amount", sb.winAmount)
+            put("winning_number", sb.winningNumber ?: JSONObject.NULL)
+            put("placed_at", sb.placedAtMs)
+            put("settled_at", sb.settledAtMs)
+            put("updated_at", sb.updatedAtMs)
+          },
+        )
+      }
+      sessRootObj.put(sessId, sessMapObj)
+    }
+    root.put("active_session_bets", sessRootObj)
     return root
   }
 }

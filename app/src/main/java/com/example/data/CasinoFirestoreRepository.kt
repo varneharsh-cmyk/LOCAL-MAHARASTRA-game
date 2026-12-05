@@ -945,6 +945,8 @@ class CasinoFirestoreRepository(
     }
   }
 
+  fun computePlayerDocId(rawUsername: String): String = derivePlayerId(rawUsername.trim())
+
   private fun derivePlayerId(trimmedUsername: String): String {
     val lower = trimmedUsername.lowercase()
     if (lower.matches(Regex("^[a-z0-9_-]{1,100}$"))) {

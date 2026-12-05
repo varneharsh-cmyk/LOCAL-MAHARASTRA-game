@@ -18,8 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.LockReset
+import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -27,15 +31,19 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,8 +57,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.example.admin.data.AdminDomainRules
 import com.example.admin.data.AdminPlayer
 import com.example.admin.data.PlayerStatusFilter
@@ -59,6 +69,7 @@ import com.example.admin.ui.adminFieldColors
 import com.example.admin.ui.theme.CreamText
 import com.example.admin.ui.theme.CrimsonBright
 import com.example.admin.ui.theme.CrimsonTile
+import com.example.admin.ui.theme.CrimsonTileDark
 import com.example.admin.ui.theme.EmeraldBright
 import com.example.admin.ui.theme.EmeraldFelt
 import com.example.admin.ui.theme.EmeraldFeltDark
@@ -78,20 +89,50 @@ fun AdminPlayersTab(
   filter: PlayerStatusFilter,
   searchQuery: String,
   evaluationEpochMs: Long,
+  isCreateUserDialogOpen: Boolean,
+  isCreatingUser: Boolean,
+  createUserDialogError: String?,
+  passwordResetPlayer: AdminPlayer?,
+  isResettingPassword: Boolean,
+  passwordResetError: String?,
   onSelectFilter: (PlayerStatusFilter) -> Unit,
   onSearchQueryChange: (String) -> Unit,
-  onCreatePlayer: (username: String, password: String) -> Unit,
+  onOpenCreateUserDialog: () -> Unit,
+  onDismissCreateUserDialog: () -> Unit,
+  onCreatePlayer: (username: String, password: String, initialCoins: String, isActive: Boolean) -> Unit,
+  onTogglePlayerStatus: (playerId: String) -> Unit,
+  onOpenResetPassword: (AdminPlayer) -> Unit,
+  onDismissResetPassword: () -> Unit,
+  onConfirmResetPassword: (playerId: String, newPassword: String) -> Unit,
+  onForceLogoutUser: (playerId: String) -> Unit,
   onDeposit: (playerId: String, amount: String) -> Unit,
   onWithdraw: (playerId: String, amount: String) -> Unit,
   onSettleToZero: (playerId: String) -> Unit,
 ) {
-  var usernameInput by remember { mutableStateOf("") }
-  var passwordInput by remember { mutableStateOf("") }
   val amountInputs = remember { mutableStateMapOf<String, String>() }
   val passwordVisibility = remember { mutableStateMapOf<String, Boolean>() }
 
+  if (isCreateUserDialogOpen) {
+    CreateNewUserModalDialog(
+      isBusy = isCreatingUser,
+      errorMessage = createUserDialogError,
+      onDismiss = onDismissCreateUserDialog,
+      onSubmit = onCreatePlayer,
+    )
+  }
+
+  if (passwordResetPlayer != null) {
+    ResetUserPasswordDialog(
+      player = passwordResetPlayer,
+      isBusy = isResettingPassword,
+      errorMessage = passwordResetError,
+      onDismiss = onDismissResetPassword,
+      onSubmit = { newPass -> onConfirmResetPassword(passwordResetPlayer.id, newPass) },
+    )
+  }
+
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    // Create Player Card (₹0 Starting Balance)
+    // Create New User CTA Card
     Surface(
       shape = RoundedCornerShape(16.dp),
       color = VelvetCard,
@@ -99,42 +140,25 @@ fun AdminPlayersTab(
         Modifier.fillMaxWidth()
           .border(1.dp, RoyalGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
     ) {
-      Column(
+      Row(
         modifier = Modifier.fillMaxWidth().padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
       ) {
-        Text(
-          text = "Register User ID (Starts at ₹0)",
-          style = MaterialTheme.typography.titleSmall,
-          color = GoldBright,
-        )
-        OutlinedTextField(
-          value = usernameInput,
-          onValueChange = { if (it.length <= 32) usernameInput = it },
-          label = { Text("User Name / User ID (e.g. Rahul99)") },
-          singleLine = true,
-          colors = adminFieldColors(),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth().testTag("admin_new_player_name"),
-        )
-        OutlinedTextField(
-          value = passwordInput,
-          onValueChange = { if (it.length <= 64) passwordInput = it },
-          label = { Text("User Password (4+ chars)") },
-          singleLine = true,
-          visualTransformation = PasswordVisualTransformation(),
-          colors = adminFieldColors(),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth().testTag("admin_new_player_pass"),
-        )
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+          Text(
+            text = "User Account Management",
+            style = MaterialTheme.typography.titleSmall,
+            color = GoldBright,
+          )
+          Text(
+            text = "Create User ID, password, starting coins & status.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedGoldText,
+          )
+        }
         Button(
-          onClick = {
-            onCreatePlayer(usernameInput, passwordInput)
-            if (usernameInput.trim().length in 2..32 && passwordInput.length in 4..64) {
-              usernameInput = ""
-              passwordInput = ""
-            }
-          },
+          onClick = onOpenCreateUserDialog,
           colors =
             ButtonDefaults.buttonColors(
               containerColor = RoyalGold,
@@ -142,14 +166,13 @@ fun AdminPlayersTab(
             ),
           shape = RoundedCornerShape(12.dp),
           modifier =
-            Modifier.fillMaxWidth()
-              .minimumInteractiveComponentSize()
+            Modifier.minimumInteractiveComponentSize()
               .height(48.dp)
-              .testTag("admin_create_player_button"),
+              .testTag("admin_open_create_user_modal"),
         ) {
           Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(8.dp))
-          Text("Register User ID (₹0)", fontWeight = FontWeight.ExtraBold)
+          Spacer(modifier = Modifier.width(6.dp))
+          Text("Create New User", fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
       }
     }
@@ -274,29 +297,54 @@ fun AdminPlayersTab(
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  text = "User ID: ${player.userId.ifBlank { player.id }}",
+                  text = "User ID: ${player.userId.ifBlank { player.id }}" +
+                    (if (player.referralCode.isNotBlank()) " • Ref: ${player.referralCode}" else ""),
                   style = MaterialTheme.typography.bodySmall,
                   color = MutedGoldText,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
               }
-              Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = if (isLive) EmeraldFeltDark else VelvetElevated,
-                modifier =
-                  Modifier.border(
-                    1.dp,
-                    if (isLive) EmeraldBright else SlateBorder,
-                    RoundedCornerShape(999.dp),
-                  ),
+              Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
               ) {
-                Text(
-                  text = if (isLive) "🟢 LIVE" else "⚫ OFFLINE ($lastSeen)",
-                  style = MaterialTheme.typography.labelSmall,
-                  color = if (isLive) EmeraldBright else MutedGoldText,
-                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
+                Surface(
+                  shape = RoundedCornerShape(999.dp),
+                  color = if (player.isActive) EmeraldFeltDark else CrimsonTileDark,
+                  modifier =
+                    Modifier.border(
+                      1.dp,
+                      if (player.isActive) EmeraldBright else CrimsonBright,
+                      RoundedCornerShape(999.dp),
+                    )
+                      .clickable { onTogglePlayerStatus(player.id) }
+                      .testTag("admin_player_status_toggle_${player.id}"),
+                ) {
+                  Text(
+                    text = if (player.isActive) "Active" else "Inactive",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (player.isActive) EmeraldBright else CrimsonBright,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+                Surface(
+                  shape = RoundedCornerShape(999.dp),
+                  color = if (isLive) EmeraldFeltDark else VelvetElevated,
+                  modifier =
+                    Modifier.border(
+                      1.dp,
+                      if (isLive) EmeraldBright else SlateBorder,
+                      RoundedCornerShape(999.dp),
+                    ),
+                ) {
+                  Text(
+                    text = if (isLive) "🟢 LIVE" else "⚫ OFFLINE ($lastSeen)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isLive) EmeraldBright else MutedGoldText,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
               }
             }
 
@@ -347,29 +395,61 @@ fun AdminPlayersTab(
               }
             }
 
-            // 3 Balance Metrics: Total Added | Total Withdrawn | Live Balance
+            // 3 Points Metrics: Total Added Points | Total Withdrawn Points | Live Points
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               BalanceStatCell(
-                label = "Total Added",
+                label = "Added Pts",
                 value = AdminDomainRules.formatRupees(player.totalAddedBalance),
                 valueColor = EmeraldBright,
                 modifier = Modifier.weight(1f),
               )
               BalanceStatCell(
-                label = "Total Withdrawn",
+                label = "Withdrawn Pts",
                 value = AdminDomainRules.formatRupees(player.totalWithdrawn),
                 valueColor = CrimsonBright,
                 modifier = Modifier.weight(1f),
               )
               BalanceStatCell(
-                label = "Live Balance",
+                label = "Live Points",
                 value = AdminDomainRules.formatRupees(player.liveBalance),
                 valueColor = GoldBright,
                 modifier = Modifier.weight(1f),
               )
+            }
+
+            // Quick Coin Presets (+100, +500, +1000)
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              listOf(100L, 500L, 1000L).forEach { preset ->
+                OutlinedButton(
+                  onClick = {
+                    val current = amountText.toLongOrNull() ?: 0L
+                    amountInputs[player.id] = (current + preset).coerceAtMost(99_999_999L).toString()
+                  },
+                  shape = RoundedCornerShape(10.dp),
+                  contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                  modifier =
+                    Modifier.weight(1f)
+                      .minimumInteractiveComponentSize()
+                      .height(40.dp)
+                      .testTag("admin_preset_${preset}_${player.id}"),
+                ) {
+                  Text(
+                    text = "+$preset",
+                    color = GoldBright,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                    ),
+                    maxLines = 1,
+                  )
+                }
+              }
             }
 
             OutlinedTextField(
@@ -377,12 +457,12 @@ fun AdminPlayersTab(
               onValueChange = { raw ->
                 amountInputs[player.id] = raw.filter { it.isDigit() }.take(8)
               },
-              label = { Text("Amount (₹)") },
+              label = { Text("Coins Amount (₹)") },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               colors = adminFieldColors(),
               shape = RoundedCornerShape(10.dp),
-              modifier = Modifier.fillMaxWidth(),
+              modifier = Modifier.fillMaxWidth().testTag("admin_amount_input_${player.id}"),
             )
 
             Row(
@@ -403,11 +483,15 @@ fun AdminPlayersTab(
                   ),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .testTag("admin_add_coins_${player.id}"),
               ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add Balance", fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("Add Coins", fontWeight = FontWeight.Bold, maxLines = 1)
               }
               Button(
                 onClick = {
@@ -423,17 +507,21 @@ fun AdminPlayersTab(
                   ),
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(48.dp)
+                    .testTag("admin_deduct_coins_${player.id}"),
               ) {
                 Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Withdraw", fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("Deduct Coins", fontWeight = FontWeight.Bold, maxLines = 1)
               }
               OutlinedButton(
                 onClick = { onSettleToZero(player.id) },
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                modifier = Modifier.weight(0.75f).minimumInteractiveComponentSize().height(48.dp),
+                modifier = Modifier.weight(0.65f).minimumInteractiveComponentSize().height(48.dp),
               ) {
                 Icon(
                   Icons.Filled.DoneAll,
@@ -444,6 +532,226 @@ fun AdminPlayersTab(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("₹0", color = GoldBright, fontWeight = FontWeight.Bold)
               }
+            }
+
+            // Account Security Controls: Block/Unblock, Reset Password, Force Logout
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              OutlinedButton(
+                onClick = { onTogglePlayerStatus(player.id) },
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(44.dp)
+                    .testTag("admin_block_user_${player.id}"),
+              ) {
+                Icon(
+                  imageVector = if (player.isActive) Icons.Filled.Block else Icons.Filled.CheckCircle,
+                  contentDescription = null,
+                  tint = if (player.isActive) CrimsonBright else EmeraldBright,
+                  modifier = Modifier.size(15.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                  text = if (player.isActive) "Block User" else "Unblock",
+                  color = if (player.isActive) CrimsonBright else EmeraldBright,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  maxLines = 1,
+                )
+              }
+              OutlinedButton(
+                onClick = { onOpenResetPassword(player) },
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(44.dp)
+                    .testTag("admin_reset_pass_${player.id}"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.LockReset,
+                  contentDescription = null,
+                  tint = GoldBright,
+                  modifier = Modifier.size(15.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                  text = "Reset Pass",
+                  color = GoldBright,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  maxLines = 1,
+                )
+              }
+              OutlinedButton(
+                onClick = { onForceLogoutUser(player.id) },
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                modifier =
+                  Modifier.weight(1f)
+                    .minimumInteractiveComponentSize()
+                    .height(44.dp)
+                    .testTag("admin_force_logout_${player.id}"),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Logout,
+                  contentDescription = null,
+                  tint = MutedGoldText,
+                  modifier = Modifier.size(15.dp),
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                  text = "Force Out",
+                  color = CreamText,
+                  style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ResetUserPasswordDialog(
+  player: AdminPlayer,
+  isBusy: Boolean,
+  errorMessage: String?,
+  onDismiss: () -> Unit,
+  onSubmit: (newPassword: String) -> Unit,
+) {
+  var newPasswordInput by remember(player.id) { mutableStateOf("") }
+  var showPassword by remember(player.id) { mutableStateOf(false) }
+
+  Dialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = VelvetCard,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.5.dp, RoyalGold, RoundedCornerShape(20.dp))
+          .testTag("admin_reset_password_dialog"),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Reset User Password",
+              style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+              color = GoldBright,
+            )
+            Text(
+              text = "${player.name.ifBlank { player.username }} (ID: ${player.userId.ifBlank { player.id }})",
+              style = MaterialTheme.typography.bodySmall,
+              color = MutedGoldText,
+            )
+          }
+          IconButton(
+            onClick = onDismiss,
+            enabled = !isBusy,
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Close,
+              contentDescription = "Close dialog",
+              tint = MutedGoldText,
+            )
+          }
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(CrimsonTileDark)
+                .border(1.dp, CrimsonBright, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+          ) {
+            Text(
+              text = errorMessage,
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              color = CreamText,
+            )
+          }
+        }
+
+        OutlinedTextField(
+          value = newPasswordInput,
+          onValueChange = { if (it.length <= 64) newPasswordInput = it },
+          label = { Text("New Password (4+ chars)") },
+          singleLine = true,
+          enabled = !isBusy,
+          visualTransformation =
+            if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+          trailingIcon = {
+            IconButton(
+              onClick = { showPassword = !showPassword },
+              modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+              Icon(
+                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = if (showPassword) "Hide password" else "Show password",
+                tint = GoldBright,
+              )
+            }
+          },
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_reset_password_input"),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedButton(
+            onClick = onDismiss,
+            enabled = !isBusy,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().height(48.dp),
+          ) {
+            Text("Cancel", color = CreamText, fontWeight = FontWeight.Bold)
+          }
+          Button(
+            onClick = { onSubmit(newPasswordInput) },
+            enabled = !isBusy,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = RoyalGold,
+                contentColor = RoyalVelvetBlack,
+              ),
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.weight(1.3f)
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .testTag("admin_confirm_reset_password_button"),
+          ) {
+            if (isBusy) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = RoyalVelvetBlack,
+                strokeWidth = 2.dp,
+              )
+            } else {
+              Icon(Icons.Filled.LockReset, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Save Password", fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
           }
         }
@@ -512,5 +820,221 @@ private fun FilterChipButton(
       style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
       color = if (selected) RoyalVelvetBlack else CreamText,
     )
+  }
+}
+
+@Composable
+private fun CreateNewUserModalDialog(
+  isBusy: Boolean,
+  errorMessage: String?,
+  onDismiss: () -> Unit,
+  onSubmit: (username: String, password: String, initialCoins: String, isActive: Boolean) -> Unit,
+) {
+  var usernameInput by remember { mutableStateOf("") }
+  var passwordInput by remember { mutableStateOf("") }
+  var showPassword by remember { mutableStateOf(false) }
+  var initialCoinsInput by remember { mutableStateOf("0") }
+  var isActiveStatus by remember { mutableStateOf(true) }
+
+  LaunchedEffect(Unit) {
+    usernameInput = ""
+    passwordInput = ""
+    initialCoinsInput = "0"
+    isActiveStatus = true
+  }
+
+  Dialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = VelvetCard,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.5.dp, RoyalGold, RoundedCornerShape(20.dp))
+          .testTag("admin_create_user_dialog"),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Create New User",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = GoldBright,
+          )
+          IconButton(
+            onClick = onDismiss,
+            enabled = !isBusy,
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Close,
+              contentDescription = "Close dialog",
+              tint = MutedGoldText,
+            )
+          }
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(CrimsonTileDark)
+                .border(1.dp, CrimsonBright, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+          ) {
+            Text(
+              text = errorMessage,
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              color = CreamText,
+            )
+          }
+        }
+
+        OutlinedTextField(
+          value = usernameInput,
+          onValueChange = { if (it.length <= 32) usernameInput = it },
+          label = { Text("Username / User ID (e.g. Rahul99)") },
+          singleLine = true,
+          enabled = !isBusy,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_new_player_name"),
+        )
+
+        OutlinedTextField(
+          value = passwordInput,
+          onValueChange = { if (it.length <= 64) passwordInput = it },
+          label = { Text("Password (4+ chars)") },
+          singleLine = true,
+          enabled = !isBusy,
+          visualTransformation =
+            if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+          trailingIcon = {
+            IconButton(
+              onClick = { showPassword = !showPassword },
+              modifier = Modifier.minimumInteractiveComponentSize().testTag("admin_new_player_pass_toggle"),
+            ) {
+              Icon(
+                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = if (showPassword) "Hide password" else "Show password",
+                tint = GoldBright,
+              )
+            }
+          },
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_new_player_pass"),
+        )
+
+        OutlinedTextField(
+          value = initialCoinsInput,
+          onValueChange = { raw ->
+            initialCoinsInput = raw.filter { it.isDigit() }.take(8)
+          },
+          label = { Text("Initial Coins Balance (Default 0)") },
+          singleLine = true,
+          enabled = !isBusy,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_new_player_coins"),
+        )
+
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(12.dp))
+              .background(VelvetElevated)
+              .border(1.dp, SlateBorder, RoundedCornerShape(12.dp))
+              .padding(horizontal = 12.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Account Status",
+              style = MaterialTheme.typography.labelMedium,
+              color = GoldBright,
+            )
+            Text(
+              text = if (isActiveStatus) "Active (Can log in immediately)" else "Inactive (Disabled)",
+              style = MaterialTheme.typography.bodySmall,
+              color = if (isActiveStatus) EmeraldBright else CrimsonBright,
+            )
+          }
+          Switch(
+            checked = isActiveStatus,
+            onCheckedChange = { isActiveStatus = it },
+            enabled = !isBusy,
+            colors =
+              SwitchDefaults.colors(
+                checkedThumbColor = RoyalVelvetBlack,
+                checkedTrackColor = EmeraldBright,
+                uncheckedThumbColor = CreamText,
+                uncheckedTrackColor = CrimsonTileDark,
+              ),
+            modifier = Modifier.testTag("admin_new_player_status_switch"),
+          )
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedButton(
+            onClick = onDismiss,
+            enabled = !isBusy,
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .testTag("admin_cancel_create_user_button"),
+          ) {
+            Text("Cancel", color = CreamText, fontWeight = FontWeight.Bold)
+          }
+          Button(
+            onClick = {
+              onSubmit(
+                usernameInput,
+                passwordInput,
+                initialCoinsInput.ifBlank { "0" },
+                isActiveStatus,
+              )
+            },
+            enabled = !isBusy,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = RoyalGold,
+                contentColor = RoyalVelvetBlack,
+              ),
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.weight(1.3f)
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .testTag("admin_create_player_button"),
+          ) {
+            if (isBusy) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = RoyalVelvetBlack,
+                strokeWidth = 2.dp,
+              )
+            } else {
+              Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Create User", fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+          }
+        }
+      }
+    }
   }
 }

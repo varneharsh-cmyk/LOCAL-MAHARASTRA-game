@@ -66,6 +66,8 @@ import com.example.model.AppReleaseInfo
 import com.example.model.LiveRoundAnalytics
 import com.example.model.LocalizedStrings
 import com.example.model.RouletteRules
+import com.example.model.SessionBetRecord
+import com.example.model.SessionBetTotals
 import com.example.model.UserStatusCounts
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CreamText
@@ -110,8 +112,13 @@ fun PlayerLedgerSheet(
   isGameSettingsBusy: Boolean,
   gameSettingsNotice: String?,
   isGameSettingsError: Boolean,
+  activePlayerName: String? = null,
+  currentSessionId: String = "",
+  sessionBets: List<SessionBetRecord> = emptyList(),
+  sessionBetTotals: SessionBetTotals = SessionBetTotals(),
+  onLogoutPlayerSession: () -> Unit = {},
   strings: LocalizedStrings,
-  onCreatePlayer: (String) -> Unit,
+  onCreatePlayer: (String, String) -> Unit,
   onSelectActivePlayer: (String) -> Unit,
   onDeposit: (playerId: String, rawAmount: String) -> Unit,
   onWithdraw: (playerId: String, rawAmount: String) -> Unit,
@@ -134,6 +141,7 @@ fun PlayerLedgerSheet(
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var selectedTab by remember { mutableIntStateOf(0) }
   var newUsername by remember { mutableStateOf("") }
+  var newInitialCoins by remember { mutableStateOf("0") }
   val amountInputs = remember { mutableStateMapOf<String, String>() }
 
   ModalBottomSheet(
@@ -277,6 +285,11 @@ fun PlayerLedgerSheet(
             isMonitorBusy = isMonitorBusy,
             monitorNotice = monitorNotice,
             strings = strings,
+            activePlayerName = activePlayerName,
+            currentSessionId = currentSessionId,
+            sessionBets = sessionBets,
+            sessionBetTotals = sessionBetTotals,
+            onLogoutPlayerSession = onLogoutPlayerSession,
             onLockWinningNumber = onLockWinningNumber,
             onResetToAutoMode = onResetToAutoMode,
             onDismissNotice = onDismissMonitorNotice,
@@ -417,12 +430,34 @@ fun PlayerLedgerSheet(
               modifier = Modifier.fillMaxWidth().testTag("ledger_username_input"),
             )
 
+            OutlinedTextField(
+              value = newInitialCoins,
+              onValueChange = { raw -> newInitialCoins = raw.filter { it.isDigit() }.take(8) },
+              singleLine = true,
+              enabled = !isBusy,
+              label = { Text("Initial Coins Balance (Default 0)", color = MutedGoldText) },
+              colors =
+                OutlinedTextFieldDefaults.colors(
+                  focusedBorderColor = GoldBright,
+                  unfocusedBorderColor = RoyalGold.copy(alpha = 0.4f),
+                  focusedTextColor = CreamText,
+                  unfocusedTextColor = CreamText,
+                  cursorColor = GoldBright,
+                  focusedContainerColor = VelvetElevated,
+                  unfocusedContainerColor = VelvetElevated,
+                ),
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().testTag("ledger_initial_coins_input"),
+            )
+
             Button(
               onClick = {
                 val submitted = newUsername
-                onCreatePlayer(submitted)
+                val coinsSubmitted = newInitialCoins.ifBlank { "0" }
+                onCreatePlayer(submitted, coinsSubmitted)
                 if (submitted.trim().length in 2..32) {
                   newUsername = ""
+                  newInitialCoins = "0"
                 }
               },
               enabled = !isBusy,

@@ -58,9 +58,14 @@ import com.example.model.LiveRoundAnalytics
 import com.example.model.LocalizedStrings
 import com.example.model.NumberBetAggregate
 import com.example.model.RouletteRules
+import com.example.model.SessionBetRecord
+import com.example.model.SessionBetStatus
+import com.example.model.SessionBetTotals
 import com.example.model.TileColor
 import com.example.ui.theme.CreamText
+import com.example.ui.theme.CrimsonBright
 import com.example.ui.theme.CrimsonTile
+import com.example.ui.theme.CrimsonTileDark
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.EmeraldFelt
 import com.example.ui.theme.EmeraldFeltDark
@@ -74,6 +79,8 @@ import com.example.ui.theme.SlateBorder
 import com.example.ui.theme.SlateTile
 import com.example.ui.theme.VelvetCard
 import com.example.ui.theme.VelvetElevated
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -87,6 +94,11 @@ fun AdminMonitorContent(
   isMonitorBusy: Boolean,
   monitorNotice: String?,
   strings: LocalizedStrings,
+  activePlayerName: String? = null,
+  currentSessionId: String = "",
+  sessionBets: List<SessionBetRecord> = emptyList(),
+  sessionBetTotals: SessionBetTotals = SessionBetTotals(),
+  onLogoutPlayerSession: () -> Unit = {},
   onLockWinningNumber: (String) -> Unit,
   onResetToAutoMode: () -> Unit,
   onDismissNotice: () -> Unit,
@@ -441,37 +453,64 @@ fun AdminMonitorContent(
           )
         }
 
-        if (isLocked) {
-          OutlinedButton(
-            onClick = onResetToAutoMode,
-            enabled = !isMonitorBusy && !isSpinning,
-            colors =
-              ButtonDefaults.outlinedButtonColors(
-                containerColor = EmeraldFeltDark.copy(alpha = 0.55f),
-                contentColor = EmeraldBright,
-              ),
-            shape = RoundedCornerShape(12.dp),
-            modifier =
-              Modifier.fillMaxWidth()
-                .height(48.dp)
-                .testTag("reset_auto_mode_button"),
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Autorenew,
-              contentDescription = null,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-              text = strings.resetAutoModeButton,
-              style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
+        val excludedNumbers =
+          (0..36).filter { num -> !roundAnalytics.zeroBetSafeNumbers.contains(num) }
+        Text(
+          text =
+            if (isLocked && forcedNumber != null) {
+              "⚡ Manual Override #$forcedNumber bypasses exclusion filter for this round only."
+            } else if (excludedNumbers.isNotEmpty()) {
+              "🛡️ Auto-Excluded from RNG (${excludedNumbers.size} user-bet): ${excludedNumbers.joinToString(", ")}"
+            } else {
+              "🎲 Regular Auto Mode: No user bets placed — all 0–36 eligible."
+            },
+          style = MaterialTheme.typography.bodySmall,
+          color = if (isLocked) GoldBright else MutedGoldText,
+          modifier = Modifier.testTag("admin_exclusion_status_text"),
+        )
+
+        OutlinedButton(
+          onClick = {
+            forcedNumberInput = ""
+            onResetToAutoMode()
+          },
+          enabled = !isMonitorBusy && !isSpinning,
+          colors =
+            ButtonDefaults.outlinedButtonColors(
+              containerColor = EmeraldFeltDark.copy(alpha = 0.55f),
+              contentColor = EmeraldBright,
+            ),
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .height(48.dp)
+              .testTag("reset_auto_mode_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Autorenew,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = strings.resetAutoModeButton,
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
       }
     }
+
+    // 2.5 Live Active Session Bet History (Login -> Logout)
+    LiveActiveSessionMonitorCard(
+      activePlayerName = activePlayerName,
+      currentSessionId = currentSessionId,
+      sessionBets = sessionBets,
+      totals = sessionBetTotals,
+      isSpinning = isSpinning,
+      onLogoutSession = onLogoutPlayerSession,
+    )
 
     // 3. Complete User Bet & Spin History Log
     Surface(
@@ -629,6 +668,228 @@ private fun PocketBadge(number: Int, sizeDp: Int) {
           fontWeight = FontWeight.ExtraBold,
         ),
       color = CreamText,
+    )
+  }
+}
+
+@Composable
+private fun LiveActiveSessionMonitorCard(
+  activePlayerName: String?,
+  currentSessionId: String,
+  sessionBets: List<SessionBetRecord>,
+  totals: SessionBetTotals,
+  isSpinning: Boolean,
+  onLogoutSession: () -> Unit,
+) {
+  val sortedBets =
+    remember(sessionBets) {
+      sessionBets.sortedWith(
+        compareByDescending<SessionBetRecord> { it.status == SessionBetStatus.PENDING }
+          .thenByDescending { it.roundNumber }
+          .thenByDescending { it.placedAtMs }
+      )
+    }
+
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = VelvetCard,
+    modifier =
+      Modifier.fillMaxWidth()
+        .border(1.dp, RoyalGold.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+        .testTag("inapp_active_session_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
+          Text(
+            text = "🟢 Active Session Bet History",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = GoldBright,
+          )
+          val userLabel = activePlayerName?.ifBlank { null } ?: "Main Wallet"
+          Text(
+            text =
+              if (currentSessionId.isNotBlank()) "$userLabel • 🟢 LIVE (${sortedBets.size} bets)"
+              else "No active betting session started yet.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedGoldText,
+          )
+        }
+        if (currentSessionId.isNotBlank()) {
+          OutlinedButton(
+            onClick = onLogoutSession,
+            enabled = !isSpinning,
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier =
+              Modifier.minimumInteractiveComponentSize().testTag("end_active_session_button"),
+          ) {
+            Text(
+              text = "End Session",
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              color = CrimsonBright,
+            )
+          }
+        }
+      }
+
+      if (currentSessionId.isNotBlank() || sortedBets.isNotEmpty()) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          SessionStatMiniBox(
+            label = "Total Bet",
+            value = RouletteRules.formatRupees(totals.totalBet),
+            valueColor = GoldBright,
+            modifier = Modifier.weight(1f),
+          )
+          SessionStatMiniBox(
+            label = "Total Won",
+            value = RouletteRules.formatRupees(totals.totalWon),
+            valueColor = EmeraldBright,
+            modifier = Modifier.weight(1f),
+          )
+          SessionStatMiniBox(
+            label = "Session P/L",
+            value = RouletteRules.formatRupees(totals.netProfitLoss),
+            valueColor =
+              when {
+                totals.netProfitLoss > 0L -> EmeraldBright
+                totals.netProfitLoss < 0L -> CrimsonBright
+                else -> MutedGoldText
+              },
+            modifier = Modifier.weight(1f),
+          )
+        }
+      }
+
+      if (sortedBets.isEmpty()) {
+        Text(
+          text = "Live & settled bets during this login session appear here until logout.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MutedGoldText,
+        )
+      } else {
+        sortedBets.take(25).forEachIndexed { idx, bet ->
+          val timeStr =
+            SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(bet.placedAtMs))
+          val statusText =
+            when (bet.status) {
+              SessionBetStatus.PENDING -> "LIVE / PENDING"
+              SessionBetStatus.WON -> "WON (+${RouletteRules.formatRupees(bet.winAmount)})"
+              SessionBetStatus.LOST -> "LOST (₹0)"
+            }
+          val statusBg =
+            when (bet.status) {
+              SessionBetStatus.PENDING -> GoldDeep.copy(alpha = 0.25f)
+              SessionBetStatus.WON -> EmeraldFelt
+              SessionBetStatus.LOST -> CrimsonTileDark.copy(alpha = 0.7f)
+            }
+          val statusColor =
+            when (bet.status) {
+              SessionBetStatus.PENDING -> GoldBright
+              SessionBetStatus.WON -> EmeraldBright
+              SessionBetStatus.LOST -> CrimsonBright
+            }
+
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(VelvetElevated)
+                .border(1.dp, RoyalGold.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .testTag("inapp_session_bet_row_$idx"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              modifier = Modifier.weight(1f),
+            ) {
+              if (bet.selectedNumber != null) {
+                PocketBadge(number = bet.selectedNumber, sizeDp = 28)
+              }
+              Column {
+                Text(
+                  text =
+                    if (bet.selectedNumber != null) "R#${bet.roundNumber} • अंक #${bet.selectedNumber}"
+                    else "R#${bet.roundNumber} • ${bet.selectedLabel}",
+                  style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                  color = CreamText,
+                )
+                Text(
+                  text = "${bet.playerName} • Bet ${RouletteRules.formatRupees(bet.betAmount)} • $timeStr",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MutedGoldText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+            Text(
+              text = statusText,
+              style =
+                MaterialTheme.typography.labelSmall.copy(
+                  fontFamily = JetBrainsMonoFontFamily,
+                  fontWeight = FontWeight.ExtraBold,
+                ),
+              color = statusColor,
+              modifier =
+                Modifier.clip(RoundedCornerShape(7.dp))
+                  .background(statusBg)
+                  .border(1.dp, statusColor.copy(alpha = 0.6f), RoundedCornerShape(7.dp))
+                  .padding(horizontal = 7.dp, vertical = 4.dp),
+            )
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SessionStatMiniBox(
+  label: String,
+  value: String,
+  valueColor: androidx.compose.ui.graphics.Color,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(9.dp))
+        .background(VelvetElevated)
+        .border(1.dp, RoyalGold.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
+        .padding(horizontal = 6.dp, vertical = 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = MutedGoldText,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+      text = value,
+      style =
+        MaterialTheme.typography.labelMedium.copy(
+          fontFamily = JetBrainsMonoFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+        ),
+      color = valueColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }

@@ -2,6 +2,7 @@ package com.example.admin.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +13,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -36,13 +41,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.admin.data.ActiveSessionSummary
 import com.example.admin.data.AdminDomainRules
 import com.example.admin.data.AdminGameSettings
+import com.example.admin.data.AdminSessionBet
 import com.example.admin.data.AdminSpinRecord
 import com.example.admin.data.NumberBetSummary
 import com.example.admin.data.NumberColor
@@ -53,7 +62,9 @@ import com.example.admin.ui.theme.CrimsonTile
 import com.example.admin.ui.theme.CrimsonTileDark
 import com.example.admin.ui.theme.EmeraldBright
 import com.example.admin.ui.theme.EmeraldFelt
+import com.example.admin.ui.theme.EmeraldFeltDark
 import com.example.admin.ui.theme.GoldBright
+import com.example.admin.ui.theme.GoldDeep
 import com.example.admin.ui.theme.JetBrainsMonoFontFamily
 import com.example.admin.ui.theme.MutedGoldText
 import com.example.admin.ui.theme.RoyalGold
@@ -61,12 +72,19 @@ import com.example.admin.ui.theme.RoyalVelvetBlack
 import com.example.admin.ui.theme.SlateTile
 import com.example.admin.ui.theme.VelvetCard
 import com.example.admin.ui.theme.VelvetElevated
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun AdminMonitorTab(
   settings: AdminGameSettings,
   roundSecondsRemaining: Int,
   topBetNumbers: List<NumberBetSummary>,
+  excludedBetNumbers: List<Int> = emptyList(),
+  activeSessionHistories: List<ActiveSessionSummary> = emptyList(),
+  selectedSessionPlayerId: String? = null,
+  onSelectSessionPlayerFilter: (String?) -> Unit = {},
   recentSpins: List<AdminSpinRecord>,
   onLockWinningNumber: (String) -> Unit,
   onResetToAutoMode: () -> Unit,
@@ -155,7 +173,7 @@ fun AdminMonitorTab(
       }
     }
 
-    // Top 3 Most Bet Numbers
+    // Top 5 Most Bet Numbers (Pending in Current Round)
     Surface(
       shape = RoundedCornerShape(16.dp),
       color = VelvetCard,
@@ -168,13 +186,13 @@ fun AdminMonitorTab(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Text(
-          text = "Top 3 Most Bet Numbers (Current Round)",
+          text = "Top 5 Pending Bet Numbers (Current Round)",
           style = MaterialTheme.typography.titleSmall,
           color = GoldBright,
         )
         if (topBetNumbers.isEmpty()) {
           Text(
-            text = "No active number bets recorded for Round #${settings.roundNumber} yet.",
+            text = "No pending number bets recorded for Round #${settings.roundNumber} yet.",
             style = MaterialTheme.typography.bodySmall,
             color = MutedGoldText,
           )
@@ -199,7 +217,7 @@ fun AdminMonitorTab(
                     color = CreamText,
                   )
                   Text(
-                    text = "${item.bettorCount} player(s)",
+                    text = "${item.bettorCount} distinct user(s)",
                     style = MaterialTheme.typography.bodySmall,
                     color = MutedGoldText,
                   )
@@ -249,52 +267,67 @@ fun AdminMonitorTab(
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier.fillMaxWidth().testTag("admin_force_number_input"),
         )
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          Button(
-            onClick = { onLockWinningNumber(forcedNumberInput) },
-            colors =
-              ButtonDefaults.buttonColors(
-                containerColor = CrimsonTile,
-                contentColor = CreamText,
-              ),
-            shape = RoundedCornerShape(12.dp),
-            modifier =
-              Modifier.weight(1f)
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .testTag("admin_lock_number_button"),
-          ) {
-            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Lock Number", fontWeight = FontWeight.Bold)
-          }
-          OutlinedButton(
-            onClick = {
-              forcedNumberInput = ""
-              onResetToAutoMode()
+        Text(
+          text =
+            if (isLockedMode) {
+              "⚡ Manual Override #${settings.forcedWinningNumber} bypasses auto-exclusion for this round only, then resets to null."
+            } else if (excludedBetNumbers.isNotEmpty()) {
+              "🛡️ Auto-Excluded from RNG (${excludedBetNumbers.size} user-bet): ${excludedBetNumbers.joinToString(", ")}"
+            } else {
+              "🎲 Regular Auto Mode: No pending single-number bets — all 0–36 eligible."
             },
-            shape = RoundedCornerShape(12.dp),
-            modifier =
-              Modifier.weight(1f)
-                .minimumInteractiveComponentSize()
-                .height(48.dp)
-                .testTag("admin_auto_mode_button"),
-          ) {
-            Icon(
-              Icons.Filled.Refresh,
-              contentDescription = null,
-              tint = EmeraldBright,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Auto 24/7", color = EmeraldBright, fontWeight = FontWeight.Bold)
-          }
+          style = MaterialTheme.typography.bodySmall,
+          color = if (isLockedMode) GoldBright else MutedGoldText,
+          modifier = Modifier.testTag("admin_exclusion_status_text"),
+        )
+        Button(
+          onClick = { onLockWinningNumber(forcedNumberInput) },
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = CrimsonTile,
+              contentColor = CreamText,
+            ),
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .height(48.dp)
+              .testTag("admin_lock_number_button"),
+        ) {
+          Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Lock Winning Number", fontWeight = FontWeight.Bold)
+        }
+        OutlinedButton(
+          onClick = {
+            forcedNumberInput = ""
+            onResetToAutoMode()
+          },
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .height(48.dp)
+              .testTag("admin_auto_mode_button"),
+        ) {
+          Icon(
+            Icons.Filled.Refresh,
+            contentDescription = null,
+            tint = EmeraldBright,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("🔄 Restart / Regular Mode", color = EmeraldBright, fontWeight = FontWeight.Bold)
         }
       }
     }
+
+    // Live Active Session Bet History (Login -> Logout)
+    LiveActiveSessionHistoryCard(
+      histories = activeSessionHistories,
+      selectedPlayerId = selectedSessionPlayerId,
+      onSelectPlayerFilter = onSelectSessionPlayerFilter,
+    )
 
     // Recent Spins History
     Surface(
@@ -369,6 +402,336 @@ fun AdminMonitorTab(
         }
       }
     }
+  }
+}
+
+@Composable
+private fun LiveActiveSessionHistoryCard(
+  histories: List<ActiveSessionSummary>,
+  selectedPlayerId: String?,
+  onSelectPlayerFilter: (String?) -> Unit,
+) {
+  val visibleHistories =
+    if (selectedPlayerId == null) histories
+    else histories.filter { it.playerId == selectedPlayerId }
+  val summaryTotalBet = visibleHistories.sumOf { it.totalBet }
+  val summaryTotalWon = visibleHistories.sumOf { it.totalWon }
+  val summaryPending = visibleHistories.sumOf { it.pendingCount }
+  val summaryNet = summaryTotalWon - summaryTotalBet
+  val sessionLookup = histories.associateBy { it.playerId }
+  val visibleBets =
+    visibleHistories
+      .flatMap { it.bets }
+      .sortedWith(
+        compareByDescending<AdminSessionBet> { it.status.contains("PENDING", ignoreCase = true) }
+          .thenByDescending { it.roundNumber }
+          .thenByDescending { it.placedAtMs }
+      )
+
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = VelvetCard,
+    modifier =
+      Modifier.fillMaxWidth()
+        .border(1.dp, RoyalGold.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+        .testTag("admin_active_session_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+          Icon(
+            imageVector = Icons.Filled.Person,
+            contentDescription = null,
+            tint = EmeraldBright,
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(6.dp))
+          Text(
+            text = "🟢 Live Active Session Bet History",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = GoldBright,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          color = EmeraldFeltDark,
+          modifier = Modifier.border(1.dp, EmeraldBright.copy(alpha = 0.5f), RoundedCornerShape(8.dp)),
+        ) {
+          Text(
+            text = "${histories.size} Active",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = EmeraldBright,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          )
+        }
+      }
+
+      Text(
+        text = "Tracks logged-in players from login to logout across LIVE & past session rounds.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MutedGoldText,
+      )
+
+      if (histories.isEmpty()) {
+        Text(
+          text = "No players are currently logged in. Bets appear here live from login until logout.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MutedGoldText,
+        )
+      } else {
+        // Active logged-in user filter chips
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          FilterChip(
+            selected = selectedPlayerId == null,
+            onClick = { onSelectPlayerFilter(null) },
+            label = { Text("All (${histories.size})") },
+            colors =
+              FilterChipDefaults.filterChipColors(
+                selectedContainerColor = RoyalGold,
+                selectedLabelColor = RoyalVelvetBlack,
+                containerColor = VelvetElevated,
+                labelColor = CreamText,
+              ),
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("session_filter_all"),
+          )
+          histories.forEach { sess ->
+            val dot = if (sess.isLive) "🟢" else "🟡"
+            FilterChip(
+              selected = selectedPlayerId == sess.playerId,
+              onClick = { onSelectPlayerFilter(sess.playerId) },
+              label = { Text("$dot ${sess.playerName} (${sess.bets.size})") },
+              colors =
+                FilterChipDefaults.filterChipColors(
+                  selectedContainerColor = RoyalGold,
+                  selectedLabelColor = RoyalVelvetBlack,
+                  containerColor = VelvetElevated,
+                  labelColor = CreamText,
+                ),
+              modifier =
+                Modifier.minimumInteractiveComponentSize()
+                  .testTag("session_filter_${sess.playerId}"),
+            )
+          }
+        }
+
+        // Session Summary Metrics (Bet vs Won, Pending, Net P/L)
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          SessionSummaryMetricBox(
+            label = "Total Bet",
+            value = AdminDomainRules.formatRupees(summaryTotalBet),
+            valueColor = GoldBright,
+            modifier = Modifier.weight(1f),
+          )
+          SessionSummaryMetricBox(
+            label = "Total Won",
+            value = AdminDomainRules.formatRupees(summaryTotalWon),
+            valueColor = EmeraldBright,
+            modifier = Modifier.weight(1f),
+          )
+          SessionSummaryMetricBox(
+            label = "Live Pending",
+            value = summaryPending.toString(),
+            valueColor = CreamText,
+            modifier = Modifier.weight(0.8f),
+          )
+          SessionSummaryMetricBox(
+            label = "Session P/L",
+            value = AdminDomainRules.formatRupees(summaryNet),
+            valueColor =
+              when {
+                summaryNet > 0L -> EmeraldBright
+                summaryNet < 0L -> CrimsonBright
+                else -> MutedGoldText
+              },
+            modifier = Modifier.weight(1f),
+          )
+        }
+
+        if (visibleBets.isEmpty()) {
+          Text(
+            text = "Logged-in user(s) have not placed bets yet in this session.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedGoldText,
+          )
+        } else {
+          visibleBets.take(40).forEachIndexed { idx, bet ->
+            val owner = sessionLookup[bet.playerId]
+            val isPending = bet.status.contains("PENDING", ignoreCase = true)
+            val isWon = bet.status.contains("WON", ignoreCase = true)
+            val statusLabel =
+              when {
+                isPending -> "LIVE / PENDING"
+                isWon -> "WON (+${AdminDomainRules.formatRupees(bet.winAmount)})"
+                else -> "LOST (₹0)"
+              }
+            val statusBg =
+              when {
+                isPending -> GoldDeep.copy(alpha = 0.28f)
+                isWon -> EmeraldFelt
+                else -> CrimsonTileDark.copy(alpha = 0.75f)
+              }
+            val statusBorder =
+              when {
+                isPending -> GoldBright
+                isWon -> EmeraldBright
+                else -> CrimsonBright
+              }
+            val statusTextColor =
+              when {
+                isPending -> GoldBright
+                isWon -> EmeraldBright
+                else -> CrimsonBright
+              }
+            val timeStr =
+              if (bet.placedAtMs > 0L) {
+                SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(bet.placedAtMs))
+              } else {
+                "--:--"
+              }
+
+            Column(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .background(VelvetElevated)
+                  .border(1.dp, RoyalGold.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+                  .padding(horizontal = 10.dp, vertical = 8.dp)
+                  .testTag("session_bet_row_$idx"),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.weight(1f),
+                ) {
+                  val onlineDot = if (owner?.isLive == true) "🟢 LIVE" else "🟡 IDLE"
+                  Text(
+                    text = "${bet.playerName} • $onlineDot",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = CreamText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+                Text(
+                  text = "R#${bet.roundNumber} • $timeStr",
+                  style =
+                    MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMonoFontFamily),
+                  color = MutedGoldText,
+                )
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  if (bet.selectedNumber != null) {
+                    NumberBadgeCircle(number = bet.selectedNumber, sizeDp = 28)
+                  }
+                  Column {
+                    Text(
+                      text =
+                        if (bet.selectedNumber != null) "अंक #${bet.selectedNumber}"
+                        else bet.selectedLabel,
+                      style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                      color = CreamText,
+                    )
+                    Text(
+                      text = "Bet: ${AdminDomainRules.formatRupees(bet.betAmount)}",
+                      style =
+                        MaterialTheme.typography.labelSmall.copy(
+                          fontFamily = JetBrainsMonoFontFamily,
+                          fontWeight = FontWeight.Bold,
+                        ),
+                      color = GoldBright,
+                    )
+                  }
+                }
+
+                Surface(
+                  shape = RoundedCornerShape(8.dp),
+                  color = statusBg,
+                  modifier = Modifier.border(1.dp, statusBorder.copy(alpha = 0.7f), RoundedCornerShape(8.dp)),
+                ) {
+                  Text(
+                    text = statusLabel,
+                    style =
+                      MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.ExtraBold,
+                      ),
+                    color = statusTextColor,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SessionSummaryMetricBox(
+  label: String,
+  value: String,
+  valueColor: Color,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(10.dp))
+        .background(VelvetElevated)
+        .border(1.dp, RoyalGold.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
+        .padding(horizontal = 6.dp, vertical = 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = MutedGoldText,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Spacer(modifier = Modifier.height(2.dp))
+    Text(
+      text = value,
+      style =
+        MaterialTheme.typography.labelMedium.copy(
+          fontFamily = JetBrainsMonoFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+        ),
+      color = valueColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
   }
 }
 

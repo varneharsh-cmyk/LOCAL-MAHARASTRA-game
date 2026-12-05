@@ -17,6 +17,18 @@ class ApkReleaseHelperTest {
       "http://downloads.example.com/app.apk",
       ApkReleaseHelper.normalizeValidApkUrl("http://downloads.example.com/app.apk"),
     )
+    assertEquals(
+      "https://drive.usercontent.google.com/download?id=1AbCdEfG&export=download&confirm=t",
+      ApkReleaseHelper.normalizeValidApkUrl("drive.google.com/file/d/1AbCdEfG/view?usp=sharing"),
+    )
+    assertEquals(
+      "https://www.dropbox.com/s/xyz/app.apk?dl=1",
+      ApkReleaseHelper.normalizeValidApkUrl("https://www.dropbox.com/s/xyz/app.apk?dl=0"),
+    )
+    assertEquals(
+      "https://raw.githubusercontent.com/user/repo/main/Local_Maharashtra.apk",
+      ApkReleaseHelper.normalizeValidApkUrl("https://github.com/user/repo/blob/main/Local_Maharashtra.apk"),
+    )
     assertNull(ApkReleaseHelper.normalizeValidApkUrl(""))
     assertNull(ApkReleaseHelper.normalizeValidApkUrl("   "))
     assertNull(ApkReleaseHelper.normalizeValidApkUrl("javascript:alert(1)"))

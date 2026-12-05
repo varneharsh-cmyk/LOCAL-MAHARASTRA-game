@@ -14,6 +14,13 @@ tasks.register<Copy>("exportProjectApk") {
   rename { "Local_Maharashtra.apk" }
 }
 
+tasks.register<Copy>("exportWebApk") {
+  dependsOn(":app:assembleDebug")
+  from(layout.projectDirectory.file("app/build/outputs/apk/debug/app-debug.apk"))
+  into(layout.projectDirectory.dir("web_export"))
+  rename { "Local_Maharashtra.apk" }
+}
+
 tasks.register<Copy>("exportAdminApk") {
   dependsOn(":adminapp:assembleDebug")
   from(layout.projectDirectory.file("adminapp/build/outputs/apk/debug/adminapp-debug.apk"))
@@ -22,6 +29,6 @@ tasks.register<Copy>("exportAdminApk") {
 }
 
 tasks.register("exportAllApks") {
-  dependsOn("exportProjectApk", "exportAdminApk")
+  dependsOn("exportProjectApk", "exportWebApk", "exportAdminApk")
 }
 

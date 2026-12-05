@@ -7,13 +7,19 @@ import com.example.data.SpinRecord
 import com.example.model.AppLanguage
 import com.example.model.AppReleaseInfo
 import com.example.model.GameStrings
+import com.example.model.InviteSharePayload
+import com.example.model.LastRoundBetSnapshot
 import com.example.model.LiveRoundAnalytics
 import com.example.model.LocalizedStrings
 import com.example.model.ParityType
 import com.example.model.PastResultsStats
 import com.example.model.RangeGroup
+import com.example.model.ReferralInviteHelper
 import com.example.model.RouletteRules
+import com.example.model.SessionBetRecord
+import com.example.model.SessionBetTotals
 import com.example.model.UserStatusCounts
+import com.example.model.WalletTransactionRecord
 import java.util.Locale
 
 enum class PlayerStatusFilter {
@@ -94,6 +100,22 @@ data class RouletteUiState(
   val isGameSettingsBusy: Boolean = false,
   val gameSettingsNotice: String? = null,
   val isGameSettingsError: Boolean = false,
+  val currentUserId: String = "",
+  val currentSessionId: String = "",
+  val loginTimestampMs: Long = 0L,
+  val sessionBets: List<SessionBetRecord> = emptyList(),
+  val backendReferralCode: String? = null,
+  val rtdbLatestApkUrl: String = "",
+  val isInviteRefreshing: Boolean = false,
+  val isOffline: Boolean = false,
+  val announcementText: String = "",
+  val lastCompletedBetSnapshot: LastRoundBetSnapshot? = null,
+  val myTransactions: List<WalletTransactionRecord> = emptyList(),
+  val isActivePlayerBlocked: Boolean = false,
+  val hapticTickToken: Long = 0L,
+  val hapticWinToken: Long = 0L,
+  val hapticChipToken: Long = 0L,
+  val isBetActionBusy: Boolean = false,
 ) {
   val strings: LocalizedStrings
     get() = GameStrings.forLanguage(language)
@@ -169,4 +191,20 @@ data class RouletteUiState(
 
   val currentRoundNumber: Long
     get() = (liveRoundSettings?.roundNumber ?: 1L).coerceAtLeast(1L)
+
+  val inviteSharePayload: InviteSharePayload
+    get() {
+      val code =
+        ReferralInviteHelper.deriveReferralCode(
+          explicitServerCode = backendReferralCode,
+          activePlayerId = activePlayer?.id,
+          activePlayerName = activePlayer?.username,
+          firebaseUserId = currentUserId,
+        )
+      val rawUrl = appRelease.latestApkUrl.ifBlank { rtdbLatestApkUrl }
+      return ReferralInviteHelper.buildPayload(referralCode = code, rawApkLink = rawUrl)
+    }
+
+  val sessionBetTotals: SessionBetTotals
+    get() = RouletteRules.computeSessionBetTotals(sessionBets)
 }

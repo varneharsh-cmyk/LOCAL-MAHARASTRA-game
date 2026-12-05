@@ -1,9 +1,14 @@
 package com.example.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +28,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.ClearAll
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -34,11 +40,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -209,6 +218,15 @@ private fun CasinoChipButton(
   enabled: Boolean,
   onClick: () -> Unit,
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val scale by
+    animateFloatAsState(
+      targetValue = if (isPressed) 0.90f else if (isSelected) 1.07f else 1.0f,
+      animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+      label = "chip_scale",
+    )
+
   val chipColor =
     when (amount) {
       2L -> Color(0xFF0F766E)
@@ -217,12 +235,17 @@ private fun CasinoChipButton(
       50L -> Color(0xFF7E22CE)
       100L -> Color(0xFFB91C1C)
       500L -> Color(0xFF111827)
+      1000L -> Color(0xFF78350F)
       else -> EmeraldFelt
     }
 
   Box(
     modifier =
       Modifier.size(54.dp)
+        .graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+        }
         .clip(CircleShape)
         .background(chipColor)
         .border(
@@ -233,7 +256,12 @@ private fun CasinoChipButton(
         .padding(4.dp)
         .clip(CircleShape)
         .border(1.dp, GoldBright.copy(alpha = if (isSelected) 0.9f else 0.35f), CircleShape)
-        .clickable(enabled = enabled, onClick = onClick)
+        .clickable(
+          enabled = enabled,
+          interactionSource = interactionSource,
+          indication = null,
+          onClick = onClick,
+        )
         .testTag("chip_$amount"),
     contentAlignment = Alignment.Center,
   ) {
@@ -241,10 +269,10 @@ private fun CasinoChipButton(
       text = "₹$amount",
       style =
         MaterialTheme.typography.labelSmall.copy(
-          fontSize = if (amount >= 100L) 11.sp else 12.sp,
+          fontSize = if (amount >= 1000L) 10.sp else if (amount >= 100L) 11.sp else 12.sp,
           fontWeight = FontWeight.ExtraBold,
         ),
-      color = if (amount == 500L) GoldBright else CreamText,
+      color = if (amount >= 500L) GoldBright else CreamText,
     )
   }
 }
@@ -260,6 +288,7 @@ fun NumberBettingBoard(
   winningNumberHighlight: Int?,
   canUndo: Boolean,
   hasAnyBet: Boolean,
+  canRepeatLastBet: Boolean = false,
   isBettingLocked: Boolean,
   strings: LocalizedStrings,
   onPlaceNumberBet: (Int) -> Unit,
@@ -270,6 +299,7 @@ fun NumberBettingBoard(
   onPlaceRangeBet: (RangeGroup) -> Unit,
   onUndo: () -> Unit,
   onClearBets: () -> Unit,
+  onRepeatLastBet: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   Surface(
@@ -287,40 +317,62 @@ fun NumberBettingBoard(
           .padding(12.dp),
       verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-      // Board Title + Undo / Clear Actions
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
+      // Board Title + Repeat / Undo / Clear Actions
+      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
           text = strings.boardTitle,
           style = MaterialTheme.typography.titleMedium,
           color = GoldBright,
-          modifier = Modifier.weight(1f),
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          OutlinedButton(
+            onClick = onRepeatLastBet,
+            enabled = canRepeatLastBet && !isBettingLocked,
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.weight(1f).minimumInteractiveComponentSize().testTag("repeat_last_bet_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Replay,
+              contentDescription = stringResource(R.string.cd_repeat_last_bet),
+              tint = if (canRepeatLastBet && !isBettingLocked) GoldBright else MutedGoldText.copy(alpha = 0.4f),
+              modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+              text = strings.repeatLastBet,
+              style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+              color = if (canRepeatLastBet && !isBettingLocked) GoldBright else MutedGoldText.copy(alpha = 0.4f),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+
           OutlinedButton(
             onClick = onUndo,
             enabled = canUndo && !isBettingLocked,
             shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             modifier = Modifier.minimumInteractiveComponentSize().testTag("undo_bet_button"),
           ) {
             Icon(
               imageVector = Icons.AutoMirrored.Filled.Undo,
               contentDescription = stringResource(R.string.cd_undo_bet),
               tint = if (canUndo && !isBettingLocked) GoldBright else MutedGoldText.copy(alpha = 0.4f),
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
               text = strings.undoBet,
-              style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+              style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
               color = if (canUndo && !isBettingLocked) CreamText else MutedGoldText.copy(alpha = 0.4f),
+              maxLines = 1,
             )
           }
 
@@ -328,20 +380,21 @@ fun NumberBettingBoard(
             onClick = onClearBets,
             enabled = hasAnyBet && !isBettingLocked,
             shape = RoundedCornerShape(10.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
             modifier = Modifier.minimumInteractiveComponentSize().testTag("clear_bets_button"),
           ) {
             Icon(
               imageVector = Icons.Filled.ClearAll,
               contentDescription = stringResource(R.string.cd_clear_bets),
               tint = if (hasAnyBet && !isBettingLocked) GoldBright else MutedGoldText.copy(alpha = 0.4f),
-              modifier = Modifier.size(16.dp),
+              modifier = Modifier.size(15.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
               text = strings.clearBets,
-              style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+              style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
               color = if (hasAnyBet && !isBettingLocked) CreamText else MutedGoldText.copy(alpha = 0.4f),
+              maxLines = 1,
             )
           }
         }
@@ -491,10 +544,23 @@ private fun NumberTile(
       else -> SlateBorder.copy(alpha = 0.7f)
     }
 
+  val interactionSource = remember { MutableInteractionSource() }
+  val isPressed by interactionSource.collectIsPressedAsState()
+  val scale by
+    animateFloatAsState(
+      targetValue = if (isPressed) 0.94f else 1.0f,
+      animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+      label = "tile_scale",
+    )
+
   Box(
     modifier =
       modifier
         .minimumInteractiveComponentSize()
+        .graphicsLayer {
+          scaleX = scale
+          scaleY = scale
+        }
         .clip(RoundedCornerShape(10.dp))
         .background(bgBrush)
         .border(
@@ -502,7 +568,12 @@ private fun NumberTile(
           color = borderColor,
           shape = RoundedCornerShape(10.dp),
         )
-        .clickable(enabled = enabled, onClick = onClick)
+        .clickable(
+          enabled = enabled,
+          interactionSource = interactionSource,
+          indication = null,
+          onClick = onClick,
+        )
         .testTag("tile_$number"),
   ) {
     Text(

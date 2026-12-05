@@ -25,7 +25,7 @@
       min-height: 100vh;
       padding: 14px;
     }
-    .container { max-width: 1060px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .container { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
     .hidden { display: none !important; }
     .card {
       background: var(--card); border: 1px solid var(--border);
@@ -50,8 +50,11 @@
     .btn-dark { background: var(--elevated); color: var(--cream); border: 1px solid var(--border); }
     .btn-dark.active { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #090c0b; }
     .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
     .kpi { background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
-    .kpi-num { font-family: monospace; font-size: 24px; font-weight: 900; color: var(--gold-bright); }
+    .kpi-num { font-family: monospace; font-size: 22px; font-weight: 900; color: var(--gold-bright); }
+    .preset-row { display: flex; gap: 4px; margin-bottom: 5px; flex-wrap: wrap; }
+    .btn-xs { border: 1px solid var(--border); border-radius: 6px; padding: 3px 7px; font-size: 11px; font-weight: 800; background: #0c1511; color: var(--gold-bright); cursor: pointer; }
     .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
     .tab.active { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #090c0b; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -73,7 +76,7 @@
       border-radius: 12px; background: var(--elevated);
     }
     .user-table {
-      width: 100%; border-collapse: collapse; min-width: 820px; font-size: 13px;
+      width: 100%; border-collapse: collapse; min-width: 860px; font-size: 13px;
     }
     .user-table thead th {
       background: #0c1511; color: var(--gold-bright); text-align: left;
@@ -98,10 +101,67 @@
     .amt-live { color: var(--gold-bright); font-size: 15px; }
     .actions-cell { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; }
     .amt-input {
-      width: 92px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border);
+      width: 96px; min-height: 36px; border-radius: 8px; border: 1px solid var(--border);
       background: #0c1511; color: var(--cream); padding: 6px 8px; font-size: 13px;
     }
     .empty-row { text-align: center; padding: 24px !important; color: var(--muted); }
+    .session-summary-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px;
+    }
+    .session-stat {
+      background: #0c1511; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 2px;
+    }
+    .session-pill {
+      border: 1px solid var(--border); background: var(--elevated); color: var(--cream);
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .session-pill.active {
+      background: linear-gradient(90deg, var(--gold), var(--gold-bright));
+      color: #090c0b; border-color: var(--gold-bright);
+    }
+    .status-pending {
+      background: rgba(245, 158, 11, 0.16); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.55);
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; display: inline-block;
+    }
+    .status-won {
+      background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.65);
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; display: inline-block;
+    }
+    .status-lost {
+      background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.5);
+      padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 800; display: inline-block;
+    }
+    .num-pill {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 34px; padding: 4px 8px; border-radius: 8px; font-family: monospace;
+      font-weight: 900; font-size: 13px; border: 1px solid rgba(212, 175, 55, 0.45);
+    }
+    .num-pill.red { background: #991b1b; color: #fff; }
+    .num-pill.black { background: #1f2937; color: #fff; }
+    .num-pill.green { background: #15803d; color: #fff; }
+    .num-pill.outside { background: #3b2f0e; color: var(--gold-bright); }
+    .badge.inactive { background: #7f1d1d; color: #fecaca; border-color: #ef4444; }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 8, 6, 0.82); backdrop-filter: blur(4px);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 900;
+    }
+    .modal-card {
+      width: 100%; max-width: 480px; background: var(--card); border: 1.5px solid var(--gold);
+      border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 12px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+    }
+    .field-group { display: flex; flex-direction: column; gap: 5px; }
+    .field-label { font-size: 12px; font-weight: 700; color: var(--gold-bright); }
+    .pass-input-wrap { display: flex; gap: 6px; align-items: center; }
+    .toast-float {
+      position: fixed; bottom: 20px; right: 20px; left: auto; max-width: 380px; z-index: 1200;
+      padding: 12px 16px; border-radius: 12px; font-size: 13px; font-weight: 800;
+      background: #14532d; border: 1.5px solid #22c55e; color: #dcfce7;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+    }
+    .toast-float.err { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
   </style>
 </head>
 <body>
@@ -123,7 +183,7 @@
         <div class="row" style="justify-content:space-between;">
           <div>
             <h2>LOCAL MAHARASHTRA — Super Admin Panel</h2>
-            <p style="font-size:12px; color:var(--muted);">Real-Time Firebase Sync • User Management, Balances, Passwords & Results</p>
+            <p style="font-size:12px; color:var(--muted);">Real-Time Firebase Sync • Virtual Points Ledger, Passwords & Results</p>
           </div>
           <button id="lockLogoutBtn" class="btn btn-red">🔒 Lock / Logout</button>
         </div>
@@ -136,17 +196,26 @@
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">⚫ Offline Users</div><div class="kpi-num" id="kpiOffline" style="color:#9ca3af;">0</div></div>
       </div>
 
+      <!-- 4 Live Dashboard & Financial Analytics KPI Cards -->
+      <div class="analytics-grid">
+        <div class="kpi"><div style="font-size:12px; color:var(--muted);">🟢 Online Users Now</div><div class="kpi-num" id="kpiOnlineAnalytics" style="color:#4ade80;">0 / 0</div></div>
+        <div class="kpi"><div style="font-size:12px; color:var(--muted);">💰 Current Round Collected</div><div class="kpi-num" id="kpiRoundCollected">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:12px; color:var(--muted);">🏆 Total Paid Out Today</div><div class="kpi-num" id="kpiPaidOutToday" style="color:#fca5a5;">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:12px; color:var(--muted);">📈 Net Admin P/L Today</div><div class="kpi-num" id="kpiNetPlToday">0 Pts</div></div>
+      </div>
+
       <div class="tabs">
         <button class="btn btn-dark tab active" data-tab="monitor">Live Monitor</button>
-        <button class="btn btn-dark tab" data-tab="ledger">Users & Wallet</button>
+        <button class="btn btn-dark tab" data-tab="ledger">Users & Points</button>
         <button class="btn btn-dark tab" data-tab="settings">Game & Maintenance</button>
       </div>
 
       <!-- Tab 1: Live Monitor & Result Controller -->
       <div id="tabMonitor" class="card">
-        <h3>🔥 Top 3 Highest Bet Numbers (Current Round)</h3>
-        <div id="top3List" style="font-size:13px;"></div>
+        <h3>🔥 Top 5 Pending Bet Numbers (Current Round)</h3>
+        <div id="top5List" style="display:flex; flex-direction:column; gap:6px; font-size:13px;"></div>
         <div id="safeNumbersText" style="font-size:12px; color:var(--muted);"></div>
+        <div id="exclusionStatusText" style="font-size:12px; color:var(--gold-bright);"></div>
 
         <hr style="border-color:var(--border);" />
         <div class="row" style="justify-content:space-between;">
@@ -154,25 +223,56 @@
           <span id="modeBadge" class="badge live">24/7 Auto Mode (Random)</span>
         </div>
         <div class="row">
-          <input id="forcedNumInput" class="input" style="max-width:220px;" type="number" min="0" max="36" placeholder="Winning # (0–36)" />
+          <input id="forcedNumInput" class="input" style="max-width:240px;" type="number" min="0" max="36" placeholder="Manual Override # (0–36)" />
           <button id="lockNumberBtn" class="btn btn-gold">✅ Lock Winning Number</button>
-          <button id="autoModeBtn" class="btn btn-dark">24/7 Auto Mode</button>
+          <button id="autoModeBtn" class="btn btn-green">🔄 Restart / Regular Mode</button>
         </div>
         <div id="monitorNotice" class="notice hidden"></div>
+
+        <hr style="border-color:var(--border);" />
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h3>🟢 Live Active Session Bet History (Login → Logout)</h3>
+            <p style="font-size:12px; color:var(--muted);">
+              Real-time log of every bet placed by currently logged-in users until logout.
+            </p>
+          </div>
+          <span id="activeSessionCountBadge" class="badge live">0 Active Sessions</span>
+        </div>
+
+        <div id="activeSessionUserChips" class="row"></div>
+
+        <div id="activeSessionSummaryBar" class="session-summary-grid"></div>
+
+        <div class="table-wrap">
+          <table class="user-table" aria-label="Live Active Session Bet History Table">
+            <thead>
+              <tr>
+                <th>User Info</th>
+                <th>Round ID &amp; Time</th>
+                <th>Selected Number (अंक)</th>
+                <th>Bet Amount (कॉइन्स)</th>
+                <th>Status &amp; Win Amount (जीते गए कॉइन्स)</th>
+              </tr>
+            </thead>
+            <tbody id="activeSessionBetsBody"></tbody>
+          </table>
+        </div>
       </div>
 
       <!-- Tab 2: Real-Time User Management Dashboard -->
       <div id="tabLedger" class="card hidden">
-        <h3>👤 Register New User ID & Password (Starts at ₹0)</h3>
-        <div class="row">
-          <input id="newPlayerName" class="input" style="flex:1;" type="text" placeholder="User Name / User ID (2–32 chars)" />
-          <input id="newPlayerPass" class="input" style="flex:1;" type="password" placeholder="User Password (4+ chars)" />
-          <button id="createPlayerBtn" class="btn btn-gold">Register User (₹0)</button>
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h3>📊 Live User Management &amp; Virtual Points Table</h3>
+            <p style="font-size:12px; color:var(--muted);">Create User IDs, manage account status, and adjust live virtual points in real time.</p>
+          </div>
+          <button id="openCreateUserModalBtn" type="button" class="btn btn-gold">➕ Create New User</button>
         </div>
 
         <hr style="border-color:var(--border);" />
         <div class="row" style="justify-content:space-between;">
-          <h3>📊 Live User Management & Balance Ledger</h3>
+          <span style="font-size:12px; color:var(--muted);">Filter Registered Users:</span>
           <div class="row">
             <button class="btn btn-dark filter-btn active" data-filter="ALL">All</button>
             <button class="btn btn-dark filter-btn" data-filter="LIVE">Live Only</button>
@@ -191,14 +291,14 @@
 
         <!-- Real-Time User Table -->
         <div class="table-wrap">
-          <table class="user-table" aria-label="Registered Users Management Table">
+          <table class="user-table" aria-label="Registered Users Virtual Points Table">
             <thead>
               <tr>
                 <th>User Name / User ID</th>
                 <th>Password</th>
-                <th>Total Added Balance</th>
-                <th>Total Withdrawn</th>
-                <th>Live Balance</th>
+                <th>Total Added Points</th>
+                <th>Total Withdrawn Points</th>
+                <th>Live Points</th>
                 <th>Actions (Add / Withdraw)</th>
               </tr>
             </thead>
@@ -232,10 +332,26 @@
 
         <hr style="border-color:var(--border);" />
         <h3>📲 Latest APK Release Link (Anti-Cache)</h3>
-        <input id="apkUrlInput" class="input" type="url" placeholder="https://.../Local_Maharashtra.apk" />
+        <p style="font-size:12px; color:var(--muted);">
+          Paste any direct <code>.apk</code> link, Google Drive, Dropbox, GitHub Release link, or use the built-in game APK.
+        </p>
+        <input id="apkUrlInput" class="input" type="text" placeholder="https://... or drive.google.com/... or ./Local_Maharashtra.apk" />
         <div class="row">
-          <input id="apkVersionInput" class="input" style="max-width:160px;" type="text" placeholder="v3.0" />
-          <button id="saveApkBtn" class="btn btn-green">Save APK Link</button>
+          <input id="apkVersionInput" class="input" style="max-width:140px;" type="text" placeholder="v3.0" />
+          <button id="saveApkBtn" type="button" class="btn btn-green">✅ Save & Publish APK Link</button>
+          <button id="useBundledApkBtn" type="button" class="btn btn-dark">Use Built-in APK</button>
+          <button id="testApkDownloadBtn" type="button" class="btn btn-gold">⬇️ Test Download</button>
+        </div>
+
+        <hr style="border-color:var(--border);" />
+        <h3>📢 Live Announcement / Notice Banner</h3>
+        <p style="font-size:12px; color:var(--muted);">
+          Publish a scrolling notice ticker directly to the User Mobile App &amp; Web Portal in real time.
+        </p>
+        <input id="announcementInput" class="input" type="text" maxlength="220" placeholder="Enter live scrolling notice banner message…" />
+        <div class="row">
+          <button id="publishAnnouncementBtn" type="button" class="btn btn-gold">📢 Publish Live Notice</button>
+          <button id="clearAnnouncementBtn" type="button" class="btn btn-dark">Clear Notice</button>
         </div>
 
         <hr style="border-color:var(--border);" />
@@ -250,21 +366,75 @@
     </div>
   </div>
 
+  <!-- Create New User Modal Dialog -->
+  <div id="createUserModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="createUserModalTitle">
+    <div class="modal-card">
+      <div class="row" style="justify-content:space-between;">
+        <h3 id="createUserModalTitle">👤 Create New User</h3>
+        <button id="closeCreateUserModalBtn" type="button" class="btn-sm btn-dark" aria-label="Close modal">✕</button>
+      </div>
+      <div id="createUserModalNotice" class="notice err hidden"></div>
+      <div class="field-group">
+        <label class="field-label" for="newPlayerName">Username / User ID *</label>
+        <input id="newPlayerName" class="input" type="text" maxlength="32" autocomplete="off" placeholder="e.g. Rahul99 (2–32 chars)" />
+        <span id="derivedUserIdHint" style="font-size:11px; color:var(--muted); font-family:monospace;">User ID: —</span>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="newPlayerPass">Password *</label>
+        <div class="pass-input-wrap">
+          <input id="newPlayerPass" class="input" style="flex:1;" type="password" maxlength="64" autocomplete="new-password" placeholder="Enter password (4+ chars)" />
+          <button id="toggleNewPlayerPassBtn" type="button" class="btn btn-dark" style="min-width:68px;">Show</button>
+        </div>
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="newPlayerInitialCoins">Initial Coins Balance (Optional, default 0)</label>
+        <input id="newPlayerInitialCoins" class="input" type="number" min="0" step="1" value="0" placeholder="0" />
+      </div>
+      <div class="field-group">
+        <label class="field-label" for="newPlayerStatus">Account Status</label>
+        <select id="newPlayerStatus" class="input">
+          <option value="active" selected>Active (Can log in &amp; play immediately)</option>
+          <option value="inactive">Inactive (Account disabled)</option>
+        </select>
+      </div>
+      <div class="row" style="justify-content:flex-end; margin-top:4px;">
+        <button id="cancelCreateUserModalBtn" type="button" class="btn btn-dark">Cancel</button>
+        <button id="createPlayerBtn" type="button" class="btn btn-gold">✅ Create User</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset User Password Modal Dialog -->
+  <div id="resetPassModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="resetPassModalTitle">
+    <div class="modal-card">
+      <div class="row" style="justify-content:space-between;">
+        <h3 id="resetPassModalTitle">🔑 Reset User Password</h3>
+        <button id="closeResetPassBtn" type="button" class="btn-sm btn-dark" aria-label="Close modal">✕</button>
+      </div>
+      <div id="resetPassSubtitle" style="font-size:12px; color:var(--muted);"></div>
+      <div id="resetPassModalNotice" class="notice err hidden"></div>
+      <div class="field-group">
+        <label class="field-label" for="resetPassInput">New Password (4+ chars)</label>
+        <input id="resetPassInput" class="input" type="text" maxlength="64" autocomplete="new-password" placeholder="Enter new password" />
+      </div>
+      <div class="row" style="justify-content:flex-end; margin-top:4px;">
+        <button id="cancelResetPassBtn" type="button" class="btn btn-dark">Cancel</button>
+        <button id="confirmResetPassBtn" type="button" class="btn btn-gold">✅ Save Password</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="floatingToast" class="toast-float hidden" role="status" aria-live="polite"></div>
+
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
     import {
-      getDatabase, ref, get, set, update, onValue, runTransaction
+      getDatabase, ref, get, set, update, remove, push, onValue, runTransaction
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
-    // =========================================================================
-    // 1. DEFAULT ADMIN LOGIN CREDENTIALS (CHANGE THESE ANYTIME IN CODE):
-    // =========================================================================
     const DEFAULT_ADMIN_ID = "admin@gmail.com";
     const DEFAULT_ADMIN_PASS = "123456";
 
-    // =========================================================================
-    // 2. FIREBASE REALTIME DATABASE CONFIG (Direct Static Browser Config):
-    // =========================================================================
     const firebaseConfig = {
       apiKey: "BEp4dN2ZQsdA1QgxLwHFus15_K2ytVy6RSZNLYgNpWi1um6et10ySTYDrZpyvwbrf7uBXfGB2fJwpTTLXpDNz3w",
       authDomain: "https://firebaseapp.com",
@@ -277,7 +447,16 @@
 
     const $ = (id) => document.getElementById(id);
     const clearEl = (el) => { while (el.firstChild) el.removeChild(el.firstChild); };
-    const formatRs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+    // Strict numeric coercion so 100 + 50 ALWAYS equals 150 (never "10050")
+    function toNum(v) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    }
+    function roundPts(n) {
+      return Math.round(toNum(n) * 100) / 100;
+    }
+    const formatPts = (n) => `${roundPts(n).toLocaleString("en-IN")} Pts`;
 
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     const db = getDatabase(app, firebaseConfig.databaseURL.trim());
@@ -287,18 +466,35 @@
       return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
     }
     function derivePlayerId(username) {
-      return username.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 64);
+      return username.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
+    }
+    function generateReferralCode(pidOrName) {
+      const cleanPrefix = String(pidOrName || "PLAYER").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6) || "PLAYER";
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const randBytes = new Uint8Array(4);
+      crypto.getRandomValues(randBytes);
+      let suffix = "";
+      for (let i = 0; i < 4; i++) suffix += chars[randBytes[i] % chars.length];
+      return `LM-${cleanPrefix}${suffix}`;
     }
 
     const adminState = {
       players: [],
       roundBets: [],
+      activeSessionBets: {},
+      spins: [],
       liveRound: {},
       filter: "ALL",
       searchQuery: "",
+      selectedSessionFilter: "ALL",
       revealedPasswords: new Set(),
-      amountDrafts: new Map()
+      amountDrafts: new Map(),
+      resetPassTargetId: ""
     };
+
+    const SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000;
+    const ADMIN_RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+    const formatCoins = (n) => `${roundPts(n).toLocaleString("en-IN")} Coins`;
 
     function getUserDisplayName(p) {
       return String(p.name || p.username || p.id || "Unknown").trim();
@@ -306,16 +502,17 @@
     function getUserDisplayId(p) {
       return String(p.userId || p.id || "").trim();
     }
-    function getTotalAdded(p) {
-      return Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
+    function getTotalAddedPoints(p) {
+      return roundPts(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
     }
-    function getTotalWithdrawn(p) {
-      return Number(p.totalWithdrawn ?? 0);
+    function getTotalWithdrawnPoints(p) {
+      return roundPts(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
     }
-    function getLiveBalance(p) {
-      if (p.liveBalance !== undefined && p.liveBalance !== null) return Number(p.liveBalance);
-      if (p.balance !== undefined && p.balance !== null) return Number(p.balance);
-      return Math.max(0, getTotalAdded(p) - getTotalWithdrawn(p));
+    function getLivePoints(p) {
+      if (p.livePoints !== undefined && p.livePoints !== null) return roundPts(p.livePoints);
+      if (p.liveBalance !== undefined && p.liveBalance !== null) return roundPts(p.liveBalance);
+      if (p.balance !== undefined && p.balance !== null) return roundPts(p.balance);
+      return Math.max(0, roundPts(getTotalAddedPoints(p) - getTotalWithdrawnPoints(p)));
     }
 
     function renderLockState() {
@@ -374,25 +571,86 @@
       };
     });
 
+    let toastTimer = null;
+    function showToast(msg, isErr = false) {
+      const toast = $("floatingToast");
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.toggle("err", isErr);
+      toast.classList.remove("hidden");
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add("hidden"), 4200);
+    }
+
     function showBanner(id, msg, isErr = false) {
       const el = $(id);
-      el.textContent = msg;
-      el.classList.toggle("err", isErr);
-      el.classList.remove("hidden");
+      if (el) {
+        el.textContent = msg;
+        el.classList.toggle("err", isErr);
+        el.classList.remove("hidden");
+      }
+      showToast(msg, isErr);
     }
 
     function isPlayerLive(p) {
-      const ms = Number(p.lastActive || 0);
+      const ms = toNum(p.lastActive || 0);
       return ms > 0 && (Date.now() - ms) <= 25000;
     }
 
-    function updateLiveBadgesOnly() {
+    function renderDashboardAnalytics() {
       const total = adminState.players.length;
       const live = adminState.players.filter(isPlayerLive).length;
       $("kpiTotal").textContent = String(total);
       $("kpiLive").textContent = String(live);
       $("kpiOffline").textContent = String(total - live);
+      if ($("kpiOnlineAnalytics")) {
+        $("kpiOnlineAnalytics").textContent = `${live} / ${total}`;
+      }
 
+      const currentRoundId = toNum(adminState.liveRound.roundNumber || 1);
+      let roundBetSum = 0;
+      adminState.roundBets.forEach((b) => {
+        const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? currentRoundId);
+        const st = String(b.status || "PENDING").trim().toUpperCase();
+        const amt = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0);
+        if (rid === currentRoundId && st === "PENDING" && amt > 0) roundBetSum = roundPts(roundBetSum + amt);
+      });
+      let sessPendingSum = 0;
+      Object.values(adminState.activeSessionBets || {}).forEach((sessObj) => {
+        if (!sessObj || typeof sessObj !== "object") return;
+        Object.values(sessObj).forEach((b) => {
+          if (!b || typeof b !== "object") return;
+          const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? currentRoundId);
+          const st = String(b.status || "").toUpperCase();
+          const amt = toNum(b.bet_amount ?? b.amount ?? 0);
+          if (rid === currentRoundId && st.includes("PENDING") && amt > 0) sessPendingSum = roundPts(sessPendingSum + amt);
+        });
+      });
+      const collectedNow = Math.max(roundBetSum, sessPendingSum);
+      if ($("kpiRoundCollected")) $("kpiRoundCollected").textContent = formatPts(collectedNow);
+
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const startMs = startOfToday.getTime();
+      let paidOutToday = 0;
+      let collectedToday = 0;
+      adminState.spins.forEach((s) => {
+        const created = toNum(s.createdAt || s.timestamp || 0);
+        if (created >= startMs) {
+          paidOutToday = roundPts(paidOutToday + Math.max(0, toNum(s.payoutWon || 0)));
+          collectedToday = roundPts(collectedToday + Math.max(0, toNum(s.totalBet || 0)));
+        }
+      });
+      const netToday = roundPts(collectedToday - paidOutToday);
+      if ($("kpiPaidOutToday")) $("kpiPaidOutToday").textContent = formatPts(paidOutToday);
+      if ($("kpiNetPlToday")) {
+        $("kpiNetPlToday").textContent = `${netToday >= 0 ? "+" : "-"}${formatPts(Math.abs(netToday))}`;
+        $("kpiNetPlToday").style.color = netToday >= 0 ? "#4ade80" : "#fca5a5";
+      }
+    }
+
+    function updateLiveBadgesOnly() {
+      renderDashboardAnalytics();
       const byId = new Map(adminState.players.map((p) => [p.id, p]));
       document.querySelectorAll("[data-status-pid]").forEach((badge) => {
         const p = byId.get(badge.dataset.statusPid);
@@ -401,14 +659,11 @@
         badge.className = `badge${isLive ? " live" : ""}`;
         badge.textContent = isLive ? "🟢 LIVE" : "⚫ OFFLINE";
       });
+      renderActiveSessionHistory();
     }
 
     function renderPlayers() {
-      const total = adminState.players.length;
-      const live = adminState.players.filter(isPlayerLive).length;
-      $("kpiTotal").textContent = String(total);
-      $("kpiLive").textContent = String(live);
-      $("kpiOffline").textContent = String(total - live);
+      renderDashboardAnalytics();
 
       const tbody = $("playersTableBody");
       clearEl(tbody);
@@ -416,7 +671,7 @@
       const query = adminState.searchQuery.trim().toLowerCase();
       const filtered = adminState.players
         .slice()
-        .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+        .sort((a, b) => toNum(b.createdAt || 0) - toNum(a.createdAt || 0))
         .filter((p) => {
           if (adminState.filter === "LIVE" && !isPlayerLive(p)) return false;
           if (adminState.filter === "OFFLINE" && isPlayerLive(p)) return false;
@@ -443,13 +698,13 @@
       filtered.forEach((p) => {
         const tr = document.createElement("tr");
         const isLive = isPlayerLive(p);
-        const totalAdded = getTotalAdded(p);
-        const totalWithdrawn = getTotalWithdrawn(p);
-        const liveBalance = getLiveBalance(p);
+        const totalAdded = getTotalAddedPoints(p);
+        const totalWithdrawn = getTotalWithdrawnPoints(p);
+        const livePoints = getLivePoints(p);
         const savedPass = String(p.password || "");
         const isRevealed = adminState.revealedPasswords.has(p.id);
 
-        // Column 1: User Name / User ID + Live Status
+        // Column 1: User Name / User ID
         const tdUser = document.createElement("td");
         const nameEl = document.createElement("div");
         nameEl.style.fontWeight = "800";
@@ -469,10 +724,29 @@
         badge.className = `badge${isLive ? " live" : ""}`;
         badge.dataset.statusPid = p.id;
         badge.textContent = isLive ? "🟢 LIVE" : "⚫ OFFLINE";
-        idRow.append(idEl, badge);
-        tdUser.append(nameEl, idRow);
 
-        // Column 2: Password with Quick Show / Hide Toggle
+        const isAccActive = p.is_active !== false && p.isActive !== false;
+        const accBadge = document.createElement("button");
+        accBadge.type = "button";
+        accBadge.className = `badge${isAccActive ? " live" : " inactive"}`;
+        accBadge.style.cursor = "pointer";
+        accBadge.title = isAccActive ? "Click to mark Inactive" : "Click to mark Active";
+        accBadge.textContent = isAccActive ? "Active" : "Inactive";
+        accBadge.onclick = () => toggleUserActiveStatus(p.id, !isAccActive);
+
+        idRow.append(idEl, badge, accBadge);
+        tdUser.append(nameEl, idRow);
+        const refCodeText = String(p.referral_code || p.referralCode || "").trim();
+        if (refCodeText) {
+          const refEl = document.createElement("div");
+          refEl.style.fontSize = "10px";
+          refEl.style.color = "var(--muted)";
+          refEl.style.marginTop = "3px";
+          refEl.textContent = `Ref: ${refCodeText} • Role: ${p.role || "user"}`;
+          tdUser.appendChild(refEl);
+        }
+
+        // Column 2: Password with Show/Hide Toggle
         const tdPass = document.createElement("td");
         const passWrap = document.createElement("div");
         passWrap.className = "pass-cell";
@@ -501,23 +775,44 @@
         }
         tdPass.appendChild(passWrap);
 
-        // Column 3: Total Added Balance
+        // Column 3: Total Added Points
         const tdAdded = document.createElement("td");
         tdAdded.className = "mono amt-added";
-        tdAdded.textContent = formatRs(totalAdded);
+        tdAdded.textContent = formatPts(totalAdded);
 
-        // Column 4: Total Withdrawn
+        // Column 4: Total Withdrawn Points
         const tdWithdrawn = document.createElement("td");
         tdWithdrawn.className = "mono amt-withdrawn";
-        tdWithdrawn.textContent = formatRs(totalWithdrawn);
+        tdWithdrawn.textContent = formatPts(totalWithdrawn);
 
-        // Column 5: Live Balance
+        // Column 5: Live Points
         const tdLive = document.createElement("td");
         tdLive.className = "mono amt-live";
-        tdLive.textContent = formatRs(liveBalance);
+        tdLive.textContent = formatPts(livePoints);
 
-        // Column 6: Actions (+ Add Balance / - Withdraw / Settle ₹0)
+        // Column 6: Actions (+100/+500/+1000 presets, + Add Coins / - Deduct Coins / Block / Reset Pass / Force Out)
         const tdActions = document.createElement("td");
+        const actOuter = document.createElement("div");
+        actOuter.style.display = "flex";
+        actOuter.style.flexDirection = "column";
+        actOuter.style.gap = "5px";
+
+        const presetRow = document.createElement("div");
+        presetRow.className = "preset-row";
+        [100, 500, 1000].forEach((presetVal) => {
+          const pBtn = document.createElement("button");
+          pBtn.type = "button";
+          pBtn.className = "btn-xs";
+          pBtn.textContent = `+${presetVal}`;
+          pBtn.onclick = () => {
+            const cur = toNum(amtInput.value || 0);
+            const next = Math.min(99999999, cur + presetVal);
+            amtInput.value = String(next);
+            adminState.amountDrafts.set(p.id, amtInput.value);
+          };
+          presetRow.appendChild(pBtn);
+        });
+
         const actWrap = document.createElement("div");
         actWrap.className = "actions-cell";
 
@@ -525,7 +820,8 @@
         amtInput.className = "amt-input";
         amtInput.type = "number";
         amtInput.min = "1";
-        amtInput.placeholder = "₹ Amt";
+        amtInput.step = "any";
+        amtInput.placeholder = "Coins";
         amtInput.value = adminState.amountDrafts.get(p.id) || "";
         amtInput.oninput = () => {
           adminState.amountDrafts.set(p.id, amtInput.value);
@@ -534,9 +830,9 @@
         const depBtn = document.createElement("button");
         depBtn.type = "button";
         depBtn.className = "btn-sm btn-green";
-        depBtn.textContent = "+ Add";
+        depBtn.textContent = "+ Add Coins";
         depBtn.onclick = async () => {
-          const ok = await adjustBalance(p.id, Number(amtInput.value), true);
+          const ok = await adjustPoints(p.id, Number(amtInput.value), true);
           if (ok) {
             adminState.amountDrafts.delete(p.id);
             amtInput.value = "";
@@ -546,9 +842,9 @@
         const wdBtn = document.createElement("button");
         wdBtn.type = "button";
         wdBtn.className = "btn-sm btn-red";
-        wdBtn.textContent = "- Withdraw";
+        wdBtn.textContent = "- Deduct Coins";
         wdBtn.onclick = async () => {
-          const ok = await adjustBalance(p.id, Number(amtInput.value), false);
+          const ok = await adjustPoints(p.id, Number(amtInput.value), false);
           if (ok) {
             adminState.amountDrafts.delete(p.id);
             amtInput.value = "";
@@ -558,12 +854,36 @@
         const zeroBtn = document.createElement("button");
         zeroBtn.type = "button";
         zeroBtn.className = "btn-sm btn-dark";
-        zeroBtn.textContent = "₹0";
-        zeroBtn.title = "Settle Live Balance to ₹0";
+        zeroBtn.textContent = "0 Pts";
+        zeroBtn.title = "Settle Live Points to 0";
         zeroBtn.onclick = () => settleZero(p.id);
 
         actWrap.append(amtInput, depBtn, wdBtn, zeroBtn);
-        tdActions.appendChild(actWrap);
+
+        const secRow = document.createElement("div");
+        secRow.className = "actions-cell";
+
+        const blockBtn = document.createElement("button");
+        blockBtn.type = "button";
+        blockBtn.className = `btn-sm ${isAccActive ? "btn-red" : "btn-green"}`;
+        blockBtn.textContent = isAccActive ? "🚫 Block" : "✅ Unblock";
+        blockBtn.onclick = () => toggleUserActiveStatus(p.id, !isAccActive);
+
+        const resetPassBtn = document.createElement("button");
+        resetPassBtn.type = "button";
+        resetPassBtn.className = "btn-sm btn-dark";
+        resetPassBtn.textContent = "🔑 Reset Pass";
+        resetPassBtn.onclick = () => openResetPassModal(p);
+
+        const forceOutBtn = document.createElement("button");
+        forceOutBtn.type = "button";
+        forceOutBtn.className = "btn-sm btn-dark";
+        forceOutBtn.textContent = "⏏ Force Out";
+        forceOutBtn.onclick = () => forceLogoutUserAccount(p);
+
+        secRow.append(blockBtn, resetPassBtn, forceOutBtn);
+        actOuter.append(presetRow, actWrap, secRow);
+        tdActions.appendChild(actOuter);
 
         tr.append(tdUser, tdPass, tdAdded, tdWithdrawn, tdLive, tdActions);
         tbody.appendChild(tr);
@@ -571,71 +891,429 @@
     }
 
     function renderMonitor() {
-      const totals = {};
+      const currentRoundId = toNum(adminState.liveRound.roundNumber || 1);
+      const grouped = new Map();
+
       adminState.roundBets.forEach((b) => {
-        if (b.number >= 0 && b.number <= 36 && b.amount > 0) totals[b.number] = (totals[b.number] || 0) + Number(b.amount);
+        const roundId = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? currentRoundId);
+        const status = String(b.status || "PENDING").trim().toUpperCase();
+        const selectedNumber = Number(b.selected_number ?? b.selectedNumber ?? b.number);
+        const coinsBet = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0);
+
+        if (roundId !== currentRoundId || status !== "PENDING") return;
+        if (!Number.isInteger(selectedNumber) || selectedNumber < 0 || selectedNumber > 36 || coinsBet <= 0) return;
+
+        const userId = String(b.user_id || b.userId || b.playerId || b.playerName || "").trim();
+        if (!grouped.has(selectedNumber)) {
+          grouped.set(selectedNumber, { number: selectedNumber, totalCoins: 0, totalUsers: new Set() });
+        }
+        const entry = grouped.get(selectedNumber);
+        entry.totalCoins = roundPts(entry.totalCoins + coinsBet);
+        if (userId) entry.totalUsers.add(userId);
       });
-      const sorted = Object.entries(totals).map(([n, amt]) => ({ n: Number(n), amt })).sort((a, b) => b.amt - a.amt);
-      const top3 = $("top3List");
-      clearEl(top3);
-      if (!sorted.length) {
-        top3.textContent = "No single-number bets placed in this round yet.";
+
+      const top5 = Array.from(grouped.values())
+        .map((g) => ({
+          number: g.number,
+          totalCoins: g.totalCoins,
+          userCount: g.totalUsers.size
+        }))
+        .sort((a, b) => (b.totalCoins - a.totalCoins) || (a.number - b.number))
+        .slice(0, 5);
+
+      const top5El = $("top5List");
+      clearEl(top5El);
+      if (!top5.length) {
+        top5El.textContent = `No pending single-number bets placed in Round #${currentRoundId} yet.`;
       } else {
-        sorted.slice(0, 3).forEach((x, idx) => {
-          const d = document.createElement("div");
-          d.textContent = `#${idx + 1}: Number ${x.n} — ${formatRs(x.amt)} total bet`;
-          top3.appendChild(d);
+        top5.forEach((x, idx) => {
+          const row = document.createElement("div");
+          row.className = "row";
+          row.style.justifyContent = "space-between";
+          row.style.background = "var(--elevated)";
+          row.style.border = "1px solid var(--border)";
+          row.style.borderRadius = "10px";
+          row.style.padding = "8px 12px";
+
+          const left = document.createElement("span");
+          left.style.fontWeight = "800";
+          left.textContent = `#${idx + 1} • Number ${x.number}`;
+
+          const right = document.createElement("span");
+          right.className = "mono";
+          right.style.color = "var(--gold-bright)";
+          right.textContent = `${formatPts(x.totalCoins)} • ${x.userCount} ${x.userCount === 1 ? "user" : "users"}`;
+
+          row.append(left, right);
+          top5El.appendChild(row);
         });
       }
-      const safe = [];
-      for (let i = 0; i <= 36; i++) if (!totals[i]) safe.push(i);
-      $("safeNumbersText").textContent = `Safe ₹0 Numbers (${safe.length}): ${safe.slice(0, 12).join(", ")}${safe.length > 12 ? "…" : ""}`;
 
-      const locked = adminState.liveRound.mode === "LOCKED" && Number.isInteger(adminState.liveRound.forcedWinningNumber);
+      const safe = [];
+      const excluded = [];
+      for (let i = 0; i <= 36; i++) {
+        if (grouped.has(i)) excluded.push(i);
+        else safe.push(i);
+      }
+      $("safeNumbersText").textContent = `Safe 0 Pts Numbers (${safe.length}): ${safe.slice(0, 12).join(", ")}${safe.length > 12 ? "…" : ""}`;
+
+      const rawForced =
+        adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null
+          ? adminState.liveRound.admin_forced_number
+          : adminState.liveRound.forcedWinningNumber;
+      const forcedNum =
+        rawForced !== null && rawForced !== undefined && String(rawForced).trim() !== ""
+          ? Number(rawForced)
+          : NaN;
+      const locked =
+        Number.isInteger(forcedNum) &&
+        forcedNum >= 0 &&
+        forcedNum <= 36 &&
+        (adminState.liveRound.mode === "LOCKED" ||
+          (adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null));
+
+      $("exclusionStatusText").textContent = locked
+        ? `⚡ Admin Manual Override Active (#${forcedNum}): Bypasses auto-exclusion filter for Round #${currentRoundId} only, then auto-resets to null.`
+        : excluded.length > 0
+          ? `🛡️ Auto-Excluded from RNG (${excluded.length} user-bet): ${excluded.join(", ")}`
+          : "🎲 Regular Auto Mode: No pending single-number bets — all 0–36 eligible.";
+
       const badge = $("modeBadge");
       badge.className = `badge ${locked ? "locked" : "live"}`;
-      badge.textContent = locked ? `LOCKED: Next Spin → #${adminState.liveRound.forcedWinningNumber}` : "24/7 Auto Mode (Random)";
+      badge.textContent = locked ? `LOCKED OVERRIDE: Next Spin → #${forcedNum}` : "Regular 24/7 Auto Mode";
     }
 
-    async function adjustBalance(pid, amount, isDeposit) {
-      if (!db || !(amount > 0)) {
-        showBanner("ledgerNotice", "Enter a valid positive ₹ amount.", true);
+    function formatClockTime(ms) {
+      const t = toNum(ms);
+      if (!t) return "—";
+      try {
+        return new Date(t).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      } catch (_) {
+        return "—";
+      }
+    }
+
+    function isPlayerSessionActive(p, nowMs) {
+      const sid = String(p.current_session_id || "").trim();
+      if (!sid || p.isLoggedIn === false) return false;
+      const lastTouch = Math.max(toNum(p.lastActive || 0), toNum(p.login_timestamp || 0));
+      if (lastTouch > 0 && (nowMs - lastTouch) > SESSION_EXPIRY_MS) return false;
+      return true;
+    }
+
+    function renderActiveSessionHistory() {
+      const chipsWrap = $("activeSessionUserChips");
+      const summaryWrap = $("activeSessionSummaryBar");
+      const tbody = $("activeSessionBetsBody");
+      if (!chipsWrap || !summaryWrap || !tbody) return;
+
+      const nowMs = Date.now();
+      const activePlayers = adminState.players.filter((p) => isPlayerSessionActive(p, nowMs));
+      const activeBySessionId = new Map();
+      activePlayers.forEach((p) => {
+        activeBySessionId.set(String(p.current_session_id), p);
+      });
+
+      $("activeSessionCountBadge").textContent = `${activePlayers.length} Active ${activePlayers.length === 1 ? "Session" : "Sessions"}`;
+
+      if (adminState.selectedSessionFilter !== "ALL" && !activePlayers.some((p) => p.id === adminState.selectedSessionFilter)) {
+        adminState.selectedSessionFilter = "ALL";
+      }
+
+      // Collect bets grouped by active session
+      const allSessionRows = [];
+      const perUserStats = new Map();
+      activePlayers.forEach((p) => {
+        perUserStats.set(p.id, { player: p, totalBet: 0, totalWon: 0, pendingCount: 0, count: 0 });
+      });
+
+      Object.entries(adminState.activeSessionBets || {}).forEach(([sid, betsObj]) => {
+        const owner = activeBySessionId.get(sid);
+        if (!owner || !betsObj || typeof betsObj !== "object") return;
+        const stat = perUserStats.get(owner.id);
+        Object.values(betsObj).forEach((bet) => {
+          if (!bet || typeof bet !== "object") return;
+          const betAmt = roundPts(toNum(bet.bet_amount ?? bet.amount ?? 0));
+          if (betAmt <= 0) return;
+          const status = String(bet.status || "LIVE / PENDING").toUpperCase();
+          const winAmt = roundPts(toNum(bet.win_amount ?? 0));
+          stat.totalBet = roundPts(stat.totalBet + betAmt);
+          stat.totalWon = roundPts(stat.totalWon + winAmt);
+          stat.count += 1;
+          if (status.includes("PENDING")) stat.pendingCount += 1;
+          allSessionRows.push({
+            player: owner,
+            sessionId: sid,
+            roundId: toNum(bet.round_id ?? bet.roundId ?? bet.roundNumber ?? 1),
+            selectedNumber: bet.selected_number,
+            selectedLabel: String(bet.selected_label || (bet.selected_number !== undefined ? `#${bet.selected_number}` : "—")),
+            betType: String(bet.bet_type || "NUM"),
+            betAmount: betAmt,
+            status,
+            winAmount: winAmt,
+            winningNumber: bet.winning_number,
+            placedAt: toNum(bet.placed_at ?? bet.updated_at ?? 0),
+            updatedAt: toNum(bet.updated_at ?? bet.placed_at ?? 0)
+          });
+        });
+      });
+
+      // Render User Session Filter Chips / Drawers
+      clearEl(chipsWrap);
+      const allChip = document.createElement("button");
+      allChip.type = "button";
+      allChip.className = `session-pill${adminState.selectedSessionFilter === "ALL" ? " active" : ""}`;
+      allChip.textContent = `👥 All Active Users (${activePlayers.length})`;
+      allChip.onclick = () => {
+        adminState.selectedSessionFilter = "ALL";
+        renderActiveSessionHistory();
+      };
+      chipsWrap.appendChild(allChip);
+
+      activePlayers.forEach((p) => {
+        const st = perUserStats.get(p.id);
+        const liveNow = isPlayerLive(p);
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = `session-pill${adminState.selectedSessionFilter === p.id ? " active" : ""}`;
+        chip.textContent = `${liveNow ? "🟢" : "🟡"} ${getUserDisplayName(p)} (${st.count} bets)`;
+        chip.onclick = () => {
+          adminState.selectedSessionFilter = p.id;
+          renderActiveSessionHistory();
+        };
+        chipsWrap.appendChild(chip);
+      });
+
+      const visibleRows = allSessionRows
+        .filter((r) => adminState.selectedSessionFilter === "ALL" || r.player.id === adminState.selectedSessionFilter)
+        .sort((a, b) => (b.roundId - a.roundId) || (b.updatedAt - a.updatedAt));
+
+      // Render Session Summary Bar (Total Coins Bet vs Total Coins Won)
+      clearEl(summaryWrap);
+      let sumBet = 0;
+      let sumWon = 0;
+      let pendingTotal = 0;
+      visibleRows.forEach((r) => {
+        sumBet = roundPts(sumBet + r.betAmount);
+        sumWon = roundPts(sumWon + r.winAmount);
+        if (r.status.includes("PENDING")) pendingTotal += 1;
+      });
+      const netDelta = roundPts(sumWon - sumBet);
+
+      const summaryCards = [
+        ["Session Total Coins Bet", formatCoins(sumBet), "var(--cream)"],
+        ["Session Total Coins Won", formatCoins(sumWon), "#86efac"],
+        ["Live Pending Bets", String(pendingTotal), "#fcd34d"],
+        ["Session Net P/L (User)", `${netDelta >= 0 ? "+" : ""}${formatCoins(netDelta)}`, netDelta >= 0 ? "#86efac" : "#fca5a5"]
+      ];
+      summaryCards.forEach(([lbl, val, col]) => {
+        const box = document.createElement("div");
+        box.className = "session-stat";
+        const lEl = document.createElement("span");
+        lEl.style.fontSize = "11px";
+        lEl.style.color = "var(--muted)";
+        lEl.textContent = lbl;
+        const vEl = document.createElement("span");
+        vEl.className = "mono";
+        vEl.style.fontSize = "15px";
+        vEl.style.color = col;
+        vEl.textContent = val;
+        box.append(lEl, vEl);
+        summaryWrap.appendChild(box);
+      });
+
+      // Render 5-Column Bet History Table
+      clearEl(tbody);
+      if (!activePlayers.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "empty-row";
+        td.textContent = "No users are currently logged in. Active session bets appear here live from login until logout.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+      if (!visibleRows.length) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "empty-row";
+        td.textContent = "Logged-in user(s) detected — waiting for their first bet in this session…";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+
+      visibleRows.forEach((row) => {
+        const tr = document.createElement("tr");
+        const p = row.player;
+        const liveNow = isPlayerLive(p);
+
+        // 1. User Info
+        const tdUser = document.createElement("td");
+        const nameEl = document.createElement("div");
+        nameEl.style.fontWeight = "800";
+        nameEl.textContent = getUserDisplayName(p);
+        const subRow = document.createElement("div");
+        subRow.className = "row";
+        subRow.style.marginTop = "3px";
+        const idTag = document.createElement("span");
+        idTag.style.fontSize = "11px";
+        idTag.style.color = "var(--muted)";
+        idTag.style.fontFamily = "monospace";
+        idTag.textContent = `ID: ${getUserDisplayId(p)}`;
+        const statusTag = document.createElement("span");
+        statusTag.className = `badge${liveNow ? " live" : ""}`;
+        statusTag.textContent = liveNow ? "🟢 LIVE" : "🟡 IDLE";
+        subRow.append(idTag, statusTag);
+        tdUser.append(nameEl, subRow);
+
+        // 2. Round ID & Time
+        const tdRound = document.createElement("td");
+        const rEl = document.createElement("div");
+        rEl.className = "mono";
+        rEl.textContent = `Round #${row.roundId}`;
+        const tEl = document.createElement("div");
+        tEl.style.fontSize = "11px";
+        tEl.style.color = "var(--muted)";
+        tEl.textContent = formatClockTime(row.placedAt);
+        tdRound.append(rEl, tEl);
+
+        // 3. Selected Number (अंक)
+        const tdNum = document.createElement("td");
+        const pill = document.createElement("span");
+        const numInt = Number(row.selectedNumber);
+        if (row.betType === "NUM" && Number.isInteger(numInt) && numInt >= 0 && numInt <= 36) {
+          const colorCls = numInt === 0 ? "green" : (ADMIN_RED_NUMS.has(numInt) ? "red" : "black");
+          pill.className = `num-pill ${colorCls}`;
+          pill.textContent = `#${numInt}`;
+        } else {
+          pill.className = "num-pill outside";
+          pill.textContent = row.selectedLabel;
+        }
+        tdNum.appendChild(pill);
+
+        // 4. Bet Amount
+        const tdBet = document.createElement("td");
+        tdBet.className = "mono";
+        tdBet.style.color = "var(--gold-bright)";
+        tdBet.textContent = formatCoins(row.betAmount);
+
+        // 5. Status & Win Amount
+        const tdStatus = document.createElement("td");
+        const sPill = document.createElement("span");
+        if (row.status.includes("PENDING")) {
+          sPill.className = "status-pending";
+          sPill.textContent = "LIVE / PENDING";
+          tdStatus.appendChild(sPill);
+        } else if (row.status === "WON" && row.winAmount > 0) {
+          sPill.className = "status-won";
+          sPill.textContent = `WON (+${formatCoins(row.winAmount)})`;
+          tdStatus.appendChild(sPill);
+          if (row.winningNumber !== null && row.winningNumber !== undefined) {
+            const resNote = document.createElement("div");
+            resNote.style.fontSize = "11px";
+            resNote.style.color = "var(--muted)";
+            resNote.style.marginTop = "3px";
+            resNote.textContent = `Result: #${row.winningNumber}`;
+            tdStatus.appendChild(resNote);
+          }
+        } else {
+          sPill.className = "status-lost";
+          sPill.textContent = "LOST (0 Coins)";
+          tdStatus.appendChild(sPill);
+          if (row.winningNumber !== null && row.winningNumber !== undefined) {
+            const resNote = document.createElement("div");
+            resNote.style.fontSize = "11px";
+            resNote.style.color = "var(--muted)";
+            resNote.style.marginTop = "3px";
+            resNote.textContent = `Result: #${row.winningNumber}`;
+            tdStatus.appendChild(resNote);
+          }
+        }
+
+        tr.append(tdUser, tdRound, tdNum, tdBet, tdStatus);
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function adjustPoints(pid, rawPoints, isAddition) {
+      const points = roundPts(rawPoints);
+      if (!db || !Number.isFinite(points) || points <= 0) {
+        showBanner("ledgerNotice", "Enter a valid positive number of points (> 0).", true);
         return false;
       }
       try {
-        await runTransaction(ref(db, `players/${pid}`), (p) => {
+        let insufficient = false;
+        let availableAtTx = 0;
+        const txResult = await runTransaction(ref(db, `players/${pid}`), (p) => {
           if (!p) return p;
-          const prevAdded = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
-          const prevWithdrawn = Number(p.totalWithdrawn ?? 0);
-          const prevLive = Number(p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
+          const prevAdded = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
+          const prevWithdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
+          const prevLive = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
 
-          if (isDeposit) {
-            const nextAdded = prevAdded + amount;
-            const nextLive = prevLive + amount;
+          if (isAddition) {
+            const nextAdded = roundPts(prevAdded + points);
+            const nextLive = roundPts(prevLive + points);
+            p.totalAddedPoints = nextAdded;
             p.totalAddedBalance = nextAdded;
             p.totalDeposited = nextAdded;
+            p.totalWithdrawnPoints = roundPts(prevWithdrawn);
+            p.totalWithdrawn = roundPts(prevWithdrawn);
+            p.livePoints = nextLive;
             p.liveBalance = nextLive;
             p.balance = nextLive;
+            p.coins = nextLive;
           } else {
-            if (prevLive < amount) throw new Error(`Insufficient Live Balance (${formatRs(prevLive)})`);
-            const nextWithdrawn = prevWithdrawn + amount;
-            const nextLive = prevLive - amount;
+            if (points > prevLive) {
+              insufficient = true;
+              availableAtTx = prevLive;
+              return; // Abort transaction cleanly without negative balance
+            }
+            const nextWithdrawn = roundPts(prevWithdrawn + points);
+            const nextLive = roundPts(prevLive - points);
+            p.totalAddedPoints = roundPts(prevAdded);
+            p.totalAddedBalance = roundPts(prevAdded);
+            p.totalDeposited = roundPts(prevAdded);
+            p.totalWithdrawnPoints = nextWithdrawn;
             p.totalWithdrawn = nextWithdrawn;
+            p.livePoints = nextLive;
             p.liveBalance = nextLive;
             p.balance = nextLive;
+            p.coins = nextLive;
           }
           p.updatedAt = Date.now();
           return p;
         });
+
+        if (insufficient || !txResult.committed) {
+          showBanner(
+            "ledgerNotice",
+            insufficient
+              ? `❌ Insufficient Live Points (${formatPts(availableAtTx)} available)`
+              : "⚠️ Points transaction was not committed. Please try again.",
+            true
+          );
+          return false;
+        }
+
+        await push(ref(db, `wallet_transactions/${pid}`), {
+          type: isAddition ? "DEPOSIT" : "WITHDRAW",
+          amount: points,
+          note: isAddition ? "Admin Added Coins" : "Admin Deducted Coins",
+          createdAt: Date.now()
+        }).catch(() => {});
+
         showBanner(
           "ledgerNotice",
-          isDeposit
-            ? `✅ Added ${formatRs(amount)} to Total Added Balance & Live Balance!`
-            : `✅ Withdrawn ${formatRs(amount)} — Live Balance & Total Withdrawn updated live!`
+          isAddition
+            ? `✅ Added ${formatPts(points)} to Total Added Points & Live Points!`
+            : `✅ Deducted ${formatPts(points)} — Live Points & Total Withdrawn Points updated live!`
         );
         return true;
       } catch (e) {
-        showBanner("ledgerNotice", e.message || "Balance update failed", true);
+        showBanner("ledgerNotice", e.message || "Points update failed", true);
         return false;
       }
     }
@@ -645,70 +1323,308 @@
       try {
         await runTransaction(ref(db, `players/${pid}`), (p) => {
           if (!p) return p;
-          const prevAdded = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
-          const prevWithdrawn = Number(p.totalWithdrawn ?? 0);
-          const prevLive = Number(p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
-          const nextWithdrawn = prevWithdrawn + prevLive;
+          const prevAdded = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
+          const prevWithdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
+          const prevLive = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
+          const nextWithdrawn = roundPts(prevWithdrawn + prevLive);
+          p.totalAddedPoints = roundPts(prevAdded);
+          p.totalAddedBalance = roundPts(prevAdded);
+          p.totalDeposited = roundPts(prevAdded);
+          p.totalWithdrawnPoints = nextWithdrawn;
           p.totalWithdrawn = nextWithdrawn;
+          p.livePoints = 0;
           p.liveBalance = 0;
           p.balance = 0;
+          p.coins = 0;
           p.updatedAt = Date.now();
           return p;
         });
-        showBanner("ledgerNotice", "🧹 Live Balance settled to ₹0 and added to Total Withdrawn!");
+        showBanner("ledgerNotice", "🧹 Live Points settled to 0 Pts and added to Total Withdrawn Points!");
       } catch (e) {
-        showBanner("ledgerNotice", e.message || "Failed to settle balance", true);
+        showBanner("ledgerNotice", e.message || "Failed to settle points", true);
       }
     }
 
-    $("createPlayerBtn").onclick = async () => {
-      if (!db) return;
-      const name = $("newPlayerName").value.trim();
-      const pass = $("newPlayerPass").value;
-      if (name.length < 2 || pass.length < 4) {
-        return showBanner("ledgerNotice", "Enter User Name/ID (2+ chars) & Password (4+ chars)", true);
+    async function toggleUserActiveStatus(pid, nextActive) {
+      if (!db || !pid) return;
+      try {
+        const now = Date.now();
+        const patch = {
+          is_active: nextActive,
+          isActive: nextActive,
+          isBlocked: !nextActive,
+          updatedAt: now
+        };
+        if (!nextActive) {
+          patch.isLoggedIn = false;
+          patch.forceLogoutAt = now;
+          patch.current_session_id = null;
+          patch.login_timestamp = null;
+          patch.lastActive = 0;
+        }
+        await update(ref(db, `players/${pid}`), patch);
+        const targetPlayer = adminState.players.find((item) => item.id === pid);
+        if (!nextActive && targetPlayer && targetPlayer.current_session_id) {
+          await remove(ref(db, `active_session_bets/${targetPlayer.current_session_id}`)).catch(() => {});
+        }
+        adminState.players = adminState.players.map((item) =>
+          item.id === pid ? { ...item, is_active: nextActive, isActive: nextActive, isBlocked: !nextActive } : item
+        );
+        renderPlayers();
+        showBanner("ledgerNotice", `User '${pid}' ${nextActive ? "Unblocked (Active)" : "Blocked & Logged Out"}.`);
+      } catch (e) {
+        showBanner("ledgerNotice", e.message || "Failed to update account status", true);
       }
-      const pid = derivePlayerId(name);
-      if (!pid) return showBanner("ledgerNotice", "Invalid User ID characters.", true);
-      if ((await get(ref(db, `players/${pid}`))).exists()) {
-        return showBanner("ledgerNotice", `User ID '${pid}' already exists!`, true);
+    }
+
+    function openResetPassModal(p) {
+      adminState.resetPassTargetId = p.id;
+      $("resetPassSubtitle").textContent = `${getUserDisplayName(p)} (ID: ${getUserDisplayId(p)})`;
+      $("resetPassInput").value = "";
+      $("resetPassModalNotice").classList.add("hidden");
+      $("resetPassModalBackdrop").classList.remove("hidden");
+      setTimeout(() => $("resetPassInput").focus(), 40);
+    }
+
+    function closeResetPassModal() {
+      $("resetPassModalBackdrop").classList.add("hidden");
+      adminState.resetPassTargetId = "";
+    }
+
+    $("closeResetPassBtn").onclick = closeResetPassModal;
+    $("cancelResetPassBtn").onclick = closeResetPassModal;
+    $("confirmResetPassBtn").onclick = async () => {
+      const pid = adminState.resetPassTargetId;
+      const newPass = $("resetPassInput").value;
+      if (!db || !pid) return;
+      if (!newPass || newPass.length < 4 || newPass.length > 64) {
+        $("resetPassModalNotice").textContent = "Password must be at least 4 characters.";
+        $("resetPassModalNotice").classList.remove("hidden");
+        return;
       }
-      const salt = crypto.randomUUID();
-      const hash = await sha256Hex(`${salt}:${pass}`);
-      const now = Date.now();
-      await set(ref(db, `players/${pid}`), {
-        userId: pid,
-        name: name,
-        username: name,
-        password: pass,
-        passwordSalt: salt,
-        passwordHash: hash,
-        totalAddedBalance: 0,
-        totalDeposited: 0,
-        totalWithdrawn: 0,
-        liveBalance: 0,
-        balance: 0,
-        lastActive: 0,
-        createdAt: now,
-        updatedAt: now
-      });
+      try {
+        const salt = crypto.randomUUID();
+        const hash = await sha256Hex(`${salt}:${newPass}`);
+        await update(ref(db, `players/${pid}`), {
+          password: newPass,
+          passwordSalt: salt,
+          passwordHash: hash,
+          updatedAt: Date.now()
+        });
+        closeResetPassModal();
+        showBanner("ledgerNotice", `✅ Password reset successfully for '${pid}'.`);
+      } catch (e) {
+        $("resetPassModalNotice").textContent = e.message || "Failed to reset password.";
+        $("resetPassModalNotice").classList.remove("hidden");
+      }
+    };
+
+    async function forceLogoutUserAccount(p) {
+      if (!db || !p || !p.id) return;
+      try {
+        const now = Date.now();
+        await update(ref(db, `players/${p.id}`), {
+          isLoggedIn: false,
+          current_session_id: null,
+          login_timestamp: null,
+          forceLogoutAt: now,
+          lastActive: 0,
+          updatedAt: now
+        });
+        if (p.current_session_id) {
+          await remove(ref(db, `active_session_bets/${p.current_session_id}`)).catch(() => {});
+        }
+        showBanner("ledgerNotice", `⏏ Forced logout executed for '${getUserDisplayName(p)}'.`);
+      } catch (e) {
+        showBanner("ledgerNotice", e.message || "Failed to force logout user.", true);
+      }
+    }
+
+    function openCreateUserModal() {
       $("newPlayerName").value = "";
       $("newPlayerPass").value = "";
-      showBanner("ledgerNotice", `✅ Registered '${name}' (ID: ${pid}) with ₹0 balance!`);
+      $("newPlayerPass").type = "password";
+      $("toggleNewPlayerPassBtn").textContent = "Show";
+      $("newPlayerInitialCoins").value = "0";
+      $("newPlayerStatus").value = "active";
+      $("derivedUserIdHint").textContent = "User ID: —";
+      $("createUserModalNotice").classList.add("hidden");
+      $("createUserModalBackdrop").classList.remove("hidden");
+      setTimeout(() => $("newPlayerName").focus(), 40);
+    }
+
+    function closeCreateUserModal() {
+      $("createUserModalBackdrop").classList.add("hidden");
+    }
+
+    function showCreateModalError(msg) {
+      const box = $("createUserModalNotice");
+      box.textContent = msg;
+      box.classList.remove("hidden");
+      showToast(msg, true);
+    }
+
+    $("openCreateUserModalBtn").onclick = openCreateUserModal;
+    $("closeCreateUserModalBtn").onclick = closeCreateUserModal;
+    $("cancelCreateUserModalBtn").onclick = closeCreateUserModal;
+    $("createUserModalBackdrop").onclick = (e) => {
+      if (e.target === $("createUserModalBackdrop")) closeCreateUserModal();
+    };
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !$("createUserModalBackdrop").classList.contains("hidden")) {
+        closeCreateUserModal();
+      }
+    });
+
+    $("newPlayerName").addEventListener("input", () => {
+      const pid = derivePlayerId($("newPlayerName").value);
+      $("derivedUserIdHint").textContent = pid ? `User ID: ${pid}` : "User ID: —";
+    });
+
+    $("toggleNewPlayerPassBtn").onclick = () => {
+      const input = $("newPlayerPass");
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      $("toggleNewPlayerPassBtn").textContent = show ? "Hide" : "Show";
+    };
+
+    [$("newPlayerName"), $("newPlayerPass"), $("newPlayerInitialCoins")].forEach((el) => {
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          $("createPlayerBtn").click();
+        }
+      });
+    });
+
+    $("createPlayerBtn").onclick = async () => {
+      if (!db) {
+        showCreateModalError("Firebase database is not initialized.");
+        return;
+      }
+      const btn = $("createPlayerBtn");
+      const name = $("newPlayerName").value.trim();
+      const pass = $("newPlayerPass").value;
+      const rawCoins = $("newPlayerInitialCoins").value.trim();
+      const parsedCoins = rawCoins === "" ? 0 : Number(rawCoins);
+      const isActive = $("newPlayerStatus").value !== "inactive";
+
+      if (name.length < 2 || name.length > 32) {
+        return showCreateModalError("Username / User ID must be between 2 and 32 characters.");
+      }
+      if (pass.length < 4 || pass.length > 64) {
+        return showCreateModalError("Password must be at least 4 characters.");
+      }
+      if (!Number.isFinite(parsedCoins) || parsedCoins < 0) {
+        return showCreateModalError("Initial Coins Balance must be 0 or greater.");
+      }
+      const initialCoins = roundPts(parsedCoins);
+      const pid = derivePlayerId(name);
+      if (!pid) {
+        return showCreateModalError("Invalid User ID characters. Use letters or numbers.");
+      }
+
+      const localDuplicate = adminState.players.some((p) => {
+        const pName = String(p.username || p.name || "").trim().toLowerCase();
+        const pUid = String(p.userId || p.id || "").trim().toLowerCase();
+        return p.id === pid || pUid === pid || pName === name.toLowerCase();
+      });
+      if (localDuplicate) {
+        return showCreateModalError("User ID already exists");
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Creating...";
+      $("createUserModalNotice").classList.add("hidden");
+      try {
+        const existingSnap = await get(ref(db, `players/${pid}`));
+        if (existingSnap.exists()) {
+          return showCreateModalError("User ID already exists");
+        }
+
+        const salt = crypto.randomUUID();
+        const hash = await sha256Hex(`${salt}:${pass}`);
+        const now = Date.now();
+        const referralCode = generateReferralCode(pid);
+        const newRecord = {
+          userId: pid,
+          name: name,
+          username: name,
+          password: pass,
+          passwordSalt: salt,
+          passwordHash: hash,
+          role: "user",
+          referral_code: referralCode,
+          referralCode: referralCode,
+          is_active: isActive,
+          isActive: isActive,
+          coins: initialCoins,
+          totalAddedPoints: initialCoins,
+          totalAddedBalance: initialCoins,
+          totalDeposited: initialCoins,
+          totalWithdrawnPoints: 0,
+          totalWithdrawn: 0,
+          livePoints: initialCoins,
+          liveBalance: initialCoins,
+          balance: initialCoins,
+          isLoggedIn: false,
+          current_session_id: null,
+          login_timestamp: null,
+          lastActive: 0,
+          created_at: new Date(now).toISOString(),
+          createdAt: now,
+          updatedAt: now
+        };
+
+        await set(ref(db, `players/${pid}`), newRecord);
+
+        // Instant table refresh without page reload (even before onValue fires)
+        const withoutDup = adminState.players.filter((p) => p.id !== pid);
+        adminState.players = [{ id: pid, ...newRecord }, ...withoutDup];
+        renderPlayers();
+        renderActiveSessionHistory();
+
+        closeCreateUserModal();
+        showBanner(
+          "ledgerNotice",
+          `User created successfully — '${name}' (ID: ${pid}, ${formatPts(initialCoins)}, ${isActive ? "Active" : "Inactive"})`
+        );
+      } catch (err) {
+        const errMsg = err?.code === "PERMISSION_DENIED"
+          ? "Permission denied (401/403): Check Firebase Admin database rules."
+          : (err?.message || "Failed to create user. Please try again.");
+        showCreateModalError(errMsg);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "✅ Create User";
+      }
     };
 
     $("lockNumberBtn").onclick = async () => {
       if (!db) return;
       const num = parseInt($("forcedNumInput").value, 10);
-      if (Number.isNaN(num) || num < 0 || num > 36) return showBanner("monitorNotice", "Enter 0–36 number", true);
-      await update(ref(db, "settings/liveRound"), { mode: "LOCKED", forcedWinningNumber: num });
-      showBanner("monitorNotice", `✅ Locked #${num} for next spin!`);
+      if (Number.isNaN(num) || num < 0 || num > 36) return showBanner("monitorNotice", "Enter a valid number (0–36).", true);
+      await update(ref(db, "settings/liveRound"), {
+        mode: "LOCKED",
+        forcedWinningNumber: num,
+        admin_forced_number: num,
+        updatedAt: Date.now()
+      });
+      showBanner("monitorNotice", `✅ Locked #${num} (bypasses user-bet exclusions for next round only, then resets to null).`);
     };
 
     $("autoModeBtn").onclick = async () => {
       if (!db) return;
-      await update(ref(db, "settings/liveRound"), { mode: "AUTO", forcedWinningNumber: null });
-      showBanner("monitorNotice", "✅ 24/7 Auto Mode restored!");
+      $("forcedNumInput").value = "";
+      await update(ref(db, "settings/liveRound"), {
+        mode: "AUTO",
+        forcedWinningNumber: null,
+        admin_forced_number: null,
+        temporaryRoundLock: null,
+        temporaryFilterOverride: null,
+        updatedAt: Date.now()
+      });
+      showBanner("monitorNotice", "🔄 Restarted Regular Auto Mode! Manual overrides & temporary locks cleared; active timers and live users continue uninterrupted.");
     };
 
     $("saveGameSettingsBtn").onclick = async () => {
@@ -717,18 +1633,101 @@
         gameEnabled: $("gameEnabledCheckbox").checked,
         maintenanceMode: $("maintCheckbox").checked,
         maintenanceMessage: $("maintMessageInput").value.trim().slice(0, 200),
-        roundDurationSeconds: Number($("roundDurationSelect").value || 30)
+        roundDurationSeconds: toNum($("roundDurationSelect").value || 30)
       });
       showBanner("settingsNotice", "✅ Game ON/OFF & Maintenance synced live to User App!");
     };
 
+    function normalizeDirectApkUrl(raw) {
+      let cleaned = String(raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
+      if (!cleaned) return { ok: true, url: "" };
+      if (/^(javascript|data|vbscript|file):/i.test(cleaned)) {
+        return { ok: false, error: "Unsafe URL scheme is not allowed." };
+      }
+      if (/[\s\u0000-\u001f]/.test(cleaned)) {
+        return { ok: false, error: "URL cannot contain spaces. Copy the link without extra text." };
+      }
+      if (/^[^/:?#]+\.apk(\?.*)?$/i.test(cleaned)) {
+        cleaned = `./${cleaned}`;
+      } else if (!/^(https?:\/\/|\.\/|\/)/i.test(cleaned)) {
+        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(cleaned)) {
+          cleaned = `https://${cleaned}`;
+        } else {
+          return { ok: false, error: "Enter a valid link (e.g. https://..., drive.google.com/..., or ./Local_Maharashtra.apk)." };
+        }
+      }
+
+      const driveFileMatch = cleaned.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+      const driveIdMatch = cleaned.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([^&#]+)/i);
+      const driveId = (driveFileMatch && driveFileMatch[1]) || (driveIdMatch && driveIdMatch[1]);
+      if (driveId) {
+        cleaned = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`;
+      } else if (/^https?:\/\/(www\.)?dropbox\.com\//i.test(cleaned)) {
+        cleaned = cleaned.replace(/([?&])dl=0(&|$)/i, "$1dl=1$2");
+        if (!/[?&]dl=1/i.test(cleaned)) {
+          cleaned += (cleaned.includes("?") ? "&" : "?") + "dl=1";
+        }
+      } else {
+        const ghBlobMatch = cleaned.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
+        if (ghBlobMatch) {
+          cleaned = `https://raw.githubusercontent.com/${ghBlobMatch[1]}/${ghBlobMatch[2]}/${ghBlobMatch[3]}`;
+        }
+      }
+
+      if (/^https?:\/\//i.test(cleaned)) {
+        try {
+          const parsed = new URL(cleaned);
+          if (!parsed.hostname || !parsed.hostname.includes(".")) {
+            return { ok: false, error: "Enter a complete domain URL (e.g. https://example.com/app.apk)." };
+          }
+        } catch (_) {
+          return { ok: false, error: "Invalid URL format. Please check and paste the link again." };
+        }
+      }
+      return { ok: true, url: cleaned.slice(0, 512) };
+    }
+
+    $("useBundledApkBtn").onclick = () => {
+      $("apkUrlInput").value = "./Local_Maharashtra.apk";
+      showBanner("settingsNotice", "Filled built-in APK path (./Local_Maharashtra.apk). Click 'Save & Publish APK Link' to push live!");
+    };
+
+    $("testApkDownloadBtn").onclick = () => {
+      const check = normalizeDirectApkUrl($("apkUrlInput").value);
+      if (!check.ok || !check.url) {
+        return showBanner("settingsNotice", check.error || "Enter or load an APK URL first.", true);
+      }
+      const cacheBusted = `${check.url}${check.url.includes("?") ? "&" : "?"}t=${Date.now()}`;
+      const dl = document.createElement("a");
+      dl.href = cacheBusted;
+      dl.setAttribute("download", "Local_Maharashtra_Latest.apk");
+      document.body.appendChild(dl);
+      dl.click();
+      dl.remove();
+      showBanner("settingsNotice", `⬇️ Testing direct APK download from: ${check.url}`);
+    };
+
     $("saveApkBtn").onclick = async () => {
       if (!db) return;
-      const url = $("apkUrlInput").value.trim();
-      const ver = $("apkVersionInput").value.trim() || "v3.0";
-      if (url && !/^https?:\/\//i.test(url)) return showBanner("settingsNotice", "Invalid https/http URL", true);
-      await set(ref(db, "settings/appRelease"), { latestApkUrl: url, appVersion: ver });
-      showBanner("settingsNotice", "✅ Latest APK Link updated!");
+      const check = normalizeDirectApkUrl($("apkUrlInput").value);
+      if (!check.ok) return showBanner("settingsNotice", check.error || "Invalid APK link.", true);
+      const ver = $("apkVersionInput").value.trim().slice(0, 32) || "v3.0";
+      try {
+        await set(ref(db, "settings/appRelease"), {
+          latestApkUrl: check.url,
+          appVersion: ver,
+          updatedAt: Date.now()
+        });
+        $("apkUrlInput").value = check.url;
+        showBanner(
+          "settingsNotice",
+          check.url
+            ? `✅ Live APK link published (${ver})! Players will now download directly from this link.`
+            : "✅ Custom APK link cleared (players will use the built-in APK)."
+        );
+      } catch (e) {
+        showBanner("settingsNotice", e.message || "Failed to publish APK link.", true);
+      }
     };
 
     $("saveAdminCredsBtn").onclick = async () => {
@@ -767,14 +1766,40 @@
       renderPlayers();
     };
 
+    $("publishAnnouncementBtn").onclick = async () => {
+      if (!db) return;
+      const msg = $("announcementInput").value.trim().slice(0, 220);
+      if (!msg) return showBanner("settingsNotice", "Enter an announcement message first.", true);
+      await set(ref(db, "settings/announcement"), { message: msg, updatedAt: Date.now() });
+      showBanner("settingsNotice", "📢 Live announcement published to all users!");
+    };
+
+    $("clearAnnouncementBtn").onclick = async () => {
+      if (!db) return;
+      $("announcementInput").value = "";
+      await set(ref(db, "settings/announcement"), null);
+      showBanner("settingsNotice", "Announcement notice cleared.");
+    };
+
     if (db) {
       onValue(ref(db, "players"), (snap) => {
         adminState.players = snap.exists() ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })) : [];
         renderPlayers();
+        renderActiveSessionHistory();
       });
       onValue(ref(db, "current_round_bets"), (snap) => {
         adminState.roundBets = snap.exists() ? Object.values(snap.val()) : [];
         renderMonitor();
+        renderDashboardAnalytics();
+      });
+      onValue(ref(db, "active_session_bets"), (snap) => {
+        adminState.activeSessionBets = snap.exists() ? snap.val() : {};
+        renderActiveSessionHistory();
+        renderDashboardAnalytics();
+      });
+      onValue(ref(db, "spins"), (snap) => {
+        adminState.spins = snap.exists() ? Object.values(snap.val() || {}) : [];
+        renderDashboardAnalytics();
       });
       onValue(ref(db, "settings/liveRound"), (snap) => {
         if (snap.exists()) {
@@ -784,6 +1809,14 @@
           $("maintMessageInput").value = adminState.liveRound.maintenanceMessage || "";
           $("roundDurationSelect").value = String(adminState.liveRound.roundDurationSeconds || 30);
           renderMonitor();
+          renderDashboardAnalytics();
+        }
+      });
+      onValue(ref(db, "settings/announcement"), (snap) => {
+        const val = snap.val();
+        const text = typeof val === "string" ? val : (val && (val.message || val.text)) || "";
+        if ($("announcementInput") && document.activeElement !== $("announcementInput")) {
+          $("announcementInput").value = String(text || "");
         }
       });
       onValue(ref(db, "settings/appRelease"), (snap) => {

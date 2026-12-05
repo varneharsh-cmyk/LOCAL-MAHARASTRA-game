@@ -1,13 +1,19 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +21,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,12 +29,18 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -45,8 +58,13 @@ import com.example.model.AppLanguage
 import com.example.model.LocalizedStrings
 import com.example.model.PastResultsStats
 import com.example.model.RouletteRules
+import com.example.model.TileColor
 import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.CreamText
+import com.example.ui.theme.CrimsonBright
+import com.example.ui.theme.CrimsonTile
+import com.example.ui.theme.CrimsonTileDark
+import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.EmeraldFeltDark
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.GoldDeep
@@ -54,6 +72,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.MutedGoldText
 import com.example.ui.theme.RoyalGold
 import com.example.ui.theme.RoyalVelvetBlack
+import com.example.ui.theme.SlateTile
 import com.example.ui.theme.VelvetCard
 import com.example.ui.theme.VelvetElevated
 
@@ -190,6 +209,193 @@ fun CasinoTopHeader(
 }
 
 @Composable
+fun AnnouncementTickerBanner(
+  announcementText: String,
+  strings: LocalizedStrings,
+  modifier: Modifier = Modifier,
+) {
+  AnimatedVisibility(
+    visible = announcementText.isNotBlank(),
+    enter = expandVertically(),
+    exit = shrinkVertically(),
+    modifier = modifier,
+  ) {
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = VelvetElevated,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.dp, GoldBright.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+          .testTag("announcement_ticker_banner"),
+    ) {
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .background(Brush.horizontalGradient(listOf(GoldDeep.copy(alpha = 0.25f), VelvetElevated)))
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.Campaign,
+          contentDescription = stringResource(R.string.cd_announcement_ticker),
+          tint = GoldBright,
+          modifier = Modifier.size(18.dp),
+        )
+        Text(
+          text = strings.announcementLabel,
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+          color = RoyalVelvetBlack,
+          modifier =
+            Modifier.clip(RoundedCornerShape(6.dp))
+              .background(GoldBright)
+              .padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+        Text(
+          text = announcementText.trim(),
+          style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+          color = CreamText,
+          maxLines = 1,
+          modifier = Modifier.weight(1f).basicMarquee(),
+        )
+      }
+    }
+  }
+}
+
+@Composable
+fun ReconnectStatusBanner(
+  isOffline: Boolean,
+  strings: LocalizedStrings,
+  onRetrySync: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  AnimatedVisibility(
+    visible = isOffline,
+    enter = expandVertically(),
+    exit = shrinkVertically(),
+    modifier = modifier,
+  ) {
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = CrimsonTileDark,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.2.dp, CrimsonBright, RoundedCornerShape(12.dp))
+          .testTag("reconnect_banner"),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.WifiOff,
+            contentDescription = stringResource(R.string.cd_reconnect_banner),
+            tint = GoldBright,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = strings.reconnectingMessage,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+            color = CreamText,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        TextButton(
+          onClick = onRetrySync,
+          colors = ButtonDefaults.textButtonColors(contentColor = GoldBright),
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("retry_sync_button"),
+        ) {
+          Text(strings.retrySyncButton, fontWeight = FontWeight.ExtraBold)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun TopLast10ResultsStrip(
+  history: List<Int>,
+  strings: LocalizedStrings,
+  modifier: Modifier = Modifier,
+) {
+  val last10 = history.take(10)
+  Surface(
+    shape = RoundedCornerShape(14.dp),
+    color = VelvetCard,
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .border(1.dp, RoyalGold.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+        .testTag("top_last10_strip"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+      Text(
+        text = strings.last10StripLabel,
+        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        color = GoldBright,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      if (last10.isEmpty()) {
+        Text(
+          text = strings.emptyHistoryHint,
+          style = MaterialTheme.typography.bodySmall,
+          color = MutedGoldText,
+        )
+      } else {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          last10.forEachIndexed { idx, num ->
+            val bg =
+              when (RouletteRules.tileColorFor(num)) {
+                TileColor.EMERALD -> EmeraldBright
+                TileColor.RED -> CrimsonTile
+                TileColor.SLATE -> SlateTile
+              }
+            Box(
+              modifier =
+                Modifier.size(32.dp)
+                  .clip(CircleShape)
+                  .background(bg)
+                  .border(
+                    width = if (idx == 0) 2.dp else 1.dp,
+                    color = if (idx == 0) GoldBright else RoyalGold.copy(alpha = 0.45f),
+                    shape = CircleShape,
+                  ),
+              contentAlignment = Alignment.Center,
+            ) {
+              Text(
+                text = num.toString(),
+                style =
+                  MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                  ),
+                color = CreamText,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
 fun WalletAndHistorySection(
   walletBalance: Long,
   activePlayerName: String?,
@@ -200,6 +406,7 @@ fun WalletAndHistorySection(
   isLockedOverride: Boolean,
   forcedWinningNumber: Int?,
   strings: LocalizedStrings,
+  onOpenHistory: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   Column(
@@ -222,7 +429,7 @@ fun WalletAndHistorySection(
         modifier =
           Modifier.fillMaxWidth()
             .background(Brush.horizontalGradient(listOf(EmeraldFeltDark, VelvetCard)))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
       ) {
@@ -262,6 +469,26 @@ fun WalletAndHistorySection(
               modifier = Modifier.testTag("wallet_balance_text"),
             )
           }
+        }
+
+        OutlinedButton(
+          onClick = onOpenHistory,
+          shape = RoundedCornerShape(12.dp),
+          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldBright),
+          modifier = Modifier.minimumInteractiveComponentSize().testTag("open_my_history_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.History,
+            contentDescription = stringResource(R.string.cd_bet_history),
+            modifier = Modifier.size(16.dp),
+          )
+          Spacer(modifier = Modifier.width(4.dp))
+          Text(
+            text = strings.myHistoryButton,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+          )
         }
       }
     }

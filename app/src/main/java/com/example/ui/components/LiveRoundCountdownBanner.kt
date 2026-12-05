@@ -67,6 +67,7 @@ import java.util.Locale
 fun LiveRoundCountdownBanner(
   currentRoundNumber: Long,
   roundSecondsRemaining: Int,
+  roundDurationSeconds: Int = RouletteRules.DEFAULT_ROUND_DURATION_SECONDS,
   resultHoldSecondsRemaining: Int,
   isSpinning: Boolean,
   isLast5SecondsLocked: Boolean,
@@ -108,6 +109,7 @@ fun LiveRoundCountdownBanner(
       else -> RoyalGold.copy(alpha = 0.72f)
     }
 
+  val safeRoundDuration = roundDurationSeconds.coerceIn(10, 300).toFloat()
   val targetProgress =
     when {
       isSpinning -> 1f
@@ -115,7 +117,7 @@ fun LiveRoundCountdownBanner(
         (resultHoldSecondsRemaining.toFloat() / RouletteRules.RESULT_BANNER_HOLD_SECONDS.toFloat())
           .coerceIn(0f, 1f)
       else ->
-        (roundSecondsRemaining.toFloat() / RouletteRules.DEFAULT_ROUND_DURATION_SECONDS.toFloat())
+        (roundSecondsRemaining.toFloat() / safeRoundDuration)
           .coerceIn(0f, 1f)
     }
   val animatedProgress by

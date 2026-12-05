@@ -10,4 +10,8 @@
     <string name="cd_lock_admin">Lock and log out of admin panel</string>
     <string name="cd_toggle_password_visibility">Toggle password visibility</string>
     <string name="cd_dismiss_apk_popup">Dismiss APK download popup</string>
+    <string name="cd_repeat_last_bet">Repeat previous round bets</string>
+    <string name="cd_bet_history">Open my bet history and wallet transactions</string>
+    <string name="cd_reconnect_banner">Connection offline status banner</string>
+    <string name="cd_announcement_ticker">Live admin announcement notice</string>
 </resources>

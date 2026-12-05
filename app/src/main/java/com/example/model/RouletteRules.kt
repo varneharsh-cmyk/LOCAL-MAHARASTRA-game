@@ -73,6 +73,90 @@ data class UserStatusCounts(
   val offlineUsers: Int = 0,
 )
 
+enum class SessionBetStatus {
+  PENDING,
+  WON,
+  LOST,
+}
+
+data class SessionBetRecord(
+  val betId: String,
+  val sessionId: String,
+  val playerId: String,
+  val playerName: String,
+  val roundNumber: Long,
+  val selectedLabel: String,
+  val selectedNumber: Int? = null,
+  val betType: String = "number",
+  val betAmount: Long,
+  val status: SessionBetStatus = SessionBetStatus.PENDING,
+  val winAmount: Long = 0L,
+  val winningNumber: Int? = null,
+  val placedAtMs: Long,
+  val settledAtMs: Long? = null,
+)
+
+data class SessionBetTotals(
+  val totalBet: Long = 0L,
+  val totalWon: Long = 0L,
+  val pendingCount: Int = 0,
+  val settledCount: Int = 0,
+) {
+  val netProfitLoss: Long
+    get() = totalWon - totalBet
+}
+
+data class LastRoundBetSnapshot(
+  val numberBets: Map<Int, Long> = emptyMap(),
+  val evenBet: Long = 0L,
+  val oddBet: Long = 0L,
+  val redBet: Long = 0L,
+  val blackBet: Long = 0L,
+  val rangeBets: Map<RangeGroup, Long> = emptyMap(),
+) {
+  val totalStake: Long
+    get() =
+      numberBets.values.sum() +
+        evenBet +
+        oddBet +
+        redBet +
+        blackBet +
+        rangeBets.values.sum()
+
+  val isNotEmpty: Boolean
+    get() = totalStake > 0L
+}
+
+enum class WalletTxType {
+  DEPOSIT,
+  WITHDRAW,
+  BET,
+  WIN,
+}
+
+data class WalletTransactionRecord(
+  val txId: String,
+  val type: WalletTxType,
+  val amount: Long,
+  val balanceAfter: Long,
+  val note: String,
+  val timestampMs: Long,
+)
+
+enum class BetValidationRejection {
+  ACCOUNT_BLOCKED,
+  MAINTENANCE_ACTIVE,
+  ROUND_LOCKED_OR_SPINNING,
+  DOUBLE_TAP_COOLDOWN,
+  INVALID_AMOUNT,
+  INSUFFICIENT_BALANCE,
+}
+
+data class BetPlacementValidationResult(
+  val isAllowed: Boolean,
+  val rejection: BetValidationRejection? = null,
+)
+
 object RouletteRules {
   const val STARTING_BALANCE = 0L
   const val DEFAULT_ROUND_DURATION_SECONDS = 30
@@ -88,10 +172,12 @@ object RouletteRules {
   const val MAX_HISTORY_SIZE = 20
   const val POCKET_COUNT = 37
 
+  const val BET_TAP_COOLDOWN_MS = 85L
+
   val RED_NUMBERS: Set<Int> =
     setOf(1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36)
 
-  val CHIP_DENOMINATIONS = listOf(2L, 10L, 20L, 50L, 100L, 500L)
+  val CHIP_DENOMINATIONS = listOf(2L, 10L, 50L, 100L, 500L, 1000L)
 
   // Pockets ordered sequentially 0..36 with standard European RED/BLACK color coding
   val WHEEL_NUMBERS: List<Int> = (0..36).toList()
@@ -227,6 +313,29 @@ object RouletteRules {
     )
   }
 
+  fun computeAutoExcludedNumbers(pendingNumberExposures: Map<Int, Long>): List<Int> =
+    (0..36).filter { (pendingNumberExposures[it] ?: 0L) > 0L }
+
+  fun pickAutoWinningNumber(
+    pendingNumberExposures: Map<Int, Long>,
+    forcedWinningNumber: Int? = null,
+    randomIndex: (Int) -> Int,
+  ): Int {
+    if (forcedWinningNumber != null && forcedWinningNumber in 0..36) {
+      return forcedWinningNumber
+    }
+    val excludedSet = computeAutoExcludedNumbers(pendingNumberExposures).toSet()
+    val unbetPool = (0..36).filter { it !in excludedSet }
+    if (unbetPool.isNotEmpty()) {
+      val idx = randomIndex(unbetPool.size).coerceIn(0, unbetPool.lastIndex)
+      return unbetPool[idx]
+    }
+    val minExposure = (0..36).minOf { pendingNumberExposures[it] ?: 0L }
+    val lowestPool = (0..36).filter { (pendingNumberExposures[it] ?: 0L) == minExposure }
+    val idx = randomIndex(lowestPool.size).coerceIn(0, lowestPool.lastIndex)
+    return lowestPool[idx]
+  }
+
   fun computePastResultsStats(history: List<Int>): PastResultsStats {
     val recent = history.filter { it in 0..36 }.take(MAX_HISTORY_SIZE)
     if (recent.isEmpty()) return PastResultsStats()
@@ -340,5 +449,254 @@ object RouletteRules {
     }
   }
 
-  fun formatRupees(amount: Long): String = "₹${indianFormatter.format(amount)}"
+  fun generateSessionId(playerId: String, nowEpochMs: Long, suffix: String = ""): String {
+    val cleanPid = playerId.trim().replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "player" }.take(32)
+    val cleanSuffix = suffix.trim().replace(Regex("[^a-zA-Z0-9]"), "").ifBlank { "app" }
+    return "sess_${cleanPid}_${nowEpochMs}_$cleanSuffix"
+  }
+
+  fun buildPendingSessionBetsForRound(
+    sessionId: String,
+    playerId: String,
+    playerName: String,
+    roundNumber: Long,
+    numberBets: Map<Int, Long>,
+    evenBet: Long,
+    oddBet: Long,
+    redBet: Long,
+    blackBet: Long,
+    rangeBets: Map<RangeGroup, Long>,
+    placedAtTimesMs: MutableMap<String, Long>,
+    nowEpochMs: Long,
+  ): List<SessionBetRecord> {
+    if (sessionId.isBlank()) return emptyList()
+    val entries = mutableListOf<SessionBetRecord>()
+
+    fun recordTime(key: String): Long = placedAtTimesMs.getOrPut(key) { nowEpochMs }
+
+    numberBets.entries
+      .filter { it.key in 0..36 && it.value > 0L }
+      .sortedBy { it.key }
+      .forEach { (num, amt) ->
+        val betKey = "r${roundNumber}_num_$num"
+        entries.add(
+          SessionBetRecord(
+            betId = betKey,
+            sessionId = sessionId,
+            playerId = playerId,
+            playerName = playerName,
+            roundNumber = roundNumber,
+            selectedLabel = "#$num",
+            selectedNumber = num,
+            betType = "number",
+            betAmount = amt,
+            status = SessionBetStatus.PENDING,
+            winAmount = 0L,
+            placedAtMs = recordTime(betKey),
+          )
+        )
+      }
+
+    if (evenBet > 0L) {
+      val betKey = "r${roundNumber}_out_even"
+      entries.add(
+        SessionBetRecord(
+          betId = betKey,
+          sessionId = sessionId,
+          playerId = playerId,
+          playerName = playerName,
+          roundNumber = roundNumber,
+          selectedLabel = "EVEN",
+          selectedNumber = null,
+          betType = "even",
+          betAmount = evenBet,
+          status = SessionBetStatus.PENDING,
+          placedAtMs = recordTime(betKey),
+        )
+      )
+    }
+    if (oddBet > 0L) {
+      val betKey = "r${roundNumber}_out_odd"
+      entries.add(
+        SessionBetRecord(
+          betId = betKey,
+          sessionId = sessionId,
+          playerId = playerId,
+          playerName = playerName,
+          roundNumber = roundNumber,
+          selectedLabel = "ODD",
+          selectedNumber = null,
+          betType = "odd",
+          betAmount = oddBet,
+          status = SessionBetStatus.PENDING,
+          placedAtMs = recordTime(betKey),
+        )
+      )
+    }
+    if (redBet > 0L) {
+      val betKey = "r${roundNumber}_out_red"
+      entries.add(
+        SessionBetRecord(
+          betId = betKey,
+          sessionId = sessionId,
+          playerId = playerId,
+          playerName = playerName,
+          roundNumber = roundNumber,
+          selectedLabel = "RED",
+          selectedNumber = null,
+          betType = "red",
+          betAmount = redBet,
+          status = SessionBetStatus.PENDING,
+          placedAtMs = recordTime(betKey),
+        )
+      )
+    }
+    if (blackBet > 0L) {
+      val betKey = "r${roundNumber}_out_black"
+      entries.add(
+        SessionBetRecord(
+          betId = betKey,
+          sessionId = sessionId,
+          playerId = playerId,
+          playerName = playerName,
+          roundNumber = roundNumber,
+          selectedLabel = "BLACK",
+          selectedNumber = null,
+          betType = "black",
+          betAmount = blackBet,
+          status = SessionBetStatus.PENDING,
+          placedAtMs = recordTime(betKey),
+        )
+      )
+    }
+    rangeBets.entries
+      .filter { it.value > 0L }
+      .sortedBy { it.key.ordinal }
+      .forEach { (group, amt) ->
+        val (typeKey, label) =
+          when (group) {
+            RangeGroup.PART_1 -> "range_1_12" to "1–12"
+            RangeGroup.PART_2 -> "range_13_24" to "13–24"
+            RangeGroup.PART_3 -> "range_25_36" to "25–36"
+          }
+        val betKey = "r${roundNumber}_out_$typeKey"
+        entries.add(
+          SessionBetRecord(
+            betId = betKey,
+            sessionId = sessionId,
+            playerId = playerId,
+            playerName = playerName,
+            roundNumber = roundNumber,
+            selectedLabel = label,
+            selectedNumber = null,
+            betType = typeKey,
+            betAmount = amt,
+            status = SessionBetStatus.PENDING,
+            placedAtMs = recordTime(betKey),
+          )
+        )
+      }
+
+    // Remove timestamps for cleared/undone bets of this round
+    val activeKeys = entries.map { it.betId }.toSet()
+    placedAtTimesMs.keys.removeAll { it.startsWith("r${roundNumber}_") && it !in activeKeys }
+    return entries
+  }
+
+  fun settleSessionBetsForRound(
+    existingSessionBets: List<SessionBetRecord>,
+    roundNumber: Long,
+    winningNumber: Int,
+    settledAtMs: Long,
+  ): List<SessionBetRecord> {
+    return existingSessionBets.map { bet ->
+      if (bet.roundNumber != roundNumber || bet.status != SessionBetStatus.PENDING) {
+        bet
+      } else {
+        val winAmount =
+          when (bet.betType) {
+            "number" ->
+              if (bet.selectedNumber == winningNumber) bet.betAmount * SINGLE_NUMBER_MULTIPLIER
+              else 0L
+            "even" ->
+              if (parityFor(winningNumber) == ParityType.EVEN) bet.betAmount * EVEN_ODD_MULTIPLIER
+              else 0L
+            "odd" ->
+              if (parityFor(winningNumber) == ParityType.ODD) bet.betAmount * EVEN_ODD_MULTIPLIER
+              else 0L
+            "red" ->
+              if (tileColorFor(winningNumber) == TileColor.RED) bet.betAmount * COLOR_MULTIPLIER
+              else 0L
+            "black" ->
+              if (tileColorFor(winningNumber) == TileColor.SLATE) bet.betAmount * COLOR_MULTIPLIER
+              else 0L
+            "range_1_12" ->
+              if (rangeGroupFor(winningNumber) == RangeGroup.PART_1) bet.betAmount * RANGE_GROUP_MULTIPLIER
+              else 0L
+            "range_13_24" ->
+              if (rangeGroupFor(winningNumber) == RangeGroup.PART_2) bet.betAmount * RANGE_GROUP_MULTIPLIER
+              else 0L
+            "range_25_36" ->
+              if (rangeGroupFor(winningNumber) == RangeGroup.PART_3) bet.betAmount * RANGE_GROUP_MULTIPLIER
+              else 0L
+            else -> 0L
+          }
+        bet.copy(
+          status = if (winAmount > 0L) SessionBetStatus.WON else SessionBetStatus.LOST,
+          winAmount = winAmount,
+          winningNumber = winningNumber,
+          settledAtMs = settledAtMs,
+        )
+      }
+    }
+  }
+
+  fun computeSessionBetTotals(bets: List<SessionBetRecord>): SessionBetTotals {
+    val totalBet = bets.sumOf { it.betAmount.coerceAtLeast(0L) }
+    val totalWon = bets.sumOf { it.winAmount.coerceAtLeast(0L) }
+    val pending = bets.count { it.status == SessionBetStatus.PENDING }
+    val settled = (bets.size - pending).coerceAtLeast(0)
+    return SessionBetTotals(
+      totalBet = totalBet,
+      totalWon = totalWon,
+      pendingCount = pending,
+      settledCount = settled,
+    )
+  }
+
+  fun validateBetPlacement(
+    stakeToAdd: Long,
+    currentBalance: Long,
+    secondsRemaining: Int,
+    isSpinning: Boolean,
+    isResultHold: Boolean,
+    isMaintenanceActive: Boolean,
+    isAccountBlocked: Boolean,
+    msSinceLastTap: Long,
+  ): BetPlacementValidationResult {
+    if (isAccountBlocked) {
+      return BetPlacementValidationResult(false, BetValidationRejection.ACCOUNT_BLOCKED)
+    }
+    if (isMaintenanceActive) {
+      return BetPlacementValidationResult(false, BetValidationRejection.MAINTENANCE_ACTIVE)
+    }
+    if (isSpinning || isResultHold || secondsRemaining <= BETTING_LOCK_THRESHOLD_SECONDS) {
+      return BetPlacementValidationResult(false, BetValidationRejection.ROUND_LOCKED_OR_SPINNING)
+    }
+    if (msSinceLastTap in 0L until BET_TAP_COOLDOWN_MS) {
+      return BetPlacementValidationResult(false, BetValidationRejection.DOUBLE_TAP_COOLDOWN)
+    }
+    if (stakeToAdd <= 0L) {
+      return BetPlacementValidationResult(false, BetValidationRejection.INVALID_AMOUNT)
+    }
+    if (stakeToAdd > currentBalance || currentBalance <= 0L) {
+      return BetPlacementValidationResult(false, BetValidationRejection.INSUFFICIENT_BALANCE)
+    }
+    return BetPlacementValidationResult(true, null)
+  }
+
+  fun formatRupees(amount: Long): String {
+    return if (amount < 0L) "-₹${indianFormatter.format(-amount)}"
+    else "₹${indianFormatter.format(amount)}"
+  }
 }

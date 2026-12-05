@@ -26,6 +26,7 @@ class CasinoSoundEngine {
 
   private val chipClickPcm: ShortArray by lazy { synthesizeChipClick() }
   private val wheelTickPcm: ShortArray by lazy { synthesizeWheelTick() }
+  private val timerTickPcm: ShortArray by lazy { synthesizeTimerTick() }
   private val spinStartPcm: ShortArray by lazy { synthesizeSpinStart() }
   private val winFanfarePcm: ShortArray by lazy { synthesizeWinFanfare(big = false) }
   private val bigWinFanfarePcm: ShortArray by lazy { synthesizeWinFanfare(big = true) }
@@ -37,6 +38,10 @@ class CasinoSoundEngine {
 
   fun playWheelTick() {
     playAsync(wheelTickPcm, volume = 0.55f)
+  }
+
+  fun playTimerTick() {
+    playAsync(timerTickPcm, volume = 0.72f)
   }
 
   fun playSpinStart() {
@@ -113,6 +118,17 @@ class CasinoSoundEngine {
     }
   }
 
+  private fun synthesizeTimerTick(): ShortArray {
+    val durationSec = 0.06
+    val count = (sampleRate * durationSec).toInt()
+    return ShortArray(count) { i ->
+      val t = i.toDouble() / sampleRate
+      val env = exp(-t * 58.0) * (1.0 - exp(-t * 220.0))
+      val s = sin(2.0 * PI * 1480.0 * t) * 0.72 + sin(2.0 * PI * 2960.0 * t) * 0.28
+      (s * env * Short.MAX_VALUE * 0.8).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    }
+  }
+
   private fun synthesizeSpinStart(): ShortArray {
     val durationSec = 0.24
     val count = (sampleRate * durationSec).toInt()
@@ -127,10 +143,10 @@ class CasinoSoundEngine {
 
   private fun synthesizeWinFanfare(big: Boolean): ShortArray {
     val notes =
-      if (big) doubleArrayOf(523.25, 659.25, 783.99, 1046.50, 1318.51)
-      else doubleArrayOf(523.25, 659.25, 783.99, 1046.50)
-    val noteDur = if (big) 0.11 else 0.095
-    val tailDur = 0.32
+      if (big) doubleArrayOf(523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98)
+      else doubleArrayOf(523.25, 659.25, 783.99, 1046.50, 1318.51)
+    val noteDur = if (big) 0.10 else 0.09
+    val tailDur = 0.36
     val totalSamples = (sampleRate * (notes.size * noteDur + tailDur)).toInt()
     val buffer = DoubleArray(totalSamples)
 
@@ -141,9 +157,12 @@ class CasinoSoundEngine {
         val pos = startSample + j
         if (pos >= totalSamples) break
         val t = j.toDouble() / sampleRate
-        val env = exp(-t * 5.2) * (1.0 - exp(-t * 140.0))
-        val wave = sin(2.0 * PI * freq * t) * 0.7 + sin(2.0 * PI * freq * 2.0 * t) * 0.2
-        buffer[pos] += wave * env * 0.45
+        val env = exp(-t * 5.0) * (1.0 - exp(-t * 160.0))
+        val wave =
+          sin(2.0 * PI * freq * t) * 0.65 +
+            sin(2.0 * PI * freq * 2.0 * t) * 0.22 +
+            sin(2.0 * PI * freq * 3.0 * t) * 0.10
+        buffer[pos] += wave * env * 0.48
       }
     }
 

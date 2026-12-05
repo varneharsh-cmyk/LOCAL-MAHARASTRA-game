@@ -244,4 +244,169 @@ class RouletteRulesTest {
     assertEquals("2m ago", RouletteRules.formatLastSeenRelative(now - 125_000L, now))
     assertEquals("3h ago", RouletteRules.formatLastSeenRelative(now - 10_800_000L, now))
   }
+
+  @Test
+  fun pickAutoWinningNumber_excludesUserFollowedNumbers_andRespectsAdminOverride() {
+    val userFollowedExposures = mapOf(7 to 500L, 14 to 200L, 21 to 100L, 35 to 300L)
+    val excluded = RouletteRules.computeAutoExcludedNumbers(userFollowedExposures)
+    assertEquals(listOf(7, 14, 21, 35), excluded)
+
+    // Pick across every index in remaining unbet pool — none of 7, 14, 21, 35 may ever be chosen
+    val poolSize = 37 - excluded.size
+    for (idx in 0 until poolSize) {
+      val picked =
+        RouletteRules.pickAutoWinningNumber(
+          pendingNumberExposures = userFollowedExposures,
+          forcedWinningNumber = null,
+          randomIndex = { idx },
+        )
+      assertEquals(false, picked in excluded)
+    }
+
+    // Admin forced override bypasses the exclusion filter even if users bet on #14
+    val forced =
+      RouletteRules.pickAutoWinningNumber(
+        pendingNumberExposures = userFollowedExposures,
+        forcedWinningNumber = 14,
+        randomIndex = { 0 },
+      )
+    assertEquals(14, forced)
+
+    // When all 37 numbers have bets, pick strictly among the lowest-exposure numbers
+    val fullBoardExposures =
+      (0..36).associateWith { num -> if (num == 19 || num == 28) 10L else 500L }
+    assertEquals(
+      19,
+      RouletteRules.pickAutoWinningNumber(fullBoardExposures, null) { 0 },
+    )
+    assertEquals(
+      28,
+      RouletteRules.pickAutoWinningNumber(fullBoardExposures, null) { 1 },
+    )
+  }
+
+  @Test
+  fun sessionBetHistory_tracksPendingAndSettlesWinsAndLosses() {
+    val placedMap = mutableMapOf<String, Long>()
+    val now = 1_700_000_000_000L
+    val sessionId = RouletteRules.generateSessionId("rahul_99", now, "4321")
+    val round1Pending =
+      RouletteRules.buildPendingSessionBetsForRound(
+        sessionId = sessionId,
+        playerId = "rahul_99",
+        playerName = "Rahul",
+        roundNumber = 1L,
+        numberBets = mapOf(17 to 100L, 8 to 50L),
+        evenBet = 0L,
+        oddBet = 40L,
+        redBet = 0L,
+        blackBet = 0L,
+        rangeBets = emptyMap(),
+        placedAtTimesMs = placedMap,
+        nowEpochMs = now,
+      )
+    assertEquals(3, round1Pending.size)
+    assertEquals(190L, RouletteRules.computeSessionBetTotals(round1Pending).totalBet)
+    assertEquals(3, RouletteRules.computeSessionBetTotals(round1Pending).pendingCount)
+
+    // Round 1 settles with #17 (ODD)
+    val settledR1 =
+      RouletteRules.settleSessionBetsForRound(
+        existingSessionBets = round1Pending,
+        roundNumber = 1L,
+        winningNumber = 17,
+        settledAtMs = now + 30_000L,
+      )
+    val totalsAfterR1 = RouletteRules.computeSessionBetTotals(settledR1)
+    assertEquals(190L, totalsAfterR1.totalBet)
+    assertEquals(3580L, totalsAfterR1.totalWon) // 100*35 + 40*2 = 3580
+    assertEquals(0, totalsAfterR1.pendingCount)
+    assertEquals(3, totalsAfterR1.settledCount)
+    assertEquals(3390L, totalsAfterR1.netProfitLoss)
+
+    // Place a Round 2 pending bet alongside settled Round 1 bets
+    val r2PlacedMap = mutableMapOf<String, Long>()
+    val round2Pending =
+      RouletteRules.buildPendingSessionBetsForRound(
+        sessionId = sessionId,
+        playerId = "rahul_99",
+        playerName = "Rahul",
+        roundNumber = 2L,
+        numberBets = mapOf(5 to 10L),
+        evenBet = 0L,
+        oddBet = 0L,
+        redBet = 0L,
+        blackBet = 0L,
+        rangeBets = emptyMap(),
+        placedAtTimesMs = r2PlacedMap,
+        nowEpochMs = now + 40_000L,
+      )
+    val combined = round2Pending + settledR1
+    val totalsCombined = RouletteRules.computeSessionBetTotals(combined)
+    assertEquals(200L, totalsCombined.totalBet)
+    assertEquals(3580L, totalsCombined.totalWon)
+    assertEquals(1, totalsCombined.pendingCount)
+    assertEquals(3, totalsCombined.settledCount)
+  }
+
+  @Test
+  fun quickChipDenominations_include1000AndLastRoundSnapshotTotals() {
+    assertEquals(listOf(2L, 10L, 50L, 100L, 500L, 1000L), RouletteRules.CHIP_DENOMINATIONS)
+    val snapshot =
+      com.example.model.LastRoundBetSnapshot(
+        numberBets = mapOf(7 to 100L, 18 to 50L),
+        evenBet = 50L,
+        redBet = 100L,
+        rangeBets = mapOf(RangeGroup.PART_1 to 200L),
+      )
+    assertEquals(true, snapshot.isNotEmpty)
+    assertEquals(500L, snapshot.totalStake)
+    assertEquals(false, com.example.model.LastRoundBetSnapshot().isNotEmpty)
+  }
+
+  @Test
+  fun validateBetPlacement_enforcesAntiCheatAndTimerLocks() {
+    val ok =
+      RouletteRules.validateBetPlacement(
+        stakeToAdd = 100L,
+        currentBalance = 500L,
+        secondsRemaining = 12,
+        isSpinning = false,
+        isResultHold = false,
+        isMaintenanceActive = false,
+        isAccountBlocked = false,
+        msSinceLastTap = 200L,
+      )
+    assertEquals(true, ok.isAllowed)
+    assertNull(ok.rejection)
+
+    assertEquals(
+      com.example.model.BetValidationRejection.ACCOUNT_BLOCKED,
+      RouletteRules.validateBetPlacement(100L, 500L, 12, false, false, false, true, 200L).rejection,
+    )
+    assertEquals(
+      com.example.model.BetValidationRejection.MAINTENANCE_ACTIVE,
+      RouletteRules.validateBetPlacement(100L, 500L, 12, false, false, true, false, 200L).rejection,
+    )
+    assertEquals(
+      com.example.model.BetValidationRejection.ROUND_LOCKED_OR_SPINNING,
+      RouletteRules.validateBetPlacement(100L, 500L, 5, false, false, false, false, 200L).rejection,
+    )
+    assertEquals(
+      com.example.model.BetValidationRejection.ROUND_LOCKED_OR_SPINNING,
+      RouletteRules.validateBetPlacement(100L, 500L, 20, true, false, false, false, 200L).rejection,
+    )
+    assertEquals(
+      com.example.model.BetValidationRejection.DOUBLE_TAP_COOLDOWN,
+      RouletteRules.validateBetPlacement(100L, 500L, 12, false, false, false, false, 40L).rejection,
+    )
+    assertEquals(
+      com.example.model.BetValidationRejection.INSUFFICIENT_BALANCE,
+      RouletteRules.validateBetPlacement(600L, 500L, 12, false, false, false, false, 200L).rejection,
+    )
+    assertEquals(
+      com.example.model.BetValidationRejection.INVALID_AMOUNT,
+      RouletteRules.validateBetPlacement(0L, 500L, 12, false, false, false, false, 200L).rejection,
+    )
+  }
 }

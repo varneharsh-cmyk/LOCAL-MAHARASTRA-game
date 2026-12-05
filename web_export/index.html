@@ -49,8 +49,9 @@
     .btn {
       border: none; border-radius: 10px; padding: 10px 14px; font-weight: 800; cursor: pointer;
       font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
-      gap: 6px; text-decoration: none;
+      gap: 6px; text-decoration: none; transition: transform 0.1s ease, box-shadow 0.15s ease;
     }
+    .btn:active, .chip-btn:active, .num-tile:active, .outside-btn:active, .zero-tile:active { transform: scale(0.94); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-gold { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #0b0e0d; }
     .btn-green { background: #16a34a; color: #fff; }
@@ -60,19 +61,56 @@
       width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--elevated); color: var(--cream); padding: 10px 12px; font-size: 14px;
     }
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .brand h1 { font-size: 20px; color: var(--gold-bright); letter-spacing: 1px; }
+    .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+    .brand h1 { font-size: 19px; color: var(--gold-bright); letter-spacing: 1px; }
     .brand p { font-size: 12px; color: var(--muted); }
     .timer-banner {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      display: flex; flex-direction: column; gap: 8px;
       padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--gold);
       background: linear-gradient(90deg, var(--emerald), var(--velvet));
     }
     .timer-banner.locked { border-color: #ef4444; background: linear-gradient(90deg, #450a0a, var(--velvet)); }
+    .timer-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
     .timer-digits { font-family: monospace; font-size: 28px; font-weight: 900; color: var(--gold-bright); }
+    .timer-banner.locked .timer-digits { color: #fca5a5; }
+    .countdown-progress-track {
+      width: 100%; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden;
+    }
+    .countdown-progress-fill {
+      height: 100%; width: 100%; border-radius: 999px;
+      background: linear-gradient(90deg, #22c55e, var(--gold-bright));
+      transition: width 0.35s linear, background 0.2s ease;
+    }
+    .countdown-progress-fill.locked { background: linear-gradient(90deg, #ef4444, #f87171); }
+    .reconnect-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; border-radius: 12px; background: rgba(185, 28, 28, 0.3);
+      border: 1.5px solid #ef4444; color: #fee2e2; font-size: 12px; font-weight: 800;
+    }
+    .announcement-ticker {
+      display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px;
+      background: linear-gradient(90deg, rgba(212,175,55,0.22), rgba(15,61,46,0.65));
+      border: 1px solid var(--gold); color: var(--gold-bright); font-size: 12px; font-weight: 800;
+      overflow: hidden;
+    }
+    .announcement-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    .top10-card {
+      background: var(--velvet); border: 1px solid var(--border); border-radius: 14px;
+      padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
+    }
     .wallet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .wallet-amount { font-family: monospace; font-size: 24px; font-weight: 900; color: var(--gold-bright); }
-    .history-strip { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0; }
+    .points-summary-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px;
+    }
+    .pts-pill {
+      background: var(--elevated); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px; text-align: center;
+    }
+    .pts-pill-label { font-size: 11px; color: var(--muted); }
+    .pts-pill-val { font-family: monospace; font-size: 14px; font-weight: 900; margin-top: 2px; }
+    .points-action-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .history-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
     .ball {
       min-width: 32px; height: 32px; border-radius: 50%; display: inline-flex;
       align-items: center; justify-content: center; font-weight: 800; font-size: 12px;
@@ -88,19 +126,21 @@
     .chip-btn {
       min-height: 44px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer;
+      font-size: 12px; transition: transform 0.1s ease;
     }
-    .chip-btn.active { background: var(--gold-bright); color: #0b0e0d; border-color: #fff; }
+    .chip-btn.active { background: var(--gold-bright); color: #0b0e0d; border-color: #fff; box-shadow: 0 0 10px rgba(247,215,116,0.45); }
     .custom-chip-row { display: flex; gap: 8px; margin-top: 8px; }
     .zero-tile {
       width: 100%; min-height: 46px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.3);
       background: var(--green-tile); color: #fff; font-weight: 900; font-size: 16px;
       display: flex; align-items: center; justify-content: space-between; padding: 0 14px; cursor: pointer;
+      transition: transform 0.1s ease;
     }
     .board-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 6px; }
     .num-tile {
       min-height: 50px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.22);
       color: #fff; font-weight: 800; cursor: pointer; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; padding: 4px 2px;
+      align-items: center; justify-content: center; padding: 4px 2px; transition: transform 0.1s ease;
     }
     .num-tile.red { background: var(--red); }
     .num-tile.black { background: var(--black-tile); }
@@ -111,6 +151,7 @@
       min-height: 50px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer;
       display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px;
+      transition: transform 0.1s ease;
     }
     .outside-btn.red-btn { background: #7f1d1d; }
     .outside-btn.black-btn { background: #111827; }
@@ -124,7 +165,14 @@
       position: fixed; inset: 0; z-index: 50; background: rgba(6, 9, 8, 0.94);
       display: flex; align-items: center; justify-content: center; padding: 20px;
     }
-    .modal-card { max-width: 440px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+    .modal-card { max-width: 460px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+    .history-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .history-list { max-height: 52vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+    .history-row {
+      background: var(--elevated); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      font-size: 12px;
+    }
     .notice {
       padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
       background: rgba(185, 28, 28, 0.25); border: 1px solid #ef4444; color: #fecaca;
@@ -140,23 +188,22 @@
         <div class="apk-banner-title">📲 Download Official LOCAL MAHARASHTRA App</div>
         <div class="apk-badge" id="apkVersionBadge">Version: v3.0 - Latest</div>
       </div>
-      <a id="apkDownloadBtn" class="btn btn-green" href="#" download="Local_Maharashtra_Latest.apk">DOWNLOAD APK NOW</a>
+      <a id="apkDownloadBtn" class="btn btn-green" href="./Local_Maharashtra.apk" download="Local_Maharashtra_Latest.apk">DOWNLOAD APK NOW</a>
     </div>
 
-    <!-- Prominent Native PWA Download Game Card -->
+    <!-- Prominent Direct APK / App Download Card -->
     <div class="card" id="pwaInstallCard" style="background:linear-gradient(135deg, #0b3b27, #17221d); border:2px solid var(--gold-bright); box-shadow:0 0 18px rgba(247, 215, 116, 0.22); display:flex; flex-direction:column; gap:8px;">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
         <div style="flex:1; min-width:190px;">
-          <div style="font-size:15px; font-weight:900; color:var(--gold-bright);">📲 Install LOCAL MAHARASHTRA App</div>
+          <div style="font-size:15px; font-weight:900; color:var(--gold-bright);">📲 Download LOCAL MAHARASHTRA App</div>
           <div id="pwaInstallSubtitle" style="font-size:12px; color:var(--cream); opacity:0.9; margin-top:2px;">
-            Install directly on your phone — no external APK needed!
+            Tap to download the latest Android APK directly to your phone!
           </div>
         </div>
-        <button id="pwaInstallBtn" class="btn btn-gold" style="min-width:190px; font-size:14px; box-shadow:0 4px 14px rgba(212,175,55,0.45);">📲 Download Game</button>
+        <a id="pwaInstallBtn" class="btn btn-gold" href="./Local_Maharashtra.apk" download="Local_Maharashtra_Latest.apk" style="min-width:190px; font-size:14px; box-shadow:0 4px 14px rgba(212,175,55,0.45);">⬇️ Download Game APK</a>
       </div>
       <div id="pwaInstallStatus" class="notice ok hidden"></div>
     </div>
-
 
     <!-- Player ID & Password Only Login Screen (NO Sign-Up, NO Demo, NO Admin links) -->
     <div id="loginView" class="card" style="max-width:460px; margin:12px auto; width:100%; display:flex; flex-direction:column; gap:12px;">
@@ -168,7 +215,7 @@
       <input id="loginUserId" class="input" type="text" placeholder="User ID Name" />
       <input id="loginPassword" class="input" type="password" placeholder="Password" />
       <button id="loginBtn" class="btn btn-gold" style="width:100%;">LOGIN TO PLAY</button>
-      <button id="loginDownloadGameBtn" class="btn btn-green" style="width:100%; font-size:14px;">📲 Download Game (Install App)</button>
+      <a id="loginDownloadGameBtn" class="btn btn-green" href="./Local_Maharashtra.apk" download="Local_Maharashtra_Latest.apk" style="width:100%; font-size:14px;">⬇️ Download Game APK</a>
       <p style="font-size:12px; color:var(--muted); text-align:center;">
         New accounts cannot be created here. Please contact Admin to get your User ID and Password.
       </p>
@@ -176,32 +223,85 @@
 
     <!-- Player Game View -->
     <div id="gameView" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+      <!-- Auto-Reconnect Banner -->
+      <div id="reconnectBanner" class="reconnect-banner hidden" role="alert">
+        <span id="reconnectMessage">⚠️ Connection interrupted — Reconnecting & syncing wallet…</span>
+        <button id="retrySyncBtn" class="btn btn-gold" style="min-height:36px; padding:6px 10px; font-size:12px;">Retry Sync</button>
+      </div>
+
+      <!-- Live Announcement Ticker Banner -->
+      <div id="announcementBanner" class="announcement-ticker hidden" role="status">
+        <span>📢</span>
+        <span id="announcementText" class="announcement-text"></span>
+      </div>
+
       <div class="card">
         <div class="header">
           <div class="brand">
             <h1>LOCAL MAHARASHTRA</h1>
             <p id="activePlayerSubtitle">Player: —</p>
           </div>
-          <button id="logoutBtn" class="btn btn-dark">Logout</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <button id="soundToggleBtn" class="btn btn-dark" title="Toggle Sound & Haptics" style="min-height:40px; padding:6px 10px;">🔊 Sound</button>
+            <button id="openHistoryBtn" class="btn btn-dark" style="min-height:40px; padding:6px 10px;">📜 History</button>
+            <button id="logoutBtn" class="btn btn-dark" style="min-height:40px; padding:6px 10px;">Logout</button>
+          </div>
         </div>
+      </div>
+
+      <!-- Top Live Last 10 Results Strip -->
+      <div class="top10-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:12px; color:var(--gold-bright);">🎯 Live Last 10 Results</strong>
+          <span style="font-size:11px; color:var(--muted);">Real-Time</span>
+        </div>
+        <div id="topLast10Strip" class="history-strip"></div>
       </div>
 
       <div id="timerBanner" class="timer-banner">
-        <div>
-          <div id="roundBadge" style="font-size:12px; color:var(--muted); font-weight:800;">Round #1 • 24/7 AUTO</div>
-          <div id="timerPhaseText" style="font-size:14px; font-weight:800; color:var(--cream);">PLACE YOUR BETS</div>
+        <div class="timer-top">
+          <div>
+            <div id="roundBadge" style="font-size:12px; color:var(--muted); font-weight:800;">Round #1 • 24/7 AUTO</div>
+            <div id="timerPhaseText" style="font-size:14px; font-weight:800; color:var(--cream);">PLACE YOUR BETS</div>
+          </div>
+          <div id="timerDigits" class="timer-digits">30s</div>
         </div>
-        <div id="timerDigits" class="timer-digits">30s</div>
+        <div class="countdown-progress-track">
+          <div id="countdownProgressBar" class="countdown-progress-fill"></div>
+        </div>
       </div>
 
+      <!-- Virtual Points Wallet & Live Real-Time Sync Card -->
       <div class="card">
         <div class="wallet-row">
           <div>
-            <div style="font-size:12px; color:var(--muted);">Live Admin-Controlled Wallet</div>
-            <div class="wallet-amount" id="walletBalanceText">₹0</div>
+            <div style="font-size:12px; color:var(--muted);">Available Points (After Active Bets)</div>
+            <div class="wallet-amount" id="walletBalanceText">0 Pts</div>
           </div>
-          <div style="font-size:12px; color:var(--muted);" id="cloudBalanceTag">Synced Balance: ₹0</div>
+          <div style="font-size:12px; color:var(--gold-bright); font-weight:800;" id="cloudBalanceTag">Live Points: 0 Pts</div>
         </div>
+
+        <div class="points-summary-grid">
+          <div class="pts-pill">
+            <div class="pts-pill-label">Total Added</div>
+            <div class="pts-pill-val" id="userTotalAddedText" style="color:#86efac;">0 Pts</div>
+          </div>
+          <div class="pts-pill">
+            <div class="pts-pill-label">Total Withdrawn</div>
+            <div class="pts-pill-val" id="userTotalWithdrawnText" style="color:#fca5a5;">0 Pts</div>
+          </div>
+          <div class="pts-pill">
+            <div class="pts-pill-label">Live Points</div>
+            <div class="pts-pill-val" id="userLivePointsText" style="color:var(--gold-bright);">0 Pts</div>
+          </div>
+        </div>
+
+        <div class="points-action-row">
+          <input id="userPointsInput" class="input" style="flex:1; min-width:150px;" type="number" min="1" step="any" placeholder="Enter Points (e.g. 100)" />
+          <button id="userAddPointsBtn" class="btn btn-green">+ Add Points</button>
+          <button id="userWithdrawPointsBtn" class="btn btn-danger">- Withdraw Points</button>
+        </div>
+        <div id="pointsActionNotice" class="notice hidden" style="margin-top:10px;"></div>
         <div id="insufficientMsg" class="notice hidden" style="margin-top:10px;"></div>
       </div>
 
@@ -220,18 +320,19 @@
       </div>
 
       <div class="card">
-        <div style="font-size:13px; font-weight:800; color:var(--gold-bright); margin-bottom:8px;">Select Chip</div>
+        <div style="font-size:13px; font-weight:800; color:var(--gold-bright); margin-bottom:8px;">Select Chip (Points)</div>
         <div class="chips-row" id="chipsRow"></div>
         <div class="custom-chip-row">
-          <input id="customChipInput" class="input" type="number" min="1" placeholder="Custom ₹" />
+          <input id="customChipInput" class="input" type="number" min="1" placeholder="Custom Pts" />
           <button id="applyChipBtn" class="btn btn-gold">Use</button>
         </div>
       </div>
 
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
           <strong style="font-size:13px; color:var(--gold-bright);">0–36 Board (35x Payout)</strong>
           <div style="display:flex; gap:6px;">
+            <button id="repeatBetBtn" class="btn btn-gold" style="min-height:36px; padding:6px 10px;" disabled>↻ Repeat Last</button>
             <button id="undoBtn" class="btn btn-dark" style="min-height:36px; padding:6px 10px;">Undo</button>
             <button id="clearBtn" class="btn btn-danger" style="min-height:36px; padding:6px 10px;">Clear</button>
           </div>
@@ -285,6 +386,21 @@
     </div>
   </div>
 
+  <!-- My Bet History & Transactions Modal -->
+  <div id="historyModal" class="overlay hidden">
+    <div class="card modal-card" style="border:1.5px solid var(--gold-bright);">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <h3 style="color:var(--gold-bright);">📜 My Bet History &amp; Transactions</h3>
+        <button id="closeHistoryModalBtn" class="btn btn-dark" style="min-height:36px; padding:4px 10px;">✕</button>
+      </div>
+      <div class="history-tabs">
+        <button id="histTabBets" class="btn btn-gold" style="min-height:38px;">My Bets</button>
+        <button id="histTabTx" class="btn btn-dark" style="min-height:38px;">Transactions</button>
+      </div>
+      <div id="historyModalBody" class="history-list"></div>
+    </div>
+  </div>
+
   <!-- Maintenance / Game OFF Blocking Overlay -->
   <div id="blockingOverlay" class="overlay hidden">
     <div class="card modal-card" style="border-color:#ef4444;">
@@ -297,8 +413,8 @@
   <div id="footerBar" class="footer-bar hidden">
     <div class="footer-inner">
       <div class="payout-row">
-        <span id="totalBetText">Total Bet: ₹0</span>
-        <span id="maxWinText" style="color:var(--gold-bright);">Potential Max Win: ₹0</span>
+        <span id="totalBetText">Total Bet: 0 Pts</span>
+        <span id="maxWinText" style="color:var(--gold-bright);">Potential Max Win: 0 Pts</span>
       </div>
       <div style="font-size:11px; color:var(--muted); text-align:center;">For Entertainment & Skill Simulation Purpose Only (18+)</div>
     </div>
@@ -310,14 +426,8 @@
       getDatabase, ref, get, set, update, remove, push, onValue, runTransaction
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
-    // =========================================================================
-    // 1. DIRECT APK DOWNLOAD LINK (PASTE GOOGLE DRIVE OR GITHUB DIRECT LINK):
-    // =========================================================================
-    const DIRECT_APK_DOWNLOAD_URL = "[यहाँ अपना Google Drive या GitHub का डायरेक्ट लिंक पेस्ट करें]";
+    const DIRECT_APK_DOWNLOAD_URL = "./Local_Maharashtra.apk";
 
-    // =========================================================================
-    // 2. FIREBASE REALTIME DATABASE CONFIG (Direct Static Browser Config):
-    // =========================================================================
     const firebaseConfig = {
       apiKey: "BEp4dN2ZQsdA1QgxLwHFus15_K2ytVy6RSZNLYgNpWi1um6et10ySTYDrZpyvwbrf7uBXfGB2fJwpTTLXpDNz3w",
       authDomain: "https://firebaseapp.com",
@@ -330,15 +440,32 @@
 
     const $ = (id) => document.getElementById(id);
     const clearEl = (el) => { while (el.firstChild) el.removeChild(el.firstChild); };
-    const formatRs = (n) => "₹" + Number(n || 0).toLocaleString("en-IN");
+
+    // Strict numeric helpers so 100 + 50 ALWAYS equals 150 (never "10050")
+    function toNum(v) {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    }
+    function roundPts(n) {
+      return Math.round(toNum(n) * 100) / 100;
+    }
+    const formatPts = (n) => `${roundPts(n).toLocaleString("en-IN")} Pts`;
+
     const RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
-    const CHIPS = [2, 10, 20, 50, 100, 500];
+    const CHIPS = [2, 10, 50, 100, 500, 1000];
 
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     const db = getDatabase(app, firebaseConfig.databaseURL.trim());
 
+    let unsubscribePlayerSession = null;
+    let unsubscribeWalletTxs = null;
+    let unsubscribeBetHistory = null;
+    let audioCtx = null;
+
     const state = {
       playerId: localStorage.getItem("lm_logged_player_id") || "",
+      sessionId: localStorage.getItem("lm_current_session_id") || "",
+      loginTimestamp: Number(localStorage.getItem("lm_login_timestamp") || 0),
       player: null,
       selectedChip: 10,
       numberBets: {},
@@ -348,6 +475,8 @@
       blackBet: 0,
       rangeBets: { PART_1: 0, PART_2: 0, PART_3: 0 },
       stack: [],
+      lastRoundSnapshot: null,
+      activeRoundSessionBetTimes: {},
       liveRound: {
         gameEnabled: true,
         maintenanceMode: false,
@@ -358,6 +487,12 @@
         roundDurationSeconds: 30,
         roundStartedAt: Date.now()
       },
+      announcement: "",
+      isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
+      rtdbConnected: true,
+      soundEnabled: localStorage.getItem("lm_sound_enabled") !== "0",
+      lastTickSecondPlayed: -1,
+      betActionLockUntil: 0,
       lastRoundAnchored: -1,
       lastExpiredHandled: -1,
       roundAnchorMs: Date.now(),
@@ -365,47 +500,286 @@
       resultHoldSeconds: 0,
       isSpinning: false,
       history: [],
+      mySessionBets: [],
+      myWalletTxs: [],
+      historyActiveTab: "BETS",
       appRelease: { latestApkUrl: "", appVersion: "v3.0" }
     };
+
+    function playSfx(kind) {
+      if (!state.soundEnabled) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        if (kind === "chip") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(680, now);
+          osc.frequency.exponentialRampToValueAtTime(1120, now + 0.06);
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now); osc.stop(now + 0.085);
+        } else if (kind === "tick") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(920, now);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+          osc.start(now); osc.stop(now + 0.065);
+        } else if (kind === "win") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(523.25, now);
+          osc.frequency.setValueAtTime(659.25, now + 0.08);
+          osc.frequency.setValueAtTime(783.99, now + 0.16);
+          osc.frequency.setValueAtTime(1046.5, now + 0.25);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          osc.start(now); osc.stop(now + 0.5);
+        } else if (kind === "loss") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(160, now + 0.2);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now); osc.stop(now + 0.24);
+        }
+      } catch (_) {}
+    }
+
+    function triggerHaptic(pattern) {
+      if (!state.soundEnabled) return;
+      try {
+        if (navigator.vibrate) navigator.vibrate(pattern);
+      } catch (_) {}
+    }
+
+    async function logWalletTx(type, amount, note) {
+      if (!db || !state.playerId || amount <= 0) return;
+      try {
+        await push(ref(db, `wallet_transactions/${state.playerId}`), {
+          type,
+          amount: roundPts(amount),
+          note: String(note || ""),
+          createdAt: Date.now()
+        });
+      } catch (_) {}
+    }
+
+    function generateSessionId(pid) {
+      return `sess_${pid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
 
     async function sha256Hex(text) {
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
       return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
     }
     function derivePlayerId(username) {
-      return username.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").slice(0, 64);
+      return username.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
     }
     function tileColor(n) { return n === 0 ? "green" : (RED_NUMS.has(n) ? "red" : "black"); }
+
     function totalBet() {
-      const nums = Object.values(state.numberBets).reduce((a, b) => a + b, 0);
-      const rngs = state.rangeBets.PART_1 + state.rangeBets.PART_2 + state.rangeBets.PART_3;
-      return nums + state.evenBet + state.oddBet + state.redBet + state.blackBet + rngs;
+      const nums = Object.values(state.numberBets).reduce((a, b) => toNum(a) + toNum(b), 0);
+      const rngs = toNum(state.rangeBets.PART_1) + toNum(state.rangeBets.PART_2) + toNum(state.rangeBets.PART_3);
+      return roundPts(nums + toNum(state.evenBet) + toNum(state.oddBet) + toNum(state.redBet) + toNum(state.blackBet) + rngs);
     }
-    function cloudBalance() {
+
+    function cloudTotalAddedPoints() {
       if (!state.player) return 0;
+      return roundPts(state.player.totalAddedPoints ?? state.player.totalAddedBalance ?? state.player.totalDeposited ?? 0);
+    }
+
+    function cloudTotalWithdrawnPoints() {
+      if (!state.player) return 0;
+      return roundPts(state.player.totalWithdrawnPoints ?? state.player.totalWithdrawn ?? 0);
+    }
+
+    function cloudPoints() {
+      if (!state.player) return 0;
+      if (state.player.livePoints !== undefined && state.player.livePoints !== null) {
+        return roundPts(state.player.livePoints);
+      }
       if (state.player.liveBalance !== undefined && state.player.liveBalance !== null) {
-        return Number(state.player.liveBalance || 0);
+        return roundPts(state.player.liveBalance);
+      }
+      if (state.player.coins !== undefined && state.player.coins !== null) {
+        return roundPts(state.player.coins);
       }
       if (state.player.balance !== undefined && state.player.balance !== null) {
-        return Number(state.player.balance || 0);
+        return roundPts(state.player.balance);
       }
-      const added = Number(state.player.totalAddedBalance ?? state.player.totalDeposited ?? 0);
-      const withdrawn = Number(state.player.totalWithdrawn ?? 0);
-      return Math.max(0, added - withdrawn);
+      return Math.max(0, roundPts(cloudTotalAddedPoints() - cloudTotalWithdrawnPoints()));
     }
-    function availableBalance() { return Math.max(0, cloudBalance() - totalBet()); }
+
+    function availablePoints() {
+      return Math.max(0, roundPts(cloudPoints() - totalBet()));
+    }
+
     function isGameBlocked() { return state.liveRound.gameEnabled === false || state.liveRound.maintenanceMode === true; }
     function isBetLocked() { return isGameBlocked() || state.isSpinning || state.resultHoldSeconds > 0 || state.secondsRemaining <= 5; }
 
-    function normalizeDirectApkUrl(raw) {
-      const trimmed = String(raw || "").trim();
-      if (!trimmed || trimmed.includes("यहाँ अपना") || trimmed.startsWith("[")) return "";
-      const driveMatch = trimmed.match(/drive\.google\.com\/file\/d\/([^/]+)/i);
-      if (driveMatch && driveMatch[1]) {
-        return `https://drive.google.com/uc?export=download&id=${driveMatch[1]}`;
+    function showPointsNotice(msg, isOk) {
+      const el = $("pointsActionNotice");
+      el.textContent = msg;
+      el.classList.toggle("ok", Boolean(isOk));
+      el.classList.remove("hidden");
+    }
+
+    // =========================================================================
+    // 1. ACCURATE POINT ADDITION (USER PANEL -> FIREBASE runTransaction)
+    // =========================================================================
+    async function addUserPoints(rawPointsToAdd) {
+      if (!db || !state.playerId) return;
+      const pointsToAdd = roundPts(rawPointsToAdd);
+      if (!Number.isFinite(pointsToAdd) || pointsToAdd <= 0) {
+        showPointsNotice("❌ Enter a valid positive number of points (> 0).", false);
+        return;
       }
-      if (/^(https?:\/\/|\.\/|\/)/i.test(trimmed)) return trimmed;
-      return "";
+      try {
+        const tx = await runTransaction(ref(db, `players/${state.playerId}`), (user) => {
+          if (!user) return user;
+          const prevAdded = toNum(user.totalAddedPoints ?? user.totalAddedBalance ?? user.totalDeposited ?? 0);
+          const prevWithdrawn = toNum(user.totalWithdrawnPoints ?? user.totalWithdrawn ?? 0);
+          const prevLive = toNum(user.livePoints ?? user.liveBalance ?? user.balance ?? Math.max(0, prevAdded - prevWithdrawn));
+
+          const nextAdded = roundPts(prevAdded + pointsToAdd);
+          const nextLive = roundPts(prevLive + pointsToAdd);
+
+          user.totalAddedPoints = nextAdded;
+          user.totalAddedBalance = nextAdded;
+          user.totalDeposited = nextAdded;
+          user.totalWithdrawnPoints = roundPts(prevWithdrawn);
+          user.totalWithdrawn = roundPts(prevWithdrawn);
+          user.livePoints = nextLive;
+          user.liveBalance = nextLive;
+          user.balance = nextLive;
+          user.coins = nextLive;
+          user.updatedAt = Date.now();
+          return user;
+        });
+
+        if (tx.committed) {
+          $("userPointsInput").value = "";
+          logWalletTx("DEPOSIT", pointsToAdd, "User Added Points");
+          playSfx("chip");
+          showPointsNotice(`✅ Added ${formatPts(pointsToAdd)} to your Live Points!`, true);
+        } else {
+          showPointsNotice("⚠️ Could not add points right now. Please try again.", false);
+        }
+      } catch (err) {
+        showPointsNotice(err.message || "❌ Failed to add points.", false);
+      }
+    }
+
+    // =========================================================================
+    // 2. ACCURATE POINT DEDUCTION / WITHDRAWAL (USER PANEL -> runTransaction)
+    // =========================================================================
+    async function withdrawUserPoints(rawPointsToWithdraw) {
+      if (!db || !state.playerId) return;
+      const pointsToWithdraw = roundPts(rawPointsToWithdraw);
+      if (!Number.isFinite(pointsToWithdraw) || pointsToWithdraw <= 0) {
+        showPointsNotice("❌ Enter a valid positive number of points (> 0) to withdraw.", false);
+        return;
+      }
+      const currentAvailable = availablePoints();
+      if (pointsToWithdraw > currentAvailable) {
+        showPointsNotice(
+          `❌ Insufficient Points! You have ${formatPts(currentAvailable)} available to withdraw.`,
+          false
+        );
+        return;
+      }
+      try {
+        let insufficient = false;
+        let availableAtTx = 0;
+        const tx = await runTransaction(ref(db, `players/${state.playerId}`), (user) => {
+          if (!user) return user;
+          const prevAdded = toNum(user.totalAddedPoints ?? user.totalAddedBalance ?? user.totalDeposited ?? 0);
+          const prevWithdrawn = toNum(user.totalWithdrawnPoints ?? user.totalWithdrawn ?? 0);
+          const prevLive = toNum(user.livePoints ?? user.liveBalance ?? user.balance ?? Math.max(0, prevAdded - prevWithdrawn));
+
+          if (pointsToWithdraw > prevLive) {
+            insufficient = true;
+            availableAtTx = prevLive;
+            return; // Abort transaction cleanly to prevent negative balance
+          }
+
+          const nextLive = roundPts(prevLive - pointsToWithdraw);
+          const nextWithdrawn = roundPts(prevWithdrawn + pointsToWithdraw);
+
+          user.totalAddedPoints = roundPts(prevAdded);
+          user.totalAddedBalance = roundPts(prevAdded);
+          user.totalDeposited = roundPts(prevAdded);
+          user.totalWithdrawnPoints = nextWithdrawn;
+          user.totalWithdrawn = nextWithdrawn;
+          user.livePoints = nextLive;
+          user.liveBalance = nextLive;
+          user.balance = nextLive;
+          user.coins = nextLive;
+          user.updatedAt = Date.now();
+          return user;
+        });
+
+        if (insufficient || !tx.committed) {
+          showPointsNotice(
+            insufficient
+              ? `❌ Insufficient Live Points (${formatPts(availableAtTx)} available).`
+              : "⚠️ Withdrawal not committed. Please try again.",
+            false
+          );
+          return;
+        }
+
+        $("userPointsInput").value = "";
+        logWalletTx("WITHDRAW", pointsToWithdraw, "User Withdrawal");
+        playSfx("chip");
+        showPointsNotice(`✅ Withdrawn ${formatPts(pointsToWithdraw)}! Live Points updated instantly.`, true);
+      } catch (err) {
+        showPointsNotice(err.message || "❌ Failed to withdraw points.", false);
+      }
+    }
+
+    $("userAddPointsBtn").onclick = () => {
+      addUserPoints($("userPointsInput").value).catch(console.error);
+    };
+    $("userWithdrawPointsBtn").onclick = () => {
+      withdrawUserPoints($("userPointsInput").value).catch(console.error);
+    };
+
+    function normalizeDirectApkUrl(raw) {
+      let cleaned = String(raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
+      if (!cleaned || cleaned.includes("यहाँ अपना") || cleaned.startsWith("[")) return "";
+      if (/^(javascript|data|vbscript|file):/i.test(cleaned) || /[\s\u0000-\u001f]/.test(cleaned)) return "";
+      if (/^[^/:?#]+\.apk(\?.*)?$/i.test(cleaned)) {
+        cleaned = `./${cleaned}`;
+      } else if (!/^(https?:\/\/|\.\/|\/)/i.test(cleaned)) {
+        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(cleaned)) {
+          cleaned = `https://${cleaned}`;
+        } else {
+          return "";
+        }
+      }
+      const driveFileMatch = cleaned.match(/drive\.google\.com\/file\/d\/([^/?#]+)/i);
+      const driveIdMatch = cleaned.match(/drive\.google\.com\/(?:open|uc)\?(?:[^#]*&)?id=([^&#]+)/i);
+      const driveId = (driveFileMatch && driveFileMatch[1]) || (driveIdMatch && driveIdMatch[1]);
+      if (driveId) {
+        return `https://drive.usercontent.google.com/download?id=${encodeURIComponent(driveId)}&export=download&confirm=t`;
+      }
+      if (/^https?:\/\/(www\.)?dropbox\.com\//i.test(cleaned)) {
+        let out = cleaned.replace(/([?&])dl=0(&|$)/i, "$1dl=1$2");
+        if (!/[?&]dl=1/i.test(out)) out += (out.includes("?") ? "&" : "?") + "dl=1";
+        return out;
+      }
+      const ghBlobMatch = cleaned.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
+      if (ghBlobMatch) {
+        return `https://raw.githubusercontent.com/${ghBlobMatch[1]}/${ghBlobMatch[2]}/${ghBlobMatch[3]}`;
+      }
+      return cleaned;
     }
 
     function getLatestApkUrlWithCacheBuster() {
@@ -416,37 +790,52 @@
       return `${base}${base.includes("?") ? "&" : "?"}t=${Date.now()}`;
     }
 
+    function triggerDirectApkDownload() {
+      const finalUrl = getLatestApkUrlWithCacheBuster();
+      if (!finalUrl) {
+        handlePwaInstallClick().catch(console.error);
+        return;
+      }
+      const ver = state.appRelease.appVersion || "v3.0";
+      const fileName = `Local_Maharashtra_${ver.replace(/[^a-zA-Z0-9._-]+/g, "_")}.apk`;
+      showPwaStatus(`⬇️ Downloading ${fileName}… Check your browser downloads.`);
+
+      let isSameOrigin = false;
+      try {
+        isSameOrigin = new URL(finalUrl, window.location.href).origin === window.location.origin;
+      } catch (_) {}
+
+      const dlLink = document.createElement("a");
+      dlLink.href = finalUrl;
+      dlLink.setAttribute("download", fileName);
+      dlLink.rel = "noopener noreferrer";
+      document.body.appendChild(dlLink);
+      dlLink.click();
+      dlLink.remove();
+
+      if (!isSameOrigin) {
+        setTimeout(() => {
+          window.location.assign(finalUrl);
+        }, 120);
+      }
+    }
+
     function updateApkBanner() {
       const ver = state.appRelease.appVersion || "v3.0";
       $("apkVersionBadge").textContent = `Version: ${ver} - Latest`;
       const initialUrl = getLatestApkUrlWithCacheBuster();
       $("apkBanner").classList.toggle("hidden", !initialUrl);
-      [$("apkDownloadBtn"), $("welcomeDownloadBtn")].forEach((a) => {
+      $("pwaInstallBtn").textContent = initialUrl ? `⬇️ Download Game APK (${ver})` : "📲 Download Game";
+      $("loginDownloadGameBtn").textContent = initialUrl ? `⬇️ Download Game APK (${ver})` : "📲 Download Game (Install App)";
+
+      [$("apkDownloadBtn"), $("welcomeDownloadBtn"), $("pwaInstallBtn"), $("loginDownloadGameBtn")].forEach((a) => {
+        if (!a) return;
         a.setAttribute("download", "Local_Maharashtra_Latest.apk");
         a.removeAttribute("target");
         a.href = initialUrl || "#";
         a.onclick = (e) => {
           e.preventDefault();
-          const finalUrl = getLatestApkUrlWithCacheBuster();
-          if (!finalUrl) {
-            handlePwaInstallClick().catch(console.error);
-            return;
-          }
-          a.href = finalUrl;
-          let isSameOrigin = false;
-          try {
-            isSameOrigin = new URL(finalUrl, window.location.href).origin === window.location.origin;
-          } catch (_) {}
-          if (isSameOrigin) {
-            const dlLink = document.createElement("a");
-            dlLink.href = finalUrl;
-            dlLink.setAttribute("download", "Local_Maharashtra_Latest.apk");
-            document.body.appendChild(dlLink);
-            dlLink.click();
-            dlLink.remove();
-          } else {
-            window.location.href = finalUrl;
-          }
+          triggerDirectApkDownload();
         };
       });
     }
@@ -525,8 +914,7 @@
       }
     }
 
-    $("pwaInstallBtn").onclick = () => handlePwaInstallClick().catch(console.error);
-    $("loginDownloadGameBtn").onclick = () => handlePwaInstallClick().catch(console.error);
+    // Direct APK download handlers are attached inside updateApkBanner() for live Firebase URLs
     $("welcomePwaInstallBtn").onclick = () => {
       sessionStorage.setItem("lm_welcome_apk_dismissed", "1");
       $("welcomeApkModal").classList.add("hidden");
@@ -563,7 +951,7 @@
       CHIPS.forEach((amt) => {
         const b = document.createElement("button");
         b.className = `chip-btn${state.selectedChip === amt ? " active" : ""}`;
-        b.textContent = `₹${amt}`;
+        b.textContent = `${amt} Pts`;
         b.onclick = () => { if (!isBetLocked()) { state.selectedChip = amt; buildBoard(); } };
         chipsRow.appendChild(b);
       });
@@ -587,16 +975,22 @@
       $("footerBar").classList.toggle("hidden", !loggedIn);
       if (!loggedIn) { $("blockingOverlay").classList.add("hidden"); return; }
 
-      $("activePlayerSubtitle").textContent = `Player ID: ${state.player.username}`;
-      const bal = availableBalance();
-      const cloudBal = cloudBalance();
-      $("walletBalanceText").textContent = formatRs(bal);
-      $("cloudBalanceTag").textContent = `Live Balance: ${formatRs(cloudBal)}`;
+      $("activePlayerSubtitle").textContent = `User ID: ${state.player.name || state.player.username || state.playerId}`;
+      const avail = availablePoints();
+      const livePts = cloudPoints();
+      const addedPts = cloudTotalAddedPoints();
+      const withdrawnPts = cloudTotalWithdrawnPoints();
 
-      const insuf = cloudBal <= 0 || (totalBet() === 0 && bal < state.selectedChip);
+      $("walletBalanceText").textContent = formatPts(avail);
+      $("cloudBalanceTag").textContent = `Live Points: ${formatPts(livePts)}`;
+      $("userTotalAddedText").textContent = formatPts(addedPts);
+      $("userTotalWithdrawnText").textContent = formatPts(withdrawnPts);
+      $("userLivePointsText").textContent = formatPts(livePts);
+
+      const insuf = livePts <= 0 || (totalBet() === 0 && avail < state.selectedChip);
       $("insufficientMsg").classList.toggle("hidden", !insuf);
       if (insuf) {
-        $("insufficientMsg").textContent = `Insufficient Balance (${formatRs(cloudBal)}). Contact Admin to add balance to your ID.`;
+        $("insufficientMsg").textContent = `Low Live Points (${formatPts(livePts)}). Use '+ Add Points' above or contact Admin.`;
       }
 
       const blocked = isGameBlocked();
@@ -608,7 +1002,15 @@
       }
 
       $("roundBadge").textContent = `Round #${state.liveRound.roundNumber || 1} • 24/7 AUTO`;
-      $("timerBanner").classList.toggle("locked", state.secondsRemaining <= 5 && !state.isSpinning && state.resultHoldSeconds === 0);
+      const dur = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || 30)));
+      const lockedNow = state.secondsRemaining <= 5 && !state.isSpinning && state.resultHoldSeconds === 0;
+      $("timerBanner").classList.toggle("locked", lockedNow);
+      const progPct = state.isSpinning ? 100 : (state.resultHoldSeconds > 0 ? 100 : Math.max(0, Math.min(100, (state.secondsRemaining / dur) * 100)));
+      const progBar = $("countdownProgressBar");
+      if (progBar) {
+        progBar.style.width = `${progPct}%`;
+        progBar.classList.toggle("locked", lockedNow);
+      }
       if (state.isSpinning) {
         $("timerPhaseText").textContent = "🎰 AUTO-SPINNING WHEEL…";
         $("timerDigits").textContent = "SPIN";
@@ -623,32 +1025,50 @@
         $("timerDigits").textContent = `${state.secondsRemaining}s`;
       }
 
+      const disconnected = !state.isOnline || !state.rtdbConnected;
+      $("reconnectBanner").classList.toggle("hidden", !disconnected);
+      $("announcementBanner").classList.toggle("hidden", !state.announcement);
+      if (state.announcement) $("announcementText").textContent = state.announcement;
+      $("soundToggleBtn").textContent = state.soundEnabled ? "🔊 Sound" : "🔇 Muted";
+      $("repeatBetBtn").disabled = isBetLocked() || !state.lastRoundSnapshot;
+
       for (let n = 0; n <= 36; n++) {
         const el = $(`betTag${n}`);
-        if (el) el.textContent = state.numberBets[n] ? formatRs(state.numberBets[n]) : "";
+        if (el) el.textContent = state.numberBets[n] ? formatPts(state.numberBets[n]) : "";
       }
-      $("betTagRED").textContent = state.redBet ? formatRs(state.redBet) : "";
-      $("betTagBLACK").textContent = state.blackBet ? formatRs(state.blackBet) : "";
-      $("betTagEVEN").textContent = state.evenBet ? formatRs(state.evenBet) : "";
-      $("betTagODD").textContent = state.oddBet ? formatRs(state.oddBet) : "";
-      $("betTagPART_1").textContent = state.rangeBets.PART_1 ? formatRs(state.rangeBets.PART_1) : "";
-      $("betTagPART_2").textContent = state.rangeBets.PART_2 ? formatRs(state.rangeBets.PART_2) : "";
-      $("betTagPART_3").textContent = state.rangeBets.PART_3 ? formatRs(state.rangeBets.PART_3) : "";
+      $("betTagRED").textContent = state.redBet ? formatPts(state.redBet) : "";
+      $("betTagBLACK").textContent = state.blackBet ? formatPts(state.blackBet) : "";
+      $("betTagEVEN").textContent = state.evenBet ? formatPts(state.evenBet) : "";
+      $("betTagODD").textContent = state.oddBet ? formatPts(state.oddBet) : "";
+      $("betTagPART_1").textContent = state.rangeBets.PART_1 ? formatPts(state.rangeBets.PART_1) : "";
+      $("betTagPART_2").textContent = state.rangeBets.PART_2 ? formatPts(state.rangeBets.PART_2) : "";
+      $("betTagPART_3").textContent = state.rangeBets.PART_3 ? formatPts(state.rangeBets.PART_3) : "";
 
       let maxWin = 0;
       for (let n = 0; n <= 36; n++) {
-        let w = (state.numberBets[n] || 0) * 35;
+        let w = toNum(state.numberBets[n] || 0) * 35;
         if (n >= 1) {
-          w += (n % 2 === 0 ? state.evenBet : state.oddBet) * 2;
-          w += (RED_NUMS.has(n) ? state.redBet : state.blackBet) * 2;
-          if (n <= 12) w += state.rangeBets.PART_1 * 2;
-          else if (n <= 24) w += state.rangeBets.PART_2 * 2;
-          else w += state.rangeBets.PART_3 * 2;
+          w += (n % 2 === 0 ? toNum(state.evenBet) : toNum(state.oddBet)) * 2;
+          w += (RED_NUMS.has(n) ? toNum(state.redBet) : toNum(state.blackBet)) * 2;
+          if (n <= 12) w += toNum(state.rangeBets.PART_1) * 2;
+          else if (n <= 24) w += toNum(state.rangeBets.PART_2) * 2;
+          else w += toNum(state.rangeBets.PART_3) * 2;
         }
         if (w > maxWin) maxWin = w;
       }
-      $("totalBetText").textContent = `Total Bet: ${formatRs(totalBet())}`;
-      $("maxWinText").textContent = `Potential Max Win: ${formatRs(maxWin)}`;
+      $("totalBetText").textContent = `Total Bet: ${formatPts(totalBet())}`;
+      $("maxWinText").textContent = `Potential Max Win: ${formatPts(maxWin)}`;
+
+      const top10Strip = $("topLast10Strip");
+      if (top10Strip) {
+        clearEl(top10Strip);
+        state.history.slice(0, 10).forEach((num) => {
+          const b = document.createElement("span");
+          b.className = `ball ${tileColor(num)}`;
+          b.textContent = String(num);
+          top10Strip.appendChild(b);
+        });
+      }
 
       const strip = $("historyStrip");
       clearEl(strip);
@@ -659,6 +1079,7 @@
         strip.appendChild(b);
       });
       renderStats();
+      if (!$("historyModal").classList.contains("hidden")) renderHistoryModal();
     }
 
     function renderStats() {
@@ -678,19 +1099,130 @@
       panel.append(d1, d2);
     }
 
+    function ensureActiveSessionId() {
+      if (!state.playerId) return "";
+      if (!state.sessionId) {
+        state.sessionId = generateSessionId(state.playerId);
+        state.loginTimestamp = Date.now();
+        localStorage.setItem("lm_current_session_id", state.sessionId);
+        localStorage.setItem("lm_login_timestamp", String(state.loginTimestamp));
+        if (db) {
+          update(ref(db, `players/${state.playerId}`), {
+            current_session_id: state.sessionId,
+            login_timestamp: state.loginTimestamp,
+            isLoggedIn: true,
+            lastActive: Date.now()
+          }).catch(() => {});
+        }
+      }
+      return state.sessionId;
+    }
+
+    function buildCurrentRoundSessionBetMap(roundNo) {
+      const entries = {};
+      for (let n = 0; n <= 36; n++) {
+        const amt = roundPts(toNum(state.numberBets[n] || 0));
+        if (amt > 0) {
+          entries[`r${roundNo}_num_${n}`] = {
+            betType: "NUM",
+            selectedNumber: n,
+            selectedLabel: `#${n}`,
+            betAmount: amt
+          };
+        }
+      }
+      const outsideDefs = [
+        ["EVEN", "EVEN", state.evenBet],
+        ["ODD", "ODD", state.oddBet],
+        ["RED", "RED", state.redBet],
+        ["BLACK", "BLACK", state.blackBet],
+        ["PART_1", "1-12", state.rangeBets.PART_1],
+        ["PART_2", "13-24", state.rangeBets.PART_2],
+        ["PART_3", "25-36", state.rangeBets.PART_3]
+      ];
+      outsideDefs.forEach(([key, label, rawAmt]) => {
+        const amt = roundPts(toNum(rawAmt || 0));
+        if (amt > 0) {
+          entries[`r${roundNo}_out_${key}`] = {
+            betType: key,
+            selectedNumber: label,
+            selectedLabel: label,
+            betAmount: amt
+          };
+        }
+      });
+      return entries;
+    }
+
+    async function syncSessionBetsToRTDB() {
+      if (!db || !state.playerId) return;
+      const sessionId = ensureActiveSessionId();
+      if (!sessionId) return;
+      const roundNo = toNum(state.liveRound.roundNumber || 1);
+      const now = Date.now();
+      const uname = state.player?.name || state.player?.username || state.playerId;
+      const currentMap = buildCurrentRoundSessionBetMap(roundNo);
+      const roundPrefix = `r${roundNo}_`;
+      const ops = [];
+
+      Object.entries(currentMap).forEach(([betKey, meta]) => {
+        if (!state.activeRoundSessionBetTimes[betKey]) {
+          state.activeRoundSessionBetTimes[betKey] = now;
+        }
+        ops.push(
+          set(ref(db, `active_session_bets/${sessionId}/${betKey}`), {
+            bet_id: betKey,
+            session_id: sessionId,
+            user_id: state.playerId,
+            userId: state.playerId,
+            username: uname,
+            round_id: roundNo,
+            roundId: roundNo,
+            selected_number: meta.selectedNumber,
+            selected_label: meta.selectedLabel,
+            bet_type: meta.betType,
+            bet_amount: meta.betAmount,
+            status: "LIVE / PENDING",
+            win_amount: 0,
+            winning_number: null,
+            placed_at: state.activeRoundSessionBetTimes[betKey],
+            updated_at: now
+          })
+        );
+      });
+
+      Object.keys(state.activeRoundSessionBetTimes).forEach((existingKey) => {
+        if (existingKey.startsWith(roundPrefix) && !currentMap[existingKey]) {
+          delete state.activeRoundSessionBetTimes[existingKey];
+          ops.push(remove(ref(db, `active_session_bets/${sessionId}/${existingKey}`)));
+        }
+      });
+
+      if (ops.length > 0) await Promise.all(ops);
+    }
+
     async function syncNumberBetsToRTDB() {
       if (!db || !state.playerId) return;
-      const roundNo = Number(state.liveRound.roundNumber || 1);
+      const sessionId = ensureActiveSessionId();
+      const roundNo = toNum(state.liveRound.roundNumber || 1);
       for (let n = 0; n <= 36; n++) {
-        const amt = state.numberBets[n] || 0;
+        const amt = toNum(state.numberBets[n] || 0);
         const betRef = ref(db, `current_round_bets/${state.playerId}_num_${n}`);
         if (amt > 0) {
           await set(betRef, {
+            session_id: sessionId,
+            user_id: state.playerId,
+            userId: state.playerId,
             playerId: state.playerId,
-            playerName: state.player?.username || state.playerId,
+            playerName: state.player?.name || state.player?.username || state.playerId,
             number: n,
+            selected_number: n,
             amount: amt,
+            coins_bet: amt,
             roundNumber: roundNo,
+            roundId: roundNo,
+            round_id: roundNo,
+            status: "PENDING",
             updatedAt: Date.now()
           });
         } else {
@@ -701,57 +1233,263 @@
 
     function placeBet(target) {
       if (isBetLocked()) return;
-      if (availableBalance() < state.selectedChip || cloudBalance() <= 0) { renderUI(); return; }
-      const amt = state.selectedChip;
-      if (target.type === "NUM") state.numberBets[target.value] = (state.numberBets[target.value] || 0) + amt;
-      else if (target.type === "EVEN") state.evenBet += amt;
-      else if (target.type === "ODD") state.oddBet += amt;
-      else if (target.type === "RED") state.redBet += amt;
-      else if (target.type === "BLACK") state.blackBet += amt;
-      else if (target.type === "RANGE") state.rangeBets[target.value] += amt;
-      state.stack.push({ target, amt });
+      if (state.player && (state.player.isBlocked === true || state.player.is_active === false || state.player.isActive === false)) return;
+      const nowMs = Date.now();
+      if (nowMs < state.betActionLockUntil) return;
+      const chipAmt = roundPts(state.selectedChip);
+      if (chipAmt <= 0 || availablePoints() < chipAmt || cloudPoints() <= 0) { renderUI(); return; }
+      state.betActionLockUntil = nowMs + 85;
+      if (target.type === "NUM") state.numberBets[target.value] = roundPts(toNum(state.numberBets[target.value]) + chipAmt);
+      else if (target.type === "EVEN") state.evenBet = roundPts(toNum(state.evenBet) + chipAmt);
+      else if (target.type === "ODD") state.oddBet = roundPts(toNum(state.oddBet) + chipAmt);
+      else if (target.type === "RED") state.redBet = roundPts(toNum(state.redBet) + chipAmt);
+      else if (target.type === "BLACK") state.blackBet = roundPts(toNum(state.blackBet) + chipAmt);
+      else if (target.type === "RANGE") state.rangeBets[target.value] = roundPts(toNum(state.rangeBets[target.value]) + chipAmt);
+      state.stack.push({ target, amt: chipAmt });
+      playSfx("chip");
+      triggerHaptic(18);
       renderUI();
       if (target.type === "NUM") syncNumberBetsToRTDB().catch(console.warn);
+      syncSessionBetsToRTDB().catch(console.warn);
     }
+
+    function repeatLastBet() {
+      if (isBetLocked() || !state.lastRoundSnapshot) return;
+      const snap = state.lastRoundSnapshot;
+      const snapTotal = roundPts(
+        Object.values(snap.numberBets || {}).reduce((a, b) => a + toNum(b), 0) +
+        toNum(snap.evenBet) + toNum(snap.oddBet) + toNum(snap.redBet) + toNum(snap.blackBet) +
+        toNum(snap.rangeBets?.PART_1) + toNum(snap.rangeBets?.PART_2) + toNum(snap.rangeBets?.PART_3)
+      );
+      if (snapTotal <= 0 || availablePoints() < snapTotal) {
+        showPointsNotice(`❌ Insufficient Points to Repeat Last Bet (${formatPts(snapTotal)} needed).`, false);
+        return;
+      }
+      Object.entries(snap.numberBets || {}).forEach(([k, v]) => {
+        state.numberBets[k] = roundPts(toNum(state.numberBets[k]) + toNum(v));
+      });
+      state.evenBet = roundPts(toNum(state.evenBet) + toNum(snap.evenBet));
+      state.oddBet = roundPts(toNum(state.oddBet) + toNum(snap.oddBet));
+      state.redBet = roundPts(toNum(state.redBet) + toNum(snap.redBet));
+      state.blackBet = roundPts(toNum(state.blackBet) + toNum(snap.blackBet));
+      state.rangeBets.PART_1 = roundPts(toNum(state.rangeBets.PART_1) + toNum(snap.rangeBets?.PART_1));
+      state.rangeBets.PART_2 = roundPts(toNum(state.rangeBets.PART_2) + toNum(snap.rangeBets?.PART_2));
+      state.rangeBets.PART_3 = roundPts(toNum(state.rangeBets.PART_3) + toNum(snap.rangeBets?.PART_3));
+      playSfx("chip");
+      triggerHaptic(24);
+      renderUI();
+      syncNumberBetsToRTDB().catch(console.warn);
+      syncSessionBetsToRTDB().catch(console.warn);
+    }
+
+    function renderHistoryModal() {
+      const body = $("historyModalBody");
+      if (!body) return;
+      clearEl(body);
+      $("histTabBets").className = `btn ${state.historyActiveTab === "BETS" ? "btn-gold" : "btn-dark"}`;
+      $("histTabTx").className = `btn ${state.historyActiveTab === "TX" ? "btn-gold" : "btn-dark"}`;
+
+      if (state.historyActiveTab === "BETS") {
+        if (!state.mySessionBets.length) {
+          const empty = document.createElement("div");
+          empty.style.color = "var(--muted)"; empty.style.padding = "14px"; empty.style.textAlign = "center";
+          empty.textContent = "No bets recorded in this account yet.";
+          body.appendChild(empty);
+          return;
+        }
+        state.mySessionBets.slice(0, 60).forEach((b) => {
+          const row = document.createElement("div");
+          row.className = "history-row";
+          const left = document.createElement("div");
+          const title = document.createElement("div");
+          title.style.fontWeight = "800";
+          title.textContent = `Round #${b.round_id || b.roundId || "—"} • ${b.selected_label || b.selected_number || "Bet"}`;
+          const sub = document.createElement("div");
+          sub.style.color = "var(--muted)"; sub.style.fontSize = "11px";
+          sub.textContent = `Stake: ${formatPts(b.bet_amount || 0)}${b.winning_number !== null && b.winning_number !== undefined ? ` • Result #${b.winning_number}` : ""}`;
+          left.append(title, sub);
+          const right = document.createElement("div");
+          right.style.fontWeight = "900";
+          const st = String(b.status || "PENDING").toUpperCase();
+          if (st === "WON") {
+            right.style.color = "#86efac";
+            right.textContent = `+${formatPts(b.win_amount || 0)}`;
+          } else if (st.includes("PENDING")) {
+            right.style.color = "#fcd34d";
+            right.textContent = "PENDING";
+          } else {
+            right.style.color = "#fca5a5";
+            right.textContent = "LOST";
+          }
+          row.append(left, right);
+          body.appendChild(row);
+        });
+      } else {
+        if (!state.myWalletTxs.length) {
+          const empty = document.createElement("div");
+          empty.style.color = "var(--muted)"; empty.style.padding = "14px"; empty.style.textAlign = "center";
+          empty.textContent = "No wallet transactions recorded yet.";
+          body.appendChild(empty);
+          return;
+        }
+        state.myWalletTxs.slice(0, 60).forEach((tx) => {
+          const row = document.createElement("div");
+          row.className = "history-row";
+          const left = document.createElement("div");
+          const title = document.createElement("div");
+          title.style.fontWeight = "800";
+          title.textContent = `${tx.type || "TX"}`;
+          const sub = document.createElement("div");
+          sub.style.color = "var(--muted)"; sub.style.fontSize = "11px";
+          sub.textContent = `${tx.note || ""} • ${tx.createdAt ? new Date(tx.createdAt).toLocaleString("en-IN") : ""}`;
+          left.append(title, sub);
+          const right = document.createElement("div");
+          right.style.fontWeight = "900";
+          const isCredit = tx.type === "DEPOSIT" || tx.type === "WIN";
+          right.style.color = isCredit ? "#86efac" : "#fca5a5";
+          right.textContent = `${isCredit ? "+" : "-"}${formatPts(tx.amount || 0)}`;
+          row.append(left, right);
+          body.appendChild(row);
+        });
+      }
+    }
+
+    $("soundToggleBtn").onclick = () => {
+      state.soundEnabled = !state.soundEnabled;
+      localStorage.setItem("lm_sound_enabled", state.soundEnabled ? "1" : "0");
+      if (state.soundEnabled) playSfx("chip");
+      renderUI();
+    };
+    $("openHistoryBtn").onclick = () => {
+      $("historyModal").classList.remove("hidden");
+      renderHistoryModal();
+    };
+    $("closeHistoryModalBtn").onclick = () => $("historyModal").classList.add("hidden");
+    $("histTabBets").onclick = () => { state.historyActiveTab = "BETS"; renderHistoryModal(); };
+    $("histTabTx").onclick = () => { state.historyActiveTab = "TX"; renderHistoryModal(); };
+    $("retrySyncBtn").onclick = () => {
+      if (state.playerId) subscribePlayerSession(state.playerId);
+      renderUI();
+    };
+    $("repeatBetBtn").onclick = repeatLastBet;
 
     document.querySelector(".zero-tile").onclick = () => placeBet({ type: "NUM", value: 0 });
     document.querySelectorAll("[data-outside]").forEach((btn) => { btn.onclick = () => placeBet({ type: btn.dataset.outside }); });
     document.querySelectorAll("[data-range]").forEach((btn) => { btn.onclick = () => placeBet({ type: "RANGE", value: btn.dataset.range }); });
     $("applyChipBtn").onclick = () => {
-      const val = parseInt($("customChipInput").value, 10);
+      const val = roundPts($("customChipInput").value);
       if (val > 0 && !isBetLocked()) { state.selectedChip = val; buildBoard(); }
     };
     $("undoBtn").onclick = () => {
       if (isBetLocked() || !state.stack.length) return;
       const last = state.stack.pop();
+      const amt = toNum(last.amt);
       if (last.target.type === "NUM") {
-        const rem = (state.numberBets[last.target.value] || 0) - last.amt;
+        const rem = roundPts(toNum(state.numberBets[last.target.value]) - amt);
         if (rem > 0) state.numberBets[last.target.value] = rem; else delete state.numberBets[last.target.value];
         syncNumberBetsToRTDB().catch(console.warn);
-      } else if (last.target.type === "EVEN") state.evenBet = Math.max(0, state.evenBet - last.amt);
-      else if (last.target.type === "ODD") state.oddBet = Math.max(0, state.oddBet - last.amt);
-      else if (last.target.type === "RED") state.redBet = Math.max(0, state.redBet - last.amt);
-      else if (last.target.type === "BLACK") state.blackBet = Math.max(0, state.blackBet - last.amt);
-      else if (last.target.type === "RANGE") state.rangeBets[last.target.value] = Math.max(0, state.rangeBets[last.target.value] - last.amt);
+      } else if (last.target.type === "EVEN") state.evenBet = Math.max(0, roundPts(toNum(state.evenBet) - amt));
+      else if (last.target.type === "ODD") state.oddBet = Math.max(0, roundPts(toNum(state.oddBet) - amt));
+      else if (last.target.type === "RED") state.redBet = Math.max(0, roundPts(toNum(state.redBet) - amt));
+      else if (last.target.type === "BLACK") state.blackBet = Math.max(0, roundPts(toNum(state.blackBet) - amt));
+      else if (last.target.type === "RANGE") state.rangeBets[last.target.value] = Math.max(0, roundPts(toNum(state.rangeBets[last.target.value]) - amt));
       renderUI();
+      syncSessionBetsToRTDB().catch(console.warn);
     };
     $("clearBtn").onclick = () => {
       if (isBetLocked()) return;
       const hadNums = Object.keys(state.numberBets).length > 0;
+      const hadAny = totalBet() > 0;
       state.numberBets = {}; state.evenBet = 0; state.oddBet = 0; state.redBet = 0; state.blackBet = 0;
       state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 }; state.stack = [];
       renderUI();
       if (hadNums) syncNumberBetsToRTDB().catch(console.warn);
+      if (hadAny) syncSessionBetsToRTDB().catch(console.warn);
     };
     $("toggleStatsBtn").onclick = () => $("statsPanel").classList.toggle("hidden");
+
+    function pickRoundWinningNumber(liveCfg, roundBetsMap, curRound, localNumberBets) {
+      const rawForced =
+        liveCfg && (liveCfg.admin_forced_number !== undefined && liveCfg.admin_forced_number !== null)
+          ? liveCfg.admin_forced_number
+          : (liveCfg ? liveCfg.forcedWinningNumber : null);
+      const forcedNum =
+        rawForced !== null && rawForced !== undefined && String(rawForced).trim() !== ""
+          ? Number(rawForced)
+          : NaN;
+      const overrideActive =
+        Number.isInteger(forcedNum) &&
+        forcedNum >= 0 &&
+        forcedNum <= 36 &&
+        (liveCfg?.mode === "LOCKED" ||
+          (liveCfg?.admin_forced_number !== undefined && liveCfg?.admin_forced_number !== null));
+
+      if (overrideActive) {
+        return forcedNum;
+      }
+
+      const exposures = new Array(37).fill(0);
+      Object.values(roundBetsMap || {}).forEach((b) => {
+        if (!b || typeof b !== "object") return;
+        const bRound = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? curRound);
+        const bStatus = String(b.status || "PENDING").trim().toUpperCase();
+        const num = Number(b.selected_number ?? b.selectedNumber ?? b.number);
+        const amt = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0);
+        if (bRound === curRound && bStatus === "PENDING" && Number.isInteger(num) && num >= 0 && num <= 36 && amt > 0) {
+          exposures[num] = roundPts(exposures[num] + amt);
+        }
+      });
+
+      Object.entries(localNumberBets || {}).forEach(([k, v]) => {
+        const num = Number(k);
+        const amt = toNum(v);
+        if (Number.isInteger(num) && num >= 0 && num <= 36 && amt > 0) {
+          exposures[num] = Math.max(exposures[num], roundPts(amt));
+        }
+      });
+
+      const unbetPool = [];
+      for (let n = 0; n <= 36; n++) {
+        if (exposures[n] <= 0) unbetPool.push(n);
+      }
+
+      if (unbetPool.length > 0) {
+        return unbetPool[Math.floor(Math.random() * unbetPool.length)];
+      }
+
+      const minExposure = Math.min(...exposures);
+      const lowestPool = [];
+      for (let n = 0; n <= 36; n++) {
+        if (exposures[n] === minExposure) lowestPool.push(n);
+      }
+      return lowestPool[Math.floor(Math.random() * lowestPool.length)];
+    }
 
     async function spinAndSettle() {
       if (!db || !state.playerId || state.isSpinning || isGameBlocked()) return;
       state.isSpinning = true;
       renderUI();
-      const forced = state.liveRound.mode === "LOCKED" && Number.isInteger(state.liveRound.forcedWinningNumber)
-        ? state.liveRound.forcedWinningNumber : null;
-      const winner = forced !== null && forced >= 0 && forced <= 36 ? forced : Math.floor(Math.random() * 37);
+
+      const curRound = toNum(state.liveRound.roundNumber || 1);
+      let latestLiveCfg = state.liveRound;
+      let latestRoundBets = {};
+      try {
+        const [cfgSnap, betsSnap] = await Promise.all([
+          get(ref(db, "settings/liveRound")),
+          get(ref(db, "current_round_bets"))
+        ]);
+        if (cfgSnap.exists()) {
+          latestLiveCfg = { ...state.liveRound, ...cfgSnap.val() };
+          state.liveRound = latestLiveCfg;
+        }
+        if (betsSnap.exists()) {
+          latestRoundBets = betsSnap.val() || {};
+        }
+      } catch (err) {
+        console.warn("Using cached liveRound config for spin:", err);
+      }
+
+      const winner = pickRoundWinningNumber(latestLiveCfg, latestRoundBets, curRound, state.numberBets);
 
       const start = performance.now();
       const targetAngle = (Math.PI * 2 * 5) - ((winner / 37) * Math.PI * 2);
@@ -765,49 +1503,131 @@
       });
 
       const stake = totalBet();
-      const numWin = (state.numberBets[winner] || 0) * 35;
-      const parityWin = winner > 0 ? (winner % 2 === 0 ? state.evenBet * 2 : state.oddBet * 2) : 0;
-      const colorWin = winner > 0 ? (RED_NUMS.has(winner) ? state.redBet * 2 : state.blackBet * 2) : 0;
+      const numWin = roundPts(toNum(state.numberBets[winner] || 0) * 35);
+      const parityWin = winner > 0 ? roundPts(winner % 2 === 0 ? toNum(state.evenBet) * 2 : toNum(state.oddBet) * 2) : 0;
+      const colorWin = winner > 0 ? roundPts(RED_NUMS.has(winner) ? toNum(state.redBet) * 2 : toNum(state.blackBet) * 2) : 0;
       const winRange = winner === 0 ? "NONE" : (winner <= 12 ? "PART_1" : (winner <= 24 ? "PART_2" : "PART_3"));
-      const rangeWin = winRange !== "NONE" ? state.rangeBets[winRange] * 2 : 0;
-      const payout = numWin + parityWin + colorWin + rangeWin;
-      const curRound = Number(state.liveRound.roundNumber || 1);
-      const nextRound = curRound + 1;
+      const rangeWin = winRange !== "NONE" ? roundPts(toNum(state.rangeBets[winRange]) * 2) : 0;
+      const payout = roundPts(numWin + parityWin + colorWin + rangeWin);
+      const nextRound = toNum(latestLiveCfg.roundNumber || curRound) + 1;
 
       if (stake > 0) {
+        state.lastRoundSnapshot = {
+          numberBets: { ...state.numberBets },
+          evenBet: state.evenBet,
+          oddBet: state.oddBet,
+          redBet: state.redBet,
+          blackBet: state.blackBet,
+          rangeBets: { ...state.rangeBets }
+        };
         await runTransaction(ref(db, `players/${state.playerId}`), (p) => {
           if (!p) return p;
-          const added = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
-          const withdrawn = Number(p.totalWithdrawn ?? 0);
-          const curr = Number(p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
-          const nextBal = Math.max(0, curr - stake + payout);
-          p.liveBalance = nextBal;
-          p.balance = nextBal;
+          const added = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
+          const withdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
+          const curr = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
+          const nextPts = Math.max(0, roundPts(curr - stake + payout));
+          p.livePoints = nextPts;
+          p.liveBalance = nextPts;
+          p.balance = nextPts;
+          p.coins = nextPts;
           p.updatedAt = Date.now();
           return p;
         });
+        logWalletTx("BET", stake, `Round #${curRound} Wager`);
+        if (payout > 0) {
+          logWalletTx("WIN", payout, `Round #${curRound} Won (#${winner})`);
+        }
       }
+      if (payout > 0) {
+        playSfx("win");
+        triggerHaptic([35, 45, 70]);
+      } else if (stake > 0) {
+        playSfx("loss");
+      }
+      const settledSessionId = ensureActiveSessionId();
+      const settledRoundBets = buildCurrentRoundSessionBetMap(curRound);
+      if (settledSessionId && Object.keys(settledRoundBets).length > 0) {
+        const nowSettled = Date.now();
+        const uname = state.player?.name || state.player?.username || state.playerId;
+        const activePatch = {};
+        const archivePatch = {};
+        Object.entries(settledRoundBets).forEach(([betKey, meta]) => {
+          let winAmt = 0;
+          if (meta.betType === "NUM") {
+            winAmt = meta.selectedNumber === winner ? roundPts(meta.betAmount * 35) : 0;
+          } else if (meta.betType === "EVEN") {
+            winAmt = winner > 0 && winner % 2 === 0 ? roundPts(meta.betAmount * 2) : 0;
+          } else if (meta.betType === "ODD") {
+            winAmt = winner > 0 && winner % 2 === 1 ? roundPts(meta.betAmount * 2) : 0;
+          } else if (meta.betType === "RED") {
+            winAmt = winner > 0 && RED_NUMS.has(winner) ? roundPts(meta.betAmount * 2) : 0;
+          } else if (meta.betType === "BLACK") {
+            winAmt = winner > 0 && !RED_NUMS.has(winner) ? roundPts(meta.betAmount * 2) : 0;
+          } else if (meta.betType === "PART_1") {
+            winAmt = winner >= 1 && winner <= 12 ? roundPts(meta.betAmount * 2) : 0;
+          } else if (meta.betType === "PART_2") {
+            winAmt = winner >= 13 && winner <= 24 ? roundPts(meta.betAmount * 2) : 0;
+          } else if (meta.betType === "PART_3") {
+            winAmt = winner >= 25 && winner <= 36 ? roundPts(meta.betAmount * 2) : 0;
+          }
+          const payload = {
+            bet_id: betKey,
+            session_id: settledSessionId,
+            user_id: state.playerId,
+            userId: state.playerId,
+            username: uname,
+            round_id: curRound,
+            roundId: curRound,
+            selected_number: meta.selectedNumber,
+            selected_label: meta.selectedLabel,
+            bet_type: meta.betType,
+            bet_amount: meta.betAmount,
+            status: winAmt > 0 ? "WON" : "LOST",
+            win_amount: winAmt,
+            winning_number: winner,
+            placed_at: state.activeRoundSessionBetTimes[betKey] || nowSettled,
+            settled_at: nowSettled,
+            updated_at: nowSettled
+          };
+          activePatch[betKey] = payload;
+          archivePatch[betKey] = payload;
+          delete state.activeRoundSessionBetTimes[betKey];
+        });
+        await Promise.all([
+          update(ref(db, `active_session_bets/${settledSessionId}`), activePatch),
+          update(ref(db, `bet_history/${state.playerId}/${settledSessionId}`), archivePatch)
+        ]);
+      }
+
       await push(ref(db, "spins"), {
+        session_id: settledSessionId || null,
         roundNumber: curRound,
         winningNumber: winner,
         playerId: state.playerId,
         playerName: state.player?.username || state.playerId,
         totalBet: stake,
         payoutWon: payout,
-        betSummary: stake > 0 ? `Stake ${formatRs(stake)} | Won ${formatRs(payout)}` : "Auto Watch",
+        betSummary: stake > 0 ? `Stake ${formatPts(stake)} | Won ${formatPts(payout)}` : "Auto Watch",
         createdAt: Date.now()
       });
       await update(ref(db, "settings/liveRound"), {
         mode: "AUTO",
         forcedWinningNumber: null,
+        admin_forced_number: null,
+        temporaryRoundLock: null,
+        temporaryFilterOverride: null,
         roundNumber: nextRound,
-        roundStartedAt: Date.now()
+        roundStartedAt: Date.now(),
+        updatedAt: Date.now()
       });
+      state.liveRound.mode = "AUTO";
+      state.liveRound.forcedWinningNumber = null;
+      state.liveRound.admin_forced_number = null;
       await remove(ref(db, "current_round_bets"));
 
       const banner = $("spinOutcomeBanner");
       banner.classList.remove("hidden");
-      banner.textContent = payout > 0 ? `🏆 Winner #${winner} — Won ${formatRs(payout)}!` : `Result #${winner} — Next round starting…`;
+      banner.textContent = payout > 0 ? `🏆 Winner #${winner} — Won ${formatPts(payout)}!` : `Result #${winner} — Next round starting…`;
 
       state.numberBets = {}; state.evenBet = 0; state.oddBet = 0; state.redBet = 0; state.blackBet = 0;
       state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 }; state.stack = [];
@@ -815,17 +1635,19 @@
       state.resultHoldSeconds = 4;
       state.roundAnchorMs = Date.now();
       state.lastRoundAnchored = nextRound;
+      state.lastTickSecondPlayed = -1;
       renderUI();
     }
 
     setInterval(() => {
       if (!state.player || isGameBlocked() || state.isSpinning) return;
-      const dur = Math.max(10, Math.min(300, Number(state.liveRound.roundDurationSeconds || 30)));
+      const dur = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || 30)));
       if (state.resultHoldSeconds > 0) {
         state.resultHoldSeconds -= 1;
         if (state.resultHoldSeconds === 0) {
           state.roundAnchorMs = Date.now();
           state.secondsRemaining = dur;
+          state.lastTickSecondPlayed = -1;
           $("spinOutcomeBanner").classList.add("hidden");
         }
         renderUI();
@@ -833,8 +1655,13 @@
       }
       const elapsed = Math.floor((Date.now() - state.roundAnchorMs) / 1000);
       state.secondsRemaining = Math.max(0, Math.min(dur, dur - elapsed));
+      if (state.secondsRemaining >= 1 && state.secondsRemaining <= 5 && state.lastTickSecondPlayed !== state.secondsRemaining) {
+        state.lastTickSecondPlayed = state.secondsRemaining;
+        playSfx("tick");
+        triggerHaptic(25);
+      }
       renderUI();
-      const rNum = Number(state.liveRound.roundNumber || 1);
+      const rNum = toNum(state.liveRound.roundNumber || 1);
       if (state.secondsRemaining === 0 && state.lastExpiredHandled !== rNum) {
         state.lastExpiredHandled = rNum;
         spinAndSettle().catch(console.error);
@@ -847,15 +1674,77 @@
       }
     }, 10000);
 
+    // =========================================================================
+    // 3. INSTANT LIVE SYNC LISTENER (onValue) ON LOGGED-IN USER RECORD
+    // =========================================================================
     function subscribePlayerSession(pid) {
       if (!db || !pid) return;
-      onValue(ref(db, `players/${pid}`), (snap) => {
-        if (!snap.exists()) {
+      if (typeof unsubscribePlayerSession === "function") {
+        unsubscribePlayerSession();
+        unsubscribePlayerSession = null;
+      }
+      if (typeof unsubscribeWalletTxs === "function") {
+        unsubscribeWalletTxs();
+        unsubscribeWalletTxs = null;
+      }
+      if (typeof unsubscribeBetHistory === "function") {
+        unsubscribeBetHistory();
+        unsubscribeBetHistory = null;
+      }
+      unsubscribeWalletTxs = onValue(ref(db, `wallet_transactions/${pid}`), (snap) => {
+        if (!snap.exists()) { state.myWalletTxs = []; } else {
+          state.myWalletTxs = Object.values(snap.val() || {}).sort((a, b) => toNum(b.createdAt) - toNum(a.createdAt));
+        }
+        if (!$("historyModal").classList.contains("hidden")) renderHistoryModal();
+      });
+      unsubscribeBetHistory = onValue(ref(db, `bet_history/${pid}`), (snap) => {
+        const list = [];
+        if (snap.exists()) {
+          Object.values(snap.val() || {}).forEach((sessObj) => {
+            if (sessObj && typeof sessObj === "object") {
+              Object.values(sessObj).forEach((b) => { if (b && typeof b === "object") list.push(b); });
+            }
+          });
+        }
+        state.mySessionBets = list.sort((a, b) => toNum(b.round_id || b.roundId) - toNum(a.round_id || a.roundId) || toNum(b.updated_at || b.placed_at) - toNum(a.updated_at || a.placed_at));
+        if (!$("historyModal").classList.contains("hidden")) renderHistoryModal();
+      });
+      unsubscribePlayerSession = onValue(ref(db, `players/${pid}`), (snap) => {
+        const val = snap.exists() ? snap.val() : null;
+        const blocked = !val || val.isBlocked === true || val.is_active === false || val.isActive === false;
+        const forcedOut = Boolean(val && toNum(val.forceLogoutAt) > state.loginTimestamp && state.loginTimestamp > 0);
+        if (blocked || forcedOut) {
           localStorage.removeItem("lm_logged_player_id");
+          localStorage.removeItem("lm_current_session_id");
+          localStorage.removeItem("lm_login_timestamp");
           state.playerId = "";
+          state.sessionId = "";
+          state.loginTimestamp = 0;
           state.player = null;
+          if (snap.exists()) {
+            $("loginError").textContent = forcedOut
+              ? "❌ You have been logged out by Admin."
+              : "❌ Your account has been disabled or blocked by Admin.";
+            $("loginError").classList.remove("hidden");
+          }
         } else {
-          state.player = snap.val();
+          const pVal = val;
+          state.player = pVal;
+          if (!state.sessionId) {
+            state.sessionId =
+              (pVal.isLoggedIn !== false && pVal.current_session_id)
+                ? String(pVal.current_session_id)
+                : generateSessionId(pid);
+            state.loginTimestamp = toNum(pVal.login_timestamp) || Date.now();
+            localStorage.setItem("lm_current_session_id", state.sessionId);
+            localStorage.setItem("lm_login_timestamp", String(state.loginTimestamp));
+            update(ref(db, `players/${pid}`), {
+              current_session_id: state.sessionId,
+              login_timestamp: state.loginTimestamp,
+              isLoggedIn: true,
+              lastActive: Date.now()
+            }).catch(() => {});
+          }
         }
         renderUI();
       });
@@ -863,7 +1752,7 @@
 
     $("loginBtn").onclick = async () => {
       if (!db) {
-        $("loginError").textContent = "⚠️ Firebase Config missing! Paste your firebaseConfig inside <script type=\"module\"> first.";
+        $("loginError").textContent = "⚠️ Firebase Config missing!";
         $("loginError").classList.remove("hidden");
         return;
       }
@@ -882,6 +1771,11 @@
         return;
       }
       const p = snap.val();
+      if (p.isBlocked === true || p.is_active === false || p.isActive === false) {
+        $("loginError").textContent = "❌ Account is Blocked/Inactive! Contact Admin to activate this User ID.";
+        $("loginError").classList.remove("hidden");
+        return;
+      }
       const candidateHash = p.passwordHash ? await sha256Hex(`${p.passwordSalt || ""}:${password}`) : "";
       const hashOk = Boolean(p.passwordHash && candidateHash === p.passwordHash);
       const plainOk = Boolean(p.password && p.password === password);
@@ -891,38 +1785,113 @@
         return;
       }
       $("loginError").classList.add("hidden");
+      const now = Date.now();
+      const newSessionId = generateSessionId(pid);
+      if (p.current_session_id && p.current_session_id !== newSessionId) {
+        try {
+          const oldSessSnap = await get(ref(db, `active_session_bets/${p.current_session_id}`));
+          if (oldSessSnap.exists()) {
+            await update(ref(db, `bet_history/${pid}/${p.current_session_id}`), oldSessSnap.val());
+          }
+          await remove(ref(db, `active_session_bets/${p.current_session_id}`));
+        } catch (err) {
+          console.warn("Previous stale session cleanup error:", err);
+        }
+      }
       state.playerId = pid;
+      state.sessionId = newSessionId;
+      state.loginTimestamp = now;
+      state.activeRoundSessionBetTimes = {};
       localStorage.setItem("lm_logged_player_id", pid);
-      const added = Number(p.totalAddedBalance ?? p.totalDeposited ?? 0);
-      const withdrawn = Number(p.totalWithdrawn ?? 0);
-      const liveBal = Number(p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
+      localStorage.setItem("lm_current_session_id", newSessionId);
+      localStorage.setItem("lm_login_timestamp", String(now));
+
+      const added = roundPts(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? p.coins ?? 0);
+      const withdrawn = roundPts(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
+      const livePts = roundPts(p.livePoints ?? p.liveBalance ?? p.coins ?? p.balance ?? Math.max(0, added - withdrawn));
       await update(ref(db, `players/${pid}`), {
         userId: p.userId || pid,
         name: p.name || p.username || username,
         username: p.username || p.name || username,
+        role: p.role || "user",
+        is_active: true,
+        isActive: true,
+        current_session_id: newSessionId,
+        login_timestamp: now,
+        isLoggedIn: true,
+        coins: livePts,
+        totalAddedPoints: added,
         totalAddedBalance: added,
         totalDeposited: added,
+        totalWithdrawnPoints: withdrawn,
         totalWithdrawn: withdrawn,
-        liveBalance: liveBal,
-        balance: liveBal,
-        lastActive: Date.now(),
-        updatedAt: Date.now()
+        livePoints: livePts,
+        liveBalance: livePts,
+        balance: livePts,
+        lastActive: now,
+        updatedAt: now
       });
       subscribePlayerSession(pid);
     };
 
-    $("logoutBtn").onclick = () => {
+    $("logoutBtn").onclick = async () => {
+      const prevPid = state.playerId;
+      const prevSessionId = state.sessionId;
+      if (typeof unsubscribePlayerSession === "function") {
+        unsubscribePlayerSession();
+        unsubscribePlayerSession = null;
+      }
       localStorage.removeItem("lm_logged_player_id");
+      localStorage.removeItem("lm_current_session_id");
+      localStorage.removeItem("lm_login_timestamp");
       state.playerId = "";
+      state.sessionId = "";
+      state.loginTimestamp = 0;
       state.player = null;
+      state.activeRoundSessionBetTimes = {};
       renderUI();
+
+      if (db && prevPid) {
+        try {
+          if (prevSessionId) {
+            const sessSnap = await get(ref(db, `active_session_bets/${prevSessionId}`));
+            if (sessSnap.exists()) {
+              await update(ref(db, `bet_history/${prevPid}/${prevSessionId}`), sessSnap.val());
+            }
+            await remove(ref(db, `active_session_bets/${prevSessionId}`));
+          }
+          await update(ref(db, `players/${prevPid}`), {
+            current_session_id: null,
+            login_timestamp: null,
+            isLoggedIn: false,
+            lastActive: 0,
+            updatedAt: Date.now()
+          });
+        } catch (err) {
+          console.warn("Session cleanup error on logout:", err);
+        }
+      }
     };
 
+    window.addEventListener("online", () => { state.isOnline = true; renderUI(); });
+    window.addEventListener("offline", () => { state.isOnline = false; renderUI(); });
+
     if (db) {
+      onValue(ref(db, ".info/connected"), (snap) => {
+        state.rtdbConnected = Boolean(snap.val());
+        renderUI();
+      });
+      onValue(ref(db, "settings/announcement"), (snap) => {
+        const val = snap.val();
+        if (typeof val === "string") state.announcement = val.trim();
+        else if (val && typeof val === "object") state.announcement = String(val.message || val.text || "").trim();
+        else state.announcement = "";
+        renderUI();
+      });
       onValue(ref(db, "settings/liveRound"), (snap) => {
         if (snap.exists()) {
           state.liveRound = { ...state.liveRound, ...snap.val() };
-          const rn = Number(state.liveRound.roundNumber || 1);
+          const rn = toNum(state.liveRound.roundNumber || 1);
           if (rn !== state.lastRoundAnchored) {
             state.lastRoundAnchored = rn;
             state.roundAnchorMs = Date.now();
@@ -931,12 +1900,15 @@
         }
       });
       onValue(ref(db, "settings/appRelease"), (snap) => {
-        if (snap.exists()) { state.appRelease = snap.val(); updateApkBanner(); }
+        state.appRelease = snap.exists()
+          ? snap.val()
+          : { latestApkUrl: "", appVersion: "v3.0" };
+        updateApkBanner();
       });
       onValue(ref(db, "spins"), (snap) => {
         if (!snap.exists()) { state.history = []; renderUI(); return; }
-        const arr = Object.values(snap.val()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-        state.history = arr.slice(0, 20).map((s) => Number(s.winningNumber || 0));
+        const arr = Object.values(snap.val()).sort((a, b) => toNum(b.createdAt || 0) - toNum(a.createdAt || 0));
+        state.history = arr.slice(0, 20).map((s) => toNum(s.winningNumber || 0));
         renderUI();
       });
       if (state.playerId) subscribePlayerSession(state.playerId);

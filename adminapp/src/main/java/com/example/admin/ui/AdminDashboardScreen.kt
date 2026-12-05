@@ -37,7 +37,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -48,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.admin.R
+import com.example.admin.data.AdminDomainRules
 import com.example.admin.ui.components.AdminMonitorTab
 import com.example.admin.ui.components.AdminPlayersTab
 import com.example.admin.ui.components.AdminSettingsTab
@@ -82,6 +86,14 @@ fun AdminDashboardScreen(
   viewModel: AdminViewModel,
 ) {
   var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+  val context = LocalContext.current
+
+  LaunchedEffect(state.dashboardNotice) {
+    val msg = state.dashboardNotice
+    if (!msg.isNullOrBlank()) {
+      Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+    }
+  }
 
   Box(
     modifier =
@@ -220,31 +232,44 @@ fun AdminDashboardScreen(
             }
           }
 
-          // 3 Live User KPI Cards
+          // Live Dashboard & Analytics KPI Cards
           Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             KpiCounterCard(
-              label = "Total IDs",
-              value = state.userStatusCounts.totalIds.toString(),
-              valueColor = GoldBright,
-              borderColor = RoyalGold.copy(alpha = 0.45f),
-              modifier = Modifier.weight(1f),
-            )
-            KpiCounterCard(
-              label = "🟢 Live (≤25s)",
-              value = state.userStatusCounts.liveOnline.toString(),
+              label = "🟢 Online Users",
+              value = "${state.analyticsSummary.onlineUsersCount} / ${state.userStatusCounts.totalIds}",
               valueColor = EmeraldBright,
               borderColor = EmeraldBright.copy(alpha = 0.55f),
-              modifier = Modifier.weight(1f),
+              modifier = Modifier.weight(1f).testTag("kpi_online_users"),
             )
             KpiCounterCard(
-              label = "⚫ Offline",
-              value = state.userStatusCounts.offline.toString(),
-              valueColor = MutedGoldText,
-              borderColor = SlateBorder,
-              modifier = Modifier.weight(1f),
+              label = "Round Collected",
+              value = AdminDomainRules.formatRupees(state.analyticsSummary.currentRoundCollectedCoins),
+              valueColor = GoldBright,
+              borderColor = RoyalGold.copy(alpha = 0.55f),
+              modifier = Modifier.weight(1f).testTag("kpi_round_collected"),
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            KpiCounterCard(
+              label = "Paid Out Today",
+              value = AdminDomainRules.formatRupees(state.analyticsSummary.totalPaidOutTodayCoins),
+              valueColor = CrimsonBright,
+              borderColor = CrimsonBright.copy(alpha = 0.45f),
+              modifier = Modifier.weight(1f).testTag("kpi_paid_out_today"),
+            )
+            val netToday = state.analyticsSummary.netProfitLossTodayCoins
+            KpiCounterCard(
+              label = "Net Admin P/L Today",
+              value = AdminDomainRules.formatRupees(netToday),
+              valueColor = if (netToday >= 0L) EmeraldBright else CrimsonBright,
+              borderColor = (if (netToday >= 0L) EmeraldBright else CrimsonBright).copy(alpha = 0.5f),
+              modifier = Modifier.weight(1f).testTag("kpi_net_pl_today"),
             )
           }
 
@@ -287,6 +312,10 @@ fun AdminDashboardScreen(
                 settings = state.settings,
                 roundSecondsRemaining = state.roundSecondsRemaining,
                 topBetNumbers = state.topBetNumbers,
+                excludedBetNumbers = state.excludedBetNumbers,
+                activeSessionHistories = state.activeSessionHistories,
+                selectedSessionPlayerId = state.selectedSessionPlayerId,
+                onSelectSessionPlayerFilter = viewModel::selectSessionPlayerFilter,
                 recentSpins = state.recentSpins,
                 onLockWinningNumber = viewModel::lockWinningNumber,
                 onResetToAutoMode = viewModel::resetToAutoMode,
@@ -298,9 +327,22 @@ fun AdminDashboardScreen(
                 filter = state.playerFilter,
                 searchQuery = state.playerSearchQuery,
                 evaluationEpochMs = state.evaluationEpochMs,
+                isCreateUserDialogOpen = state.isCreateUserDialogOpen,
+                isCreatingUser = state.isCreatingUser,
+                createUserDialogError = state.createUserDialogError,
+                passwordResetPlayer = state.passwordResetPlayer,
+                isResettingPassword = state.isResettingPassword,
+                passwordResetError = state.passwordResetError,
                 onSelectFilter = viewModel::setPlayerFilter,
                 onSearchQueryChange = viewModel::setPlayerSearchQuery,
+                onOpenCreateUserDialog = viewModel::openCreateUserDialog,
+                onDismissCreateUserDialog = viewModel::dismissCreateUserDialog,
                 onCreatePlayer = viewModel::createPlayer,
+                onTogglePlayerStatus = viewModel::togglePlayerStatus,
+                onOpenResetPassword = viewModel::openResetPasswordDialog,
+                onDismissResetPassword = viewModel::dismissResetPasswordDialog,
+                onConfirmResetPassword = viewModel::confirmResetUserPassword,
+                onForceLogoutUser = viewModel::forceLogoutUser,
                 onDeposit = { id, amt -> viewModel.adjustBalance(id, amt, isDeposit = true) },
                 onWithdraw = { id, amt -> viewModel.adjustBalance(id, amt, isDeposit = false) },
                 onSettleToZero = viewModel::settleToZero,
@@ -315,6 +357,8 @@ fun AdminDashboardScreen(
                 currentAdminId = state.adminId,
                 onSaveFirebaseConfig = viewModel::saveFirebaseConfig,
                 onSaveGameSettings = viewModel::saveGameControlSettings,
+                onPublishAnnouncement = viewModel::publishAnnouncement,
+                onClearAnnouncement = viewModel::clearAnnouncement,
                 onSaveAppRelease = viewModel::saveAppRelease,
                 onUpdateAdminCreds = viewModel::updateAdminCredentials,
               )
