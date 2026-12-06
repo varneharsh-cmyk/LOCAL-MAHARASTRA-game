@@ -27,13 +27,14 @@ object AdminCredentialDefaults {
   const val DEFAULT_CREDS_VERSION = 2
   const val SESSION_ACTIVE = "active"
   const val SESSION_LOCKED = "locked"
+  const val DEFAULT_FIREBASE_DB_URL = "https://local-maharastra-default-rtdb.firebaseio.com"
 }
 
 data class StandaloneAdminSession(
   val isUnlocked: Boolean = false,
   val adminId: String = AdminCredentialDefaults.DEFAULT_ADMIN_ID,
   val isUsingDefaultCreds: Boolean = true,
-  val firebaseDbUrl: String = "",
+  val firebaseDbUrl: String = AdminCredentialDefaults.DEFAULT_FIREBASE_DB_URL,
   val firebaseAuthToken: String = "",
 )
 
@@ -92,11 +93,16 @@ class AdminCredentialStore(context: Context) {
         if (e is IOException) emit(emptyPreferences()) else throw e
       }
       .map { prefs ->
+        val localOnly = prefs[KEY_LOCAL_ONLY_MODE] ?: false
+        val savedUrl = prefs[KEY_FIREBASE_DB_URL].orEmpty()
+        val effectiveUrl =
+          if (localOnly) ""
+          else savedUrl.ifBlank { AdminCredentialDefaults.DEFAULT_FIREBASE_DB_URL }
         StandaloneAdminSession(
           isUnlocked = prefs[KEY_SESSION] == AdminCredentialDefaults.SESSION_ACTIVE,
           adminId = prefs[KEY_ADMIN_ID] ?: AdminCredentialDefaults.DEFAULT_ADMIN_ID,
           isUsingDefaultCreds = prefs[KEY_IS_DEFAULT] ?: true,
-          firebaseDbUrl = prefs[KEY_FIREBASE_DB_URL].orEmpty(),
+          firebaseDbUrl = effectiveUrl,
           firebaseAuthToken = prefs[KEY_FIREBASE_AUTH_TOKEN].orEmpty(),
         )
       }
@@ -164,8 +170,9 @@ class AdminCredentialStore(context: Context) {
       return Result.failure(IllegalArgumentException("Enter a valid https:// Firebase Realtime Database URL."))
     }
     dataStore.edit { prefs ->
+      prefs[KEY_LOCAL_ONLY_MODE] = dbUrl.isBlank()
       prefs[KEY_FIREBASE_DB_URL] = normalized.orEmpty()
-      prefs[KEY_FIREBASE_AUTH_TOKEN] = authToken.trim().take(256)
+      prefs[KEY_FIREBASE_AUTH_TOKEN] = authToken.trim().take(2048)
     }
     return Result.success(normalized.orEmpty())
   }
@@ -195,6 +202,7 @@ class AdminCredentialStore(context: Context) {
     private val KEY_DEFAULT_CREDS_VER = stringPreferencesKey("admin_default_ver")
     private val KEY_FIREBASE_DB_URL = stringPreferencesKey("firebase_db_url")
     private val KEY_FIREBASE_AUTH_TOKEN = stringPreferencesKey("firebase_auth_token")
+    private val KEY_LOCAL_ONLY_MODE = booleanPreferencesKey("admin_local_only_mode")
     private val KEY_LOCAL_SNAPSHOT_JSON = stringPreferencesKey("local_snapshot_json")
   }
 }

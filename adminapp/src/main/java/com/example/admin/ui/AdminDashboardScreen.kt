@@ -330,6 +330,7 @@ fun AdminDashboardScreen(
                 isCreateUserDialogOpen = state.isCreateUserDialogOpen,
                 isCreatingUser = state.isCreatingUser,
                 createUserDialogError = state.createUserDialogError,
+                createUserSuccessMessage = state.createUserSuccessMessage,
                 passwordResetPlayer = state.passwordResetPlayer,
                 isResettingPassword = state.isResettingPassword,
                 passwordResetError = state.passwordResetError,

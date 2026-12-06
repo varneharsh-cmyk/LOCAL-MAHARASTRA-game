@@ -741,6 +741,11 @@ class AdminRealtimeRepository(
       val text =
         stream?.let { BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText() }.orEmpty()
       if (code !in 200..299) {
+        if (code == 401 || code == 403) {
+          throw IllegalStateException(
+            "Permission Denied (HTTP $code): Check Firebase RTDB security rules or paste a valid Database Auth Secret / Firebase ID Token in Settings."
+          )
+        }
         throw IllegalStateException("Firebase HTTP $code: ${text.take(140)}")
       }
       text

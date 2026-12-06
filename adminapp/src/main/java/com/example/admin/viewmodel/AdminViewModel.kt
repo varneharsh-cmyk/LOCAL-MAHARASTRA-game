@@ -60,6 +60,7 @@ data class AdminUiState(
   val isCreateUserDialogOpen: Boolean = false,
   val isCreatingUser: Boolean = false,
   val createUserDialogError: String? = null,
+  val createUserSuccessMessage: String? = null,
   val passwordResetPlayer: AdminPlayer? = null,
   val isResettingPassword: Boolean = false,
   val passwordResetError: String? = null,
@@ -196,7 +197,13 @@ class AdminViewModel(
   }
 
   fun openCreateUserDialog() {
-    _uiState.update { it.copy(isCreateUserDialogOpen = true, createUserDialogError = null) }
+    _uiState.update {
+      it.copy(
+        isCreateUserDialogOpen = true,
+        createUserDialogError = null,
+        createUserSuccessMessage = null,
+      )
+    }
   }
 
   fun dismissCreateUserDialog() {
@@ -308,15 +315,27 @@ class AdminViewModel(
     if (_uiState.value.isCreatingUser) return
     val cleanName = rawUsername.trim()
     val playerId = AdminDomainRules.derivePlayerId(cleanName)
+    if (cleanName.isEmpty()) {
+      val msg = "Username / User ID cannot be empty."
+      _uiState.update { it.copy(createUserDialogError = msg, createUserSuccessMessage = null) }
+      showNotice(msg, isError = true)
+      return
+    }
     if (cleanName.length !in 2..32 || playerId.isEmpty()) {
       val msg = "Username / User ID must be 2–32 characters (letters/numbers)."
-      _uiState.update { it.copy(createUserDialogError = msg) }
+      _uiState.update { it.copy(createUserDialogError = msg, createUserSuccessMessage = null) }
+      showNotice(msg, isError = true)
+      return
+    }
+    if (rawPassword.isEmpty()) {
+      val msg = "Password cannot be empty."
+      _uiState.update { it.copy(createUserDialogError = msg, createUserSuccessMessage = null) }
       showNotice(msg, isError = true)
       return
     }
     if (rawPassword.length !in 4..64) {
       val msg = "Password must be 4–64 characters."
-      _uiState.update { it.copy(createUserDialogError = msg) }
+      _uiState.update { it.copy(createUserDialogError = msg, createUserSuccessMessage = null) }
       showNotice(msg, isError = true)
       return
     }
@@ -326,32 +345,42 @@ class AdminViewModel(
       else coinsTrimmed.toLongOrNull()
     if (initialCoins == null || initialCoins < 0L) {
       val msg = "Initial Coins Balance must be 0 or greater."
-      _uiState.update { it.copy(createUserDialogError = msg) }
+      _uiState.update { it.copy(createUserDialogError = msg, createUserSuccessMessage = null) }
       showNotice(msg, isError = true)
       return
     }
     if (AdminDomainRules.hasDuplicatePlayer(_uiState.value.players, cleanName, playerId)) {
-      val msg = "User ID already exists"
-      _uiState.update { it.copy(createUserDialogError = msg) }
+      val msg = "Username / User ID already exists"
+      _uiState.update { it.copy(createUserDialogError = msg, createUserSuccessMessage = null) }
       showNotice(msg, isError = true)
       return
     }
 
-    _uiState.update { it.copy(isCreatingUser = true, createUserDialogError = null) }
+    _uiState.update {
+      it.copy(
+        isCreatingUser = true,
+        createUserDialogError = null,
+        createUserSuccessMessage = null,
+      )
+    }
     viewModelScope.launch {
       val state = _uiState.value
       if (state.firebaseDbUrl.isNotBlank()) {
         val existsRes = repository.checkPlayerExists(state.firebaseDbUrl, state.firebaseAuthToken, playerId)
         existsRes.onSuccess { exists ->
           if (exists) {
-            val dupMsg = "User ID already exists"
-            _uiState.update { it.copy(isCreatingUser = false, createUserDialogError = dupMsg) }
+            val dupMsg = "Username / User ID already exists"
+            _uiState.update {
+              it.copy(isCreatingUser = false, createUserDialogError = dupMsg, createUserSuccessMessage = null)
+            }
             showNotice(dupMsg, isError = true)
             return@launch
           }
         }.onFailure { err ->
           val errMsg = "Connection error checking User ID: ${err.message ?: "Retry"}"
-          _uiState.update { it.copy(isCreatingUser = false, createUserDialogError = errMsg) }
+          _uiState.update {
+            it.copy(isCreatingUser = false, createUserDialogError = errMsg, createUserSuccessMessage = null)
+          }
           showNotice(errMsg, isError = true)
           return@launch
         }
@@ -389,7 +418,9 @@ class AdminViewModel(
         if (pushRes.isFailure) {
           val err = pushRes.exceptionOrNull()
           val errMsg = "Failed to create user: ${err?.message ?: "Permission or network error"}"
-          _uiState.update { it.copy(isCreatingUser = false, createUserDialogError = errMsg) }
+          _uiState.update {
+            it.copy(isCreatingUser = false, createUserDialogError = errMsg, createUserSuccessMessage = null)
+          }
           showNotice(errMsg, isError = true)
           return@launch
         }
@@ -398,17 +429,18 @@ class AdminViewModel(
       val updatedPlayers =
         listOf(newPlayer) + _uiState.value.players.filterNot { it.id == playerId }
       persistSnapshot(players = updatedPlayers)
+      val statusLabel = if (isActive) "Active" else "Inactive"
+      val successMsg =
+        "User ID Created Successfully — '$cleanName' (ID: $playerId, ${AdminDomainRules.formatRupees(initialCoins)}, $statusLabel)"
       _uiState.update {
         it.copy(
           isCreatingUser = false,
           isCreateUserDialogOpen = false,
           createUserDialogError = null,
+          createUserSuccessMessage = successMsg,
         )
       }
-      val statusLabel = if (isActive) "Active" else "Inactive"
-      showNotice(
-        "User created successfully — '$cleanName' (${AdminDomainRules.formatRupees(initialCoins)}, $statusLabel)"
-      )
+      showNotice(successMsg)
     }
   }
 

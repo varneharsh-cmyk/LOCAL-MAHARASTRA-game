@@ -92,6 +92,7 @@ fun AdminPlayersTab(
   isCreateUserDialogOpen: Boolean,
   isCreatingUser: Boolean,
   createUserDialogError: String?,
+  createUserSuccessMessage: String?,
   passwordResetPlayer: AdminPlayer?,
   isResettingPassword: Boolean,
   passwordResetError: String?,
@@ -111,6 +112,21 @@ fun AdminPlayersTab(
 ) {
   val amountInputs = remember { mutableStateMapOf<String, String>() }
   val passwordVisibility = remember { mutableStateMapOf<String, Boolean>() }
+
+  var inlineUsername by remember { mutableStateOf("") }
+  var inlinePassword by remember { mutableStateOf("") }
+  var inlineShowPassword by remember { mutableStateOf(false) }
+  var inlineCoins by remember { mutableStateOf("0") }
+  var inlineActive by remember { mutableStateOf(true) }
+
+  LaunchedEffect(createUserSuccessMessage) {
+    if (!createUserSuccessMessage.isNullOrBlank()) {
+      inlineUsername = ""
+      inlinePassword = ""
+      inlineCoins = "0"
+      inlineActive = true
+    }
+  }
 
   if (isCreateUserDialogOpen) {
     CreateNewUserModalDialog(
@@ -132,33 +148,170 @@ fun AdminPlayersTab(
   }
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    // Create New User CTA Card
+    // Always-visible Create New User Form Card
     Surface(
       shape = RoundedCornerShape(16.dp),
       color = VelvetCard,
       modifier =
         Modifier.fillMaxWidth()
-          .border(1.dp, RoyalGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+          .border(1.5.dp, RoyalGold.copy(alpha = 0.7f), RoundedCornerShape(16.dp))
+          .testTag("admin_inline_create_user_card"),
     ) {
-      Row(
+      Column(
         modifier = Modifier.fillMaxWidth().padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
       ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-          Text(
-            text = "User Account Management",
-            style = MaterialTheme.typography.titleSmall,
-            color = GoldBright,
-          )
-          Text(
-            text = "Create User ID, password, starting coins & status.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MutedGoldText,
-          )
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Create New User",
+              style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+              color = GoldBright,
+            )
+            val derivedId = AdminDomainRules.derivePlayerId(inlineUsername)
+            Text(
+              text = if (derivedId.isNotEmpty()) "User ID: $derivedId" else "Enter Username/User ID, Password & Starting Points",
+              style = MaterialTheme.typography.bodySmall,
+              color = MutedGoldText,
+            )
+          }
+          OutlinedButton(
+            onClick = onOpenCreateUserDialog,
+            shape = RoundedCornerShape(10.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("admin_open_create_user_modal"),
+          ) {
+            Text("Modal", style = MaterialTheme.typography.labelMedium, color = GoldBright)
+          }
         }
+
+        if (!createUserDialogError.isNullOrBlank()) {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(CrimsonTileDark)
+                .border(1.dp, CrimsonBright, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+          ) {
+            Text(
+              text = createUserDialogError,
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              color = CreamText,
+            )
+          }
+        } else if (!createUserSuccessMessage.isNullOrBlank()) {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(EmeraldFeltDark)
+                .border(1.dp, EmeraldBright, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+          ) {
+            Text(
+              text = createUserSuccessMessage,
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              color = CreamText,
+            )
+          }
+        }
+
+        OutlinedTextField(
+          value = inlineUsername,
+          onValueChange = { if (it.length <= 32) inlineUsername = it },
+          label = { Text("Username / User ID (e.g. Rahul99)") },
+          singleLine = true,
+          enabled = !isCreatingUser,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_inline_new_player_name"),
+        )
+
+        OutlinedTextField(
+          value = inlinePassword,
+          onValueChange = { if (it.length <= 64) inlinePassword = it },
+          label = { Text("Password (4+ chars)") },
+          singleLine = true,
+          enabled = !isCreatingUser,
+          visualTransformation =
+            if (inlineShowPassword) VisualTransformation.None else PasswordVisualTransformation(),
+          trailingIcon = {
+            IconButton(
+              onClick = { inlineShowPassword = !inlineShowPassword },
+              modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+              Icon(
+                imageVector = if (inlineShowPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = if (inlineShowPassword) "Hide password" else "Show password",
+                tint = GoldBright,
+              )
+            }
+          },
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_inline_new_player_pass"),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          OutlinedTextField(
+            value = inlineCoins,
+            onValueChange = { raw -> inlineCoins = raw.filter { it.isDigit() }.take(8) },
+            label = { Text("Initial Points / Balance") },
+            singleLine = true,
+            enabled = !isCreatingUser,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            colors = adminFieldColors(),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.weight(1.3f).testTag("admin_inline_new_player_coins"),
+          )
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier =
+              Modifier.weight(0.7f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(VelvetElevated)
+                .border(1.dp, SlateBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+          ) {
+            Text(
+              text = if (inlineActive) "Active" else "Inactive",
+              style = MaterialTheme.typography.labelSmall,
+              color = if (inlineActive) EmeraldBright else CrimsonBright,
+            )
+            Switch(
+              checked = inlineActive,
+              onCheckedChange = { inlineActive = it },
+              enabled = !isCreatingUser,
+              colors =
+                SwitchDefaults.colors(
+                  checkedThumbColor = RoyalVelvetBlack,
+                  checkedTrackColor = EmeraldBright,
+                  uncheckedThumbColor = CreamText,
+                  uncheckedTrackColor = CrimsonTileDark,
+                ),
+            )
+          }
+        }
+
         Button(
-          onClick = onOpenCreateUserDialog,
+          onClick = {
+            onCreatePlayer(
+              inlineUsername,
+              inlinePassword,
+              inlineCoins.ifBlank { "0" },
+              inlineActive,
+            )
+          },
+          enabled = !isCreatingUser,
           colors =
             ButtonDefaults.buttonColors(
               containerColor = RoyalGold,
@@ -166,13 +319,22 @@ fun AdminPlayersTab(
             ),
           shape = RoundedCornerShape(12.dp),
           modifier =
-            Modifier.minimumInteractiveComponentSize()
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
               .height(48.dp)
-              .testTag("admin_open_create_user_modal"),
+              .testTag("admin_inline_create_player_button"),
         ) {
-          Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-          Spacer(modifier = Modifier.width(6.dp))
-          Text("Create New User", fontWeight = FontWeight.ExtraBold, maxLines = 1)
+          if (isCreatingUser) {
+            CircularProgressIndicator(
+              modifier = Modifier.size(18.dp),
+              color = RoyalVelvetBlack,
+              strokeWidth = 2.dp,
+            )
+          } else {
+            Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Create User", fontWeight = FontWeight.ExtraBold, maxLines = 1)
+          }
         }
       }
     }

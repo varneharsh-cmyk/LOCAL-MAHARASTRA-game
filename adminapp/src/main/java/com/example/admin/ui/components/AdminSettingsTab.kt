@@ -159,7 +159,7 @@ fun AdminSettingsTab(
         OutlinedTextField(
           value = tokenInput,
           onValueChange = { tokenInput = it },
-          label = { Text("Database Auth Secret / Token (Optional)") },
+          label = { Text("RTDB Database Secret or Auth Token (Fixes 401/403)") },
           singleLine = true,
           visualTransformation = PasswordVisualTransformation(),
           colors = adminFieldColors(),

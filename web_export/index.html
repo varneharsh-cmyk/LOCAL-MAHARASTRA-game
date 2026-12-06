@@ -430,7 +430,7 @@
 
     const firebaseConfig = {
       apiKey: "BEp4dN2ZQsdA1QgxLwHFus15_K2ytVy6RSZNLYgNpWi1um6et10ySTYDrZpyvwbrf7uBXfGB2fJwpTTLXpDNz3w",
-      authDomain: "https://firebaseapp.com",
+      authDomain: "local-maharastra.firebaseapp.com",
       databaseURL: "https://local-maharastra-default-rtdb.firebaseio.com/",
       projectId: "local-maharastra",
       storageBucket: "local-maharastra.firebasestorage.app",
@@ -1750,6 +1750,23 @@
       });
     }
 
+    function getLocalPlayersStore() {
+      try {
+        const raw = localStorage.getItem("lm_players_store");
+        return raw ? JSON.parse(raw) : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function savePlayerToLocalStore(pid, record) {
+      try {
+        const map = getLocalPlayersStore();
+        map[pid] = { ...(map[pid] || {}), ...record, id: pid };
+        localStorage.setItem("lm_players_store", JSON.stringify(map));
+      } catch (_) {}
+    }
+
     $("loginBtn").onclick = async () => {
       if (!db) {
         $("loginError").textContent = "⚠️ Firebase Config missing!";
@@ -1759,18 +1776,49 @@
       const username = $("loginUserId").value.trim();
       const password = $("loginPassword").value;
       if (!username || !password) {
-        $("loginError").textContent = "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+        $("loginError").textContent = "❌ Please enter both User ID and Password.";
         $("loginError").classList.remove("hidden");
         return;
       }
       const pid = derivePlayerId(username);
-      const snap = await get(ref(db, `players/${pid}`));
-      if (!snap.exists()) {
-        $("loginError").textContent = "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+      if (!pid) {
+        $("loginError").textContent = "❌ Invalid User ID format.";
         $("loginError").classList.remove("hidden");
         return;
       }
-      const p = snap.val();
+
+      let p = null;
+      let rtdbError = null;
+      try {
+        const snap = await get(ref(db, `players/${pid}`));
+        if (snap.exists()) {
+          p = snap.val();
+          savePlayerToLocalStore(pid, p);
+        }
+      } catch (err) {
+        rtdbError = err;
+      }
+
+      if (!p) {
+        const localMap = getLocalPlayersStore();
+        if (localMap && localMap[pid]) {
+          p = localMap[pid];
+        } else if (localMap) {
+          const found = Object.values(localMap).find((item) => {
+            const u = String(item?.username || item?.name || "").trim().toLowerCase();
+            return u === username.toLowerCase();
+          });
+          if (found) p = found;
+        }
+      }
+
+      if (!p) {
+        $("loginError").textContent = rtdbError
+          ? `❌ Database Error (${rtdbError.code || "ERROR"}): ${rtdbError.message || "Check Firebase rules."}`
+          : "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+        $("loginError").classList.remove("hidden");
+        return;
+      }
       if (p.isBlocked === true || p.is_active === false || p.isActive === false) {
         $("loginError").textContent = "❌ Account is Blocked/Inactive! Contact Admin to activate this User ID.";
         $("loginError").classList.remove("hidden");
@@ -1809,7 +1857,7 @@
       const added = roundPts(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? p.coins ?? 0);
       const withdrawn = roundPts(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
       const livePts = roundPts(p.livePoints ?? p.liveBalance ?? p.coins ?? p.balance ?? Math.max(0, added - withdrawn));
-      await update(ref(db, `players/${pid}`), {
+      const loginPatch = {
         userId: p.userId || pid,
         name: p.name || p.username || username,
         username: p.username || p.name || username,
@@ -1830,7 +1878,14 @@
         balance: livePts,
         lastActive: now,
         updatedAt: now
-      });
+      };
+      state.player = { ...p, ...loginPatch };
+      savePlayerToLocalStore(pid, state.player);
+      try {
+        await update(ref(db, `players/${pid}`), loginPatch);
+      } catch (err) {
+        console.warn("Firebase login session update warning:", err);
+      }
       subscribePlayerSession(pid);
     };
 

@@ -189,6 +189,8 @@
         </div>
       </div>
 
+      <div id="rtdbPermissionBanner" class="notice err hidden"></div>
+
       <!-- 3 Live User Status KPI Cards -->
       <div class="kpi-grid">
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">👥 Total Registered Users</div><div class="kpi-num" id="kpiTotal">0</div></div>
@@ -267,7 +269,43 @@
             <h3>📊 Live User Management &amp; Virtual Points Table</h3>
             <p style="font-size:12px; color:var(--muted);">Create User IDs, manage account status, and adjust live virtual points in real time.</p>
           </div>
-          <button id="openCreateUserModalBtn" type="button" class="btn btn-gold">➕ Create New User</button>
+          <button id="openCreateUserModalBtn" type="button" class="btn btn-dark">➕ Modal Form</button>
+        </div>
+
+        <!-- Inline Always-Visible Create New User Form -->
+        <div style="background:var(--elevated); border:1.5px solid var(--gold); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+          <div class="row" style="justify-content:space-between;">
+            <h4 style="color:var(--gold-bright);">👤 Create New User</h4>
+            <span id="inlineDerivedUserIdHint" style="font-size:11px; color:var(--muted); font-family:monospace;">User ID: —</span>
+          </div>
+          <div id="inlineCreateUserNotice" class="notice hidden"></div>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px;">
+            <div class="field-group">
+              <label class="field-label" for="inlinePlayerName">Username / User ID *</label>
+              <input id="inlinePlayerName" class="input" type="text" maxlength="32" autocomplete="off" placeholder="e.g. Rahul99" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="inlinePlayerPass">Password *</label>
+              <div class="pass-input-wrap">
+                <input id="inlinePlayerPass" class="input" style="flex:1;" type="password" maxlength="64" autocomplete="new-password" placeholder="4+ characters" />
+                <button id="toggleInlinePlayerPassBtn" type="button" class="btn btn-dark" style="min-width:64px;">Show</button>
+              </div>
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="inlinePlayerInitialCoins">Initial Points / Balance</label>
+              <input id="inlinePlayerInitialCoins" class="input" type="number" min="0" step="1" value="0" placeholder="0" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="inlinePlayerStatus">Account Status</label>
+              <select id="inlinePlayerStatus" class="input">
+                <option value="active" selected>Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
+          </div>
+          <div class="row" style="justify-content:flex-end;">
+            <button id="inlineCreatePlayerBtn" type="button" class="btn btn-gold">✅ Create User</button>
+          </div>
         </div>
 
         <hr style="border-color:var(--border);" />
@@ -355,6 +393,27 @@
         </div>
 
         <hr style="border-color:var(--border);" />
+        <h3>🔐 Firebase Auth &amp; RTDB Permissions (Fix Permission Denied)</h3>
+        <p style="font-size:12px; color:var(--muted);">
+          If Firebase Realtime Database rules reject unauthenticated writes (<code>PERMISSION_DENIED</code>), sign into Firebase Auth as Admin, paste an RTDB Database Secret / Auth Token, or copy the recommended <code>database.rules.json</code> rules to Firebase Console.
+        </p>
+        <div class="row" style="justify-content:space-between; background:var(--elevated); padding:10px; border-radius:10px;">
+          <span style="font-size:12px;">Firebase Auth Session:</span>
+          <span id="firebaseAuthStatusBadge" class="badge">Not Signed In</span>
+        </div>
+        <div class="row">
+          <input id="fbAuthEmailInput" class="input" style="flex:1;" type="email" placeholder="Firebase Auth Admin Email (optional)" />
+          <input id="fbAuthPassInput" class="input" style="flex:1;" type="password" placeholder="Firebase Auth Password" />
+          <button id="fbAuthSignInBtn" type="button" class="btn btn-green">Sign In Auth</button>
+          <button id="fbAuthSignOutBtn" type="button" class="btn btn-dark hidden">Sign Out Auth</button>
+        </div>
+        <div class="row">
+          <input id="rtdbAuthSecretInput" class="input" style="flex:1;" type="password" placeholder="RTDB Database Secret or Auth Token (?auth=...)" />
+          <button id="saveRtdbTokenBtn" type="button" class="btn btn-gold">Save Token</button>
+          <button id="copyRtdbRulesBtn" type="button" class="btn btn-dark">📋 Copy RTDB Rules JSON</button>
+        </div>
+
+        <hr style="border-color:var(--border);" />
         <h3>🔐 Update Admin Login Credentials</h3>
         <div class="row">
           <input id="newAdminIdInput" class="input" style="flex:1;" type="text" placeholder="New Admin ID" />
@@ -429,6 +488,9 @@
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
     import {
+      getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+    import {
       getDatabase, ref, get, set, update, remove, push, onValue, runTransaction
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
@@ -437,7 +499,7 @@
 
     const firebaseConfig = {
       apiKey: "BEp4dN2ZQsdA1QgxLwHFus15_K2ytVy6RSZNLYgNpWi1um6et10ySTYDrZpyvwbrf7uBXfGB2fJwpTTLXpDNz3w",
-      authDomain: "https://firebaseapp.com",
+      authDomain: "local-maharastra.firebaseapp.com",
       databaseURL: "https://local-maharastra-default-rtdb.firebaseio.com/",
       projectId: "local-maharastra",
       storageBucket: "local-maharastra.firebasestorage.app",
@@ -459,7 +521,123 @@
     const formatPts = (n) => `${roundPts(n).toLocaleString("en-IN")} Pts`;
 
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+    const auth = getAuth(app);
     const db = getDatabase(app, firebaseConfig.databaseURL.trim());
+
+    const RTDB_BASE_URL = firebaseConfig.databaseURL.trim().replace(/\/+$/, "");
+    const RECOMMENDED_RTDB_RULES = JSON.stringify({
+      rules: {
+        admins: {
+          ".read": "auth != null",
+          ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+        },
+        players: {
+          ".read": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)",
+          ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+        },
+        settings: {
+          ".read": "auth != null",
+          ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+        },
+        current_round_bets: { ".read": "auth != null", ".write": "auth != null" },
+        active_session_bets: { ".read": "auth != null", ".write": "auth != null" },
+        bet_history: { ".read": "auth != null", ".write": "auth != null" },
+        spins: { ".read": "auth != null", ".write": "auth != null" },
+        wallet_transactions: { ".read": "auth != null", ".write": "auth != null" }
+      }
+    }, null, 2);
+
+    function getSavedRtdbToken() {
+      return String(localStorage.getItem("lm_rtdb_auth_token") || "").trim();
+    }
+
+    function isPermissionError(err) {
+      const code = String(err?.code || "").toUpperCase();
+      const msg = String(err?.message || "").toLowerCase();
+      return code === "PERMISSION_DENIED" || msg.includes("permission_denied") || msg.includes("permission denied") || msg.includes("401") || msg.includes("403");
+    }
+
+    function formatPermissionError(err, fallback) {
+      if (isPermissionError(err)) {
+        return "Permission Denied (401/403): Firebase RTDB rules blocked this action. Sign into Firebase Auth or save your RTDB Database Secret in Settings → Permissions, or update Realtime Database Rules in Firebase Console.";
+      }
+      return err?.message || fallback || "Operation failed.";
+    }
+
+    function showRtdbPermissionWarning(err) {
+      const el = $("rtdbPermissionBanner");
+      if (!el) return;
+      if (err) {
+        el.textContent = formatPermissionError(err);
+        el.classList.remove("hidden");
+      } else {
+        el.classList.add("hidden");
+      }
+    }
+
+    async function rtdbRestRequest(method, path, payload) {
+      const token = getSavedRtdbToken();
+      const cleanPath = String(path || "").replace(/^\/+|\/+$/g, "");
+      const authQuery = token ? `?auth=${encodeURIComponent(token)}` : "";
+      const url = cleanPath ? `${RTDB_BASE_URL}/${cleanPath}.json${authQuery}` : `${RTDB_BASE_URL}/.json${authQuery}`;
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: payload === undefined ? undefined : JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        const err = new Error(text || `Firebase HTTP ${res.status}`);
+        if (res.status === 401 || res.status === 403) err.code = "PERMISSION_DENIED";
+        throw err;
+      }
+      return res.status === 204 ? null : await res.json().catch(() => null);
+    }
+
+    async function rtdbGetVal(path) {
+      const token = getSavedRtdbToken();
+      if (token) return await rtdbRestRequest("GET", path);
+      try {
+        const snap = await get(ref(db, path));
+        return snap.exists() ? snap.val() : null;
+      } catch (err) {
+        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        throw err;
+      }
+    }
+
+    async function rtdbSetVal(path, data) {
+      const token = getSavedRtdbToken();
+      if (token) return await rtdbRestRequest("PUT", path, data);
+      try {
+        await set(ref(db, path), data);
+      } catch (err) {
+        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        throw err;
+      }
+    }
+
+    async function rtdbUpdateVal(path, data) {
+      const token = getSavedRtdbToken();
+      if (token) return await rtdbRestRequest("PATCH", path, data);
+      try {
+        await update(ref(db, path), data);
+      } catch (err) {
+        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        throw err;
+      }
+    }
+
+    async function rtdbRemoveVal(path) {
+      const token = getSavedRtdbToken();
+      if (token) return await rtdbRestRequest("DELETE", path);
+      try {
+        await remove(ref(db, path));
+      } catch (err) {
+        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        throw err;
+      }
+    }
 
     async function sha256Hex(text) {
       const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -476,6 +654,29 @@
       let suffix = "";
       for (let i = 0; i < 4; i++) suffix += chars[randBytes[i] % chars.length];
       return `LM-${cleanPrefix}${suffix}`;
+    }
+
+    const PLAYERS_STORAGE_KEY = "lm_players_store";
+    function loadPlayersFromLocalStorage() {
+      try {
+        const raw = localStorage.getItem(PLAYERS_STORAGE_KEY);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+        if (parsed && typeof parsed === "object") {
+          return Object.entries(parsed).map(([id, v]) => ({ id, ...(v || {}) }));
+        }
+      } catch (_) {}
+      return [];
+    }
+    function syncPlayersToLocalStorage(playersList) {
+      try {
+        const map = {};
+        (playersList || []).forEach((p) => {
+          if (p && p.id) map[p.id] = p;
+        });
+        localStorage.setItem(PLAYERS_STORAGE_KEY, JSON.stringify(map));
+      } catch (_) {}
     }
 
     const adminState = {
@@ -1362,10 +1563,10 @@
           patch.login_timestamp = null;
           patch.lastActive = 0;
         }
-        await update(ref(db, `players/${pid}`), patch);
+        await rtdbUpdateVal(`players/${pid}`, patch);
         const targetPlayer = adminState.players.find((item) => item.id === pid);
         if (!nextActive && targetPlayer && targetPlayer.current_session_id) {
-          await remove(ref(db, `active_session_bets/${targetPlayer.current_session_id}`)).catch(() => {});
+          await rtdbRemoveVal(`active_session_bets/${targetPlayer.current_session_id}`).catch(() => {});
         }
         adminState.players = adminState.players.map((item) =>
           item.id === pid ? { ...item, is_active: nextActive, isActive: nextActive, isBlocked: !nextActive } : item
@@ -1373,7 +1574,7 @@
         renderPlayers();
         showBanner("ledgerNotice", `User '${pid}' ${nextActive ? "Unblocked (Active)" : "Blocked & Logged Out"}.`);
       } catch (e) {
-        showBanner("ledgerNotice", e.message || "Failed to update account status", true);
+        showBanner("ledgerNotice", formatPermissionError(e, "Failed to update account status"), true);
       }
     }
 
@@ -1405,7 +1606,7 @@
       try {
         const salt = crypto.randomUUID();
         const hash = await sha256Hex(`${salt}:${newPass}`);
-        await update(ref(db, `players/${pid}`), {
+        await rtdbUpdateVal(`players/${pid}`, {
           password: newPass,
           passwordSalt: salt,
           passwordHash: hash,
@@ -1414,7 +1615,7 @@
         closeResetPassModal();
         showBanner("ledgerNotice", `✅ Password reset successfully for '${pid}'.`);
       } catch (e) {
-        $("resetPassModalNotice").textContent = e.message || "Failed to reset password.";
+        $("resetPassModalNotice").textContent = formatPermissionError(e, "Failed to reset password.");
         $("resetPassModalNotice").classList.remove("hidden");
       }
     };
@@ -1423,7 +1624,7 @@
       if (!db || !p || !p.id) return;
       try {
         const now = Date.now();
-        await update(ref(db, `players/${p.id}`), {
+        await rtdbUpdateVal(`players/${p.id}`, {
           isLoggedIn: false,
           current_session_id: null,
           login_timestamp: null,
@@ -1432,11 +1633,11 @@
           updatedAt: now
         });
         if (p.current_session_id) {
-          await remove(ref(db, `active_session_bets/${p.current_session_id}`)).catch(() => {});
+          await rtdbRemoveVal(`active_session_bets/${p.current_session_id}`).catch(() => {});
         }
         showBanner("ledgerNotice", `⏏ Forced logout executed for '${getUserDisplayName(p)}'.`);
       } catch (e) {
-        showBanner("ledgerNotice", e.message || "Failed to force logout user.", true);
+        showBanner("ledgerNotice", formatPermissionError(e, "Failed to force logout user."), true);
       }
     }
 
@@ -1480,12 +1681,22 @@
       const pid = derivePlayerId($("newPlayerName").value);
       $("derivedUserIdHint").textContent = pid ? `User ID: ${pid}` : "User ID: —";
     });
+    $("inlinePlayerName").addEventListener("input", () => {
+      const pid = derivePlayerId($("inlinePlayerName").value);
+      $("inlineDerivedUserIdHint").textContent = pid ? `User ID: ${pid}` : "User ID: —";
+    });
 
     $("toggleNewPlayerPassBtn").onclick = () => {
       const input = $("newPlayerPass");
       const show = input.type === "password";
       input.type = show ? "text" : "password";
       $("toggleNewPlayerPassBtn").textContent = show ? "Hide" : "Show";
+    };
+    $("toggleInlinePlayerPassBtn").onclick = () => {
+      const input = $("inlinePlayerPass");
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      $("toggleInlinePlayerPassBtn").textContent = show ? "Hide" : "Show";
     };
 
     [$("newPlayerName"), $("newPlayerPass"), $("newPlayerInitialCoins")].forEach((el) => {
@@ -1496,50 +1707,83 @@
         }
       });
     });
+    [$("inlinePlayerName"), $("inlinePlayerPass"), $("inlinePlayerInitialCoins")].forEach((el) => {
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          $("inlineCreatePlayerBtn").click();
+        }
+      });
+    });
 
-    $("createPlayerBtn").onclick = async () => {
-      if (!db) {
-        showCreateModalError("Firebase database is not initialized.");
-        return;
+    function showCreateFeedback(noticeEl, msg, isErr) {
+      if (noticeEl) {
+        noticeEl.textContent = msg;
+        noticeEl.classList.toggle("err", Boolean(isErr));
+        noticeEl.classList.remove("hidden");
       }
-      const btn = $("createPlayerBtn");
-      const name = $("newPlayerName").value.trim();
-      const pass = $("newPlayerPass").value;
-      const rawCoins = $("newPlayerInitialCoins").value.trim();
-      const parsedCoins = rawCoins === "" ? 0 : Number(rawCoins);
-      const isActive = $("newPlayerStatus").value !== "inactive";
+      showToast(msg, Boolean(isErr));
+    }
 
+    async function submitCreateUserForm(cfg) {
+      const nameEl = $(cfg.nameId);
+      const passEl = $(cfg.passId);
+      const coinsEl = $(cfg.coinsId);
+      const statusEl = $(cfg.statusId);
+      const btn = $(cfg.btnId);
+      const noticeEl = $(cfg.noticeId);
+      const hintEl = $(cfg.hintId);
+
+      if (!db) {
+        return showCreateFeedback(noticeEl, "Firebase database is not initialized.", true);
+      }
+
+      const name = nameEl.value.trim();
+      const pass = passEl.value;
+      const rawCoins = coinsEl.value.trim();
+      const parsedCoins = rawCoins === "" ? 0 : Number(rawCoins);
+      const isActive = statusEl.value !== "inactive";
+
+      if (!name) {
+        return showCreateFeedback(noticeEl, "Username / User ID cannot be empty.", true);
+      }
       if (name.length < 2 || name.length > 32) {
-        return showCreateModalError("Username / User ID must be between 2 and 32 characters.");
+        return showCreateFeedback(noticeEl, "Username / User ID must be between 2 and 32 characters.", true);
+      }
+      if (!pass) {
+        return showCreateFeedback(noticeEl, "Password cannot be empty.", true);
       }
       if (pass.length < 4 || pass.length > 64) {
-        return showCreateModalError("Password must be at least 4 characters.");
+        return showCreateFeedback(noticeEl, "Password must be at least 4 characters.", true);
       }
       if (!Number.isFinite(parsedCoins) || parsedCoins < 0) {
-        return showCreateModalError("Initial Coins Balance must be 0 or greater.");
+        return showCreateFeedback(noticeEl, "Initial Points / Balance must be 0 or greater.", true);
       }
+
       const initialCoins = roundPts(parsedCoins);
       const pid = derivePlayerId(name);
       if (!pid) {
-        return showCreateModalError("Invalid User ID characters. Use letters or numbers.");
+        return showCreateFeedback(noticeEl, "Invalid User ID characters. Use letters or numbers.", true);
       }
 
-      const localDuplicate = adminState.players.some((p) => {
+      const cachedLocal = loadPlayersFromLocalStorage();
+      const allKnownPlayers = [...adminState.players, ...cachedLocal];
+      const localDuplicate = allKnownPlayers.some((p) => {
         const pName = String(p.username || p.name || "").trim().toLowerCase();
         const pUid = String(p.userId || p.id || "").trim().toLowerCase();
         return p.id === pid || pUid === pid || pName === name.toLowerCase();
       });
       if (localDuplicate) {
-        return showCreateModalError("User ID already exists");
+        return showCreateFeedback(noticeEl, `Username / User ID '${name}' already exists.`, true);
       }
 
       btn.disabled = true;
       btn.textContent = "Creating...";
-      $("createUserModalNotice").classList.add("hidden");
+      noticeEl.classList.add("hidden");
       try {
-        const existingSnap = await get(ref(db, `players/${pid}`));
-        if (existingSnap.exists()) {
-          return showCreateModalError("User ID already exists");
+        const existingData = await rtdbGetVal(`players/${pid}`);
+        if (existingData !== null && existingData !== undefined) {
+          return showCreateFeedback(noticeEl, `Username / User ID '${name}' already exists.`, true);
         }
 
         const salt = crypto.randomUUID();
@@ -1576,66 +1820,109 @@
           updatedAt: now
         };
 
-        await set(ref(db, `players/${pid}`), newRecord);
+        await rtdbSetVal(`players/${pid}`, newRecord);
 
-        // Instant table refresh without page reload (even before onValue fires)
+        // Sync live state + LocalStorage + table immediately
         const withoutDup = adminState.players.filter((p) => p.id !== pid);
         adminState.players = [{ id: pid, ...newRecord }, ...withoutDup];
+        syncPlayersToLocalStorage(adminState.players);
         renderPlayers();
         renderActiveSessionHistory();
+        showRtdbPermissionWarning(null);
 
-        closeCreateUserModal();
-        showBanner(
-          "ledgerNotice",
-          `User created successfully — '${name}' (ID: ${pid}, ${formatPts(initialCoins)}, ${isActive ? "Active" : "Inactive"})`
-        );
+        nameEl.value = "";
+        passEl.value = "";
+        coinsEl.value = "0";
+        statusEl.value = "active";
+        if (hintEl) hintEl.textContent = "User ID: —";
+
+        const successMsg = `✅ User ID Created Successfully — '${name}' (ID: ${pid}, Password: ${pass}, Balance: ${formatPts(initialCoins)})`;
+        if (cfg.isModal) {
+          closeCreateUserModal();
+        } else {
+          showCreateFeedback(noticeEl, successMsg, false);
+        }
+        showBanner("ledgerNotice", successMsg);
       } catch (err) {
-        const errMsg = err?.code === "PERMISSION_DENIED"
-          ? "Permission denied (401/403): Check Firebase Admin database rules."
-          : (err?.message || "Failed to create user. Please try again.");
-        showCreateModalError(errMsg);
+        const exactDetails = err?.code ? ` [${err.code}]` : "";
+        const msg = `${formatPermissionError(err, "Failed to create user.")}${exactDetails}`;
+        showCreateFeedback(noticeEl, msg, true);
       } finally {
         btn.disabled = false;
         btn.textContent = "✅ Create User";
       }
-    };
+    }
+
+    $("createPlayerBtn").onclick = () => submitCreateUserForm({
+      nameId: "newPlayerName",
+      passId: "newPlayerPass",
+      coinsId: "newPlayerInitialCoins",
+      statusId: "newPlayerStatus",
+      btnId: "createPlayerBtn",
+      noticeId: "createUserModalNotice",
+      hintId: "derivedUserIdHint",
+      isModal: true
+    });
+
+    $("inlineCreatePlayerBtn").onclick = () => submitCreateUserForm({
+      nameId: "inlinePlayerName",
+      passId: "inlinePlayerPass",
+      coinsId: "inlinePlayerInitialCoins",
+      statusId: "inlinePlayerStatus",
+      btnId: "inlineCreatePlayerBtn",
+      noticeId: "inlineCreateUserNotice",
+      hintId: "inlineDerivedUserIdHint",
+      isModal: false
+    });
 
     $("lockNumberBtn").onclick = async () => {
       if (!db) return;
       const num = parseInt($("forcedNumInput").value, 10);
       if (Number.isNaN(num) || num < 0 || num > 36) return showBanner("monitorNotice", "Enter a valid number (0–36).", true);
-      await update(ref(db, "settings/liveRound"), {
-        mode: "LOCKED",
-        forcedWinningNumber: num,
-        admin_forced_number: num,
-        updatedAt: Date.now()
-      });
-      showBanner("monitorNotice", `✅ Locked #${num} (bypasses user-bet exclusions for next round only, then resets to null).`);
+      try {
+        await rtdbUpdateVal("settings/liveRound", {
+          mode: "LOCKED",
+          forcedWinningNumber: num,
+          admin_forced_number: num,
+          updatedAt: Date.now()
+        });
+        showBanner("monitorNotice", `✅ Locked #${num} (bypasses user-bet exclusions for next round only, then resets to null).`);
+      } catch (err) {
+        showBanner("monitorNotice", formatPermissionError(err), true);
+      }
     };
 
     $("autoModeBtn").onclick = async () => {
       if (!db) return;
       $("forcedNumInput").value = "";
-      await update(ref(db, "settings/liveRound"), {
-        mode: "AUTO",
-        forcedWinningNumber: null,
-        admin_forced_number: null,
-        temporaryRoundLock: null,
-        temporaryFilterOverride: null,
-        updatedAt: Date.now()
-      });
-      showBanner("monitorNotice", "🔄 Restarted Regular Auto Mode! Manual overrides & temporary locks cleared; active timers and live users continue uninterrupted.");
+      try {
+        await rtdbUpdateVal("settings/liveRound", {
+          mode: "AUTO",
+          forcedWinningNumber: null,
+          admin_forced_number: null,
+          temporaryRoundLock: null,
+          temporaryFilterOverride: null,
+          updatedAt: Date.now()
+        });
+        showBanner("monitorNotice", "🔄 Restarted Regular Auto Mode! Manual overrides & temporary locks cleared; active timers and live users continue uninterrupted.");
+      } catch (err) {
+        showBanner("monitorNotice", formatPermissionError(err), true);
+      }
     };
 
     $("saveGameSettingsBtn").onclick = async () => {
       if (!db) return;
-      await update(ref(db, "settings/liveRound"), {
-        gameEnabled: $("gameEnabledCheckbox").checked,
-        maintenanceMode: $("maintCheckbox").checked,
-        maintenanceMessage: $("maintMessageInput").value.trim().slice(0, 200),
-        roundDurationSeconds: toNum($("roundDurationSelect").value || 30)
-      });
-      showBanner("settingsNotice", "✅ Game ON/OFF & Maintenance synced live to User App!");
+      try {
+        await rtdbUpdateVal("settings/liveRound", {
+          gameEnabled: $("gameEnabledCheckbox").checked,
+          maintenanceMode: $("maintCheckbox").checked,
+          maintenanceMessage: $("maintMessageInput").value.trim().slice(0, 200),
+          roundDurationSeconds: toNum($("roundDurationSelect").value || 30)
+        });
+        showBanner("settingsNotice", "✅ Game ON/OFF & Maintenance synced live to User App!");
+      } catch (err) {
+        showBanner("settingsNotice", formatPermissionError(err), true);
+      }
     };
 
     function normalizeDirectApkUrl(raw) {
@@ -1713,7 +2000,7 @@
       if (!check.ok) return showBanner("settingsNotice", check.error || "Invalid APK link.", true);
       const ver = $("apkVersionInput").value.trim().slice(0, 32) || "v3.0";
       try {
-        await set(ref(db, "settings/appRelease"), {
+        await rtdbSetVal("settings/appRelease", {
           latestApkUrl: check.url,
           appVersion: ver,
           updatedAt: Date.now()
@@ -1726,9 +2013,97 @@
             : "✅ Custom APK link cleared (players will use the built-in APK)."
         );
       } catch (e) {
-        showBanner("settingsNotice", e.message || "Failed to publish APK link.", true);
+        showBanner("settingsNotice", formatPermissionError(e, "Failed to publish APK link."), true);
       }
     };
+
+    $("rtdbAuthSecretInput").value = getSavedRtdbToken();
+
+    $("saveRtdbTokenBtn").onclick = async () => {
+      const token = $("rtdbAuthSecretInput").value.trim();
+      if (token) {
+        localStorage.setItem("lm_rtdb_auth_token", token);
+        showBanner("settingsNotice", "✅ RTDB Auth Token saved! Syncing via authenticated REST fallback…");
+        await refreshSnapshotViaRestToken();
+      } else {
+        localStorage.removeItem("lm_rtdb_auth_token");
+        showBanner("settingsNotice", "RTDB Auth Token cleared (using Firebase Web SDK session).");
+      }
+    };
+
+    $("copyRtdbRulesBtn").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(RECOMMENDED_RTDB_RULES);
+        showBanner("settingsNotice", "📋 RTDB Security Rules copied! Paste them in Firebase Console → Realtime Database → Rules → Publish.");
+      } catch (_) {
+        showBanner("settingsNotice", "Could not access clipboard; open database.rules.json in the project root.", true);
+      }
+    };
+
+    onAuthStateChanged(auth, (fbUser) => {
+      const badge = $("firebaseAuthStatusBadge");
+      const outBtn = $("fbAuthSignOutBtn");
+      if (!badge) return;
+      if (fbUser) {
+        badge.className = "badge live";
+        badge.textContent = `Signed In: ${fbUser.email || fbUser.uid}`;
+        if (outBtn) outBtn.classList.remove("hidden");
+        showRtdbPermissionWarning(null);
+      } else {
+        badge.className = "badge";
+        badge.textContent = getSavedRtdbToken() ? "Using RTDB Token (?auth=)" : "Not Signed In";
+        if (outBtn) outBtn.classList.add("hidden");
+      }
+    });
+
+    $("fbAuthSignInBtn").onclick = async () => {
+      const email = $("fbAuthEmailInput").value.trim();
+      const pass = $("fbAuthPassInput").value;
+      if (!email || !pass) {
+        return showBanner("settingsNotice", "Enter Firebase Auth Admin Email and Password.", true);
+      }
+      try {
+        const cred = await signInWithEmailAndPassword(auth, email, pass);
+        $("fbAuthPassInput").value = "";
+        showRtdbPermissionWarning(null);
+        showBanner("settingsNotice", `✅ Signed into Firebase Auth as ${cred.user.email || cred.user.uid}!`);
+      } catch (err) {
+        showBanner("settingsNotice", err?.message || "Firebase Auth sign-in failed.", true);
+      }
+    };
+
+    $("fbAuthSignOutBtn").onclick = async () => {
+      await signOut(auth).catch(() => {});
+      showBanner("settingsNotice", "Signed out of Firebase Auth.");
+    };
+
+    async function refreshSnapshotViaRestToken() {
+      if (!getSavedRtdbToken()) return;
+      try {
+        const root = await rtdbRestRequest("GET", "");
+        if (root && typeof root === "object") {
+          adminState.players = root.players ? Object.entries(root.players).map(([id, v]) => ({ id, ...v })) : [];
+          syncPlayersToLocalStorage(adminState.players);
+          adminState.roundBets = root.current_round_bets ? Object.values(root.current_round_bets) : [];
+          adminState.activeSessionBets = root.active_session_bets || {};
+          adminState.spins = root.spins ? Object.values(root.spins) : [];
+          if (root.settings?.liveRound) {
+            adminState.liveRound = root.settings.liveRound;
+            $("gameEnabledCheckbox").checked = adminState.liveRound.gameEnabled !== false;
+            $("maintCheckbox").checked = Boolean(adminState.liveRound.maintenanceMode);
+            $("maintMessageInput").value = adminState.liveRound.maintenanceMessage || "";
+            $("roundDurationSelect").value = String(adminState.liveRound.roundDurationSeconds || 30);
+          }
+          renderPlayers();
+          renderActiveSessionHistory();
+          renderMonitor();
+          renderDashboardAnalytics();
+          showRtdbPermissionWarning(null);
+        }
+      } catch (err) {
+        showRtdbPermissionWarning(err);
+      }
+    }
 
     $("saveAdminCredsBtn").onclick = async () => {
       const id = $("newAdminIdInput").value.trim();
@@ -1770,37 +2145,57 @@
       if (!db) return;
       const msg = $("announcementInput").value.trim().slice(0, 220);
       if (!msg) return showBanner("settingsNotice", "Enter an announcement message first.", true);
-      await set(ref(db, "settings/announcement"), { message: msg, updatedAt: Date.now() });
-      showBanner("settingsNotice", "📢 Live announcement published to all users!");
+      try {
+        await rtdbSetVal("settings/announcement", { message: msg, updatedAt: Date.now() });
+        showBanner("settingsNotice", "📢 Live announcement published to all users!");
+      } catch (err) {
+        showBanner("settingsNotice", formatPermissionError(err), true);
+      }
     };
 
     $("clearAnnouncementBtn").onclick = async () => {
       if (!db) return;
       $("announcementInput").value = "";
-      await set(ref(db, "settings/announcement"), null);
-      showBanner("settingsNotice", "Announcement notice cleared.");
+      try {
+        await rtdbSetVal("settings/announcement", null);
+        showBanner("settingsNotice", "Announcement notice cleared.");
+      } catch (err) {
+        showBanner("settingsNotice", formatPermissionError(err), true);
+      }
     };
 
-    if (db) {
+    function handleListenerError(err) {
+      if (isPermissionError(err)) {
+        if (getSavedRtdbToken()) {
+          refreshSnapshotViaRestToken();
+        } else {
+          showRtdbPermissionWarning(err);
+        }
+      }
+    }
+
+      if (db) {
       onValue(ref(db, "players"), (snap) => {
+        showRtdbPermissionWarning(null);
         adminState.players = snap.exists() ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })) : [];
+        syncPlayersToLocalStorage(adminState.players);
         renderPlayers();
         renderActiveSessionHistory();
-      });
+      }, handleListenerError);
       onValue(ref(db, "current_round_bets"), (snap) => {
         adminState.roundBets = snap.exists() ? Object.values(snap.val()) : [];
         renderMonitor();
         renderDashboardAnalytics();
-      });
+      }, handleListenerError);
       onValue(ref(db, "active_session_bets"), (snap) => {
         adminState.activeSessionBets = snap.exists() ? snap.val() : {};
         renderActiveSessionHistory();
         renderDashboardAnalytics();
-      });
+      }, handleListenerError);
       onValue(ref(db, "spins"), (snap) => {
         adminState.spins = snap.exists() ? Object.values(snap.val() || {}) : [];
         renderDashboardAnalytics();
-      });
+      }, handleListenerError);
       onValue(ref(db, "settings/liveRound"), (snap) => {
         if (snap.exists()) {
           adminState.liveRound = snap.val();
@@ -1811,24 +2206,31 @@
           renderMonitor();
           renderDashboardAnalytics();
         }
-      });
+      }, handleListenerError);
       onValue(ref(db, "settings/announcement"), (snap) => {
         const val = snap.val();
         const text = typeof val === "string" ? val : (val && (val.message || val.text)) || "";
         if ($("announcementInput") && document.activeElement !== $("announcementInput")) {
           $("announcementInput").value = String(text || "");
         }
-      });
+      }, handleListenerError);
       onValue(ref(db, "settings/appRelease"), (snap) => {
         if (snap.exists()) {
           $("apkUrlInput").value = snap.val().latestApkUrl || "";
           $("apkVersionInput").value = snap.val().appVersion || "v3.0";
         }
-      });
+      }, handleListenerError);
     }
 
+    const cachedInitialPlayers = loadPlayersFromLocalStorage();
+    if (cachedInitialPlayers.length) {
+      adminState.players = cachedInitialPlayers;
+      renderPlayers();
+    }
     setInterval(updateLiveBadgesOnly, 5000);
+    setInterval(() => { if (getSavedRtdbToken()) refreshSnapshotViaRestToken(); }, 8000);
     renderLockState();
+    if (getSavedRtdbToken()) refreshSnapshotViaRestToken();
   </script>
 </body>
 </html>
