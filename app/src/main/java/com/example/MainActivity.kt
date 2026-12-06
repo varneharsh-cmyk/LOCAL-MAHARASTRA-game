@@ -1,6 +1,5 @@
 package com.example
 
-import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -9,7 +8,6 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,48 +37,23 @@ internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
   awaitClose { removeAuthStateListener(listener) }
 }
 
-private fun hasAdminRouteIntent(intent: Intent?): Boolean {
-  val data = intent?.data
-  val isDeepLinkAdmin =
-    data != null &&
-      ((data.scheme.equals("localmaharashtra", ignoreCase = true) &&
-        data.host.equals("admin", ignoreCase = true)) ||
-        data.fragment.equals("admin", ignoreCase = true) ||
-        data.path?.contains("admin", ignoreCase = true) == true)
-  return isDeepLinkAdmin || intent?.getBooleanExtra("open_admin", false) == true
-}
-
 class MainActivity : ComponentActivity() {
-  private var adminRouteToken by mutableLongStateOf(0L)
-
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    if (hasAdminRouteIntent(intent)) {
-      adminRouteToken = System.nanoTime()
-    }
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
     )
     setContent {
       LocalMaharashtraTheme {
-        AppContent(openAdminToken = adminRouteToken)
+        AppContent()
       }
-    }
-  }
-
-  override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    if (hasAdminRouteIntent(intent)) {
-      adminRouteToken = System.nanoTime()
     }
   }
 }
 
 @Composable
 private fun AppContent(
-  openAdminToken: Long = 0L,
   auth: FirebaseAuth = Firebase.auth,
 ) {
   val context = LocalContext.current
@@ -111,7 +84,6 @@ private fun AppContent(
     key(user.uid) {
       LocalMaharashtraScreen(
         currentUserId = user.uid,
-        openAdminToken = openAdminToken,
       )
     }
   }

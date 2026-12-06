@@ -291,17 +291,12 @@
             <div class="pts-pill-val" id="userTotalWithdrawnText" style="color:#fca5a5;">0 Pts</div>
           </div>
           <div class="pts-pill">
-            <div class="pts-pill-label">Live Points</div>
+            <div class="pts-pill-label">Live Balance</div>
             <div class="pts-pill-val" id="userLivePointsText" style="color:var(--gold-bright);">0 Pts</div>
           </div>
         </div>
 
-        <div class="points-action-row">
-          <input id="userPointsInput" class="input" style="flex:1; min-width:150px;" type="number" min="1" step="any" placeholder="Enter Points (e.g. 100)" />
-          <button id="userAddPointsBtn" class="btn btn-green">+ Add Points</button>
-          <button id="userWithdrawPointsBtn" class="btn btn-danger">- Withdraw Points</button>
-        </div>
-        <div id="pointsActionNotice" class="notice hidden" style="margin-top:10px;"></div>
+        <div id="adminContactNote" class="notice ok" style="margin-top:10px;">Contact Admin to Add or Withdraw Points.</div>
         <div id="insufficientMsg" class="notice hidden" style="margin-top:10px;"></div>
       </div>
 
@@ -457,16 +452,26 @@
     const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
     const db = getDatabase(app, firebaseConfig.databaseURL.trim());
 
+    const RTDB_BASE_URL = firebaseConfig.databaseURL.trim().replace(/\/+$/, "");
+
     let unsubscribePlayerSession = null;
+    let unsubscribeUserSession = null;
     let unsubscribeWalletTxs = null;
+    let unsubscribeAdminTxs = null;
     let unsubscribeBetHistory = null;
     let audioCtx = null;
+
+    const SPIN_ANIM_MS = 3600;
+    const RESULT_HOLD_MS = 4400;
+    const PHASE2_TOTAL_SEC = 8; // 3.6s spin + 4.4s live result display
 
     const state = {
       playerId: localStorage.getItem("lm_logged_player_id") || "",
       sessionId: localStorage.getItem("lm_current_session_id") || "",
       loginTimestamp: Number(localStorage.getItem("lm_login_timestamp") || 0),
       player: null,
+      playerFromPlayersNode: null,
+      playerFromUsersNode: null,
       selectedChip: 10,
       numberBets: {},
       evenBet: 0,
@@ -483,28 +488,157 @@
         maintenanceMessage: "",
         mode: "AUTO",
         forcedWinningNumber: null,
+        admin_forced_number: null,
         roundNumber: 1,
         roundDurationSeconds: 30,
         roundStartedAt: Date.now()
       },
+      gameState: {
+        roundNumber: 1,
+        status: "BETTING",
+        startTime: Date.now(),
+        roundDurationSeconds: 30,
+        winningNumber: null,
+        winningRoundNumber: 0,
+        admin_forced_number: null,
+        forcedWinningNumber: null,
+        mode: "AUTO"
+      },
       announcement: "",
       isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
       rtdbConnected: true,
+      wsDisconnectedAt: 0,
+      restReachable: true,
+      serverTimeOffsetMs: 0,
       soundEnabled: localStorage.getItem("lm_sound_enabled") !== "0",
       lastTickSecondPlayed: -1,
       betActionLockUntil: 0,
       lastRoundAnchored: -1,
-      lastExpiredHandled: -1,
+      lastActiveBettingRound: -1,
+      lastSpinStartedRound: -1,
+      lastSettledRound: -1,
+      lastWinnerNumber: null,
+      lastWinnerRound: 0,
       roundAnchorMs: Date.now(),
       secondsRemaining: 30,
       resultHoldSeconds: 0,
       isSpinning: false,
       history: [],
+      resultsHistoryRows: [],
+      spinsRows: [],
       mySessionBets: [],
       myWalletTxs: [],
+      walletTxsDirect: [],
+      adminTxsForUser: [],
       historyActiveTab: "BETS",
       appRelease: { latestApkUrl: "", appVersion: "v3.0" }
     };
+
+    function mergePlayerNodes(pNode, uNode) {
+      if (!pNode && !uNode) return null;
+      if (!uNode) return { ...pNode };
+      if (!pNode) return { ...uNode };
+      const pUp = toNum(pNode.updatedAt);
+      const uUp = toNum(uNode.updatedAt);
+      return uUp > pUp ? { ...pNode, ...uNode } : { ...uNode, ...pNode };
+    }
+
+    function rebuildMergedWalletTxs() {
+      const byKey = new Map();
+      [...(state.walletTxsDirect || []), ...(state.adminTxsForUser || [])].forEach((tx, idx) => {
+        if (!tx || typeof tx !== "object") return;
+        const key = String(tx.txId || `${tx.type || "TX"}_${tx.createdAt || tx.timestamp || idx}_${tx.amount || 0}`);
+        byKey.set(key, {
+          ...tx,
+          createdAt: toNum(tx.createdAt || tx.timestamp || 0)
+        });
+      });
+      state.myWalletTxs = Array.from(byKey.values()).sort((a, b) => toNum(b.createdAt) - toNum(a.createdAt));
+    }
+
+    function getServerNowMs() {
+      return Date.now() + toNum(state.serverTimeOffsetMs || 0);
+    }
+
+    async function rtdbRestRequest(method, path, body) {
+      const cleanPath = String(path || "").replace(/^\/+/, "");
+      const url = cleanPath ? `${RTDB_BASE_URL}/${cleanPath}.json` : `${RTDB_BASE_URL}/.json`;
+      const opts = {
+        method: method === "PATCH" ? "PATCH" : method,
+        headers: { "Content-Type": "application/json" }
+      };
+      if (body !== undefined) {
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, opts);
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      state.restReachable = true;
+      state.rtdbConnected = true;
+      const text = await res.text();
+      if (!text || text === "null") return null;
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function safeRtdbGet(path) {
+      try {
+        const snap = await get(ref(db, path));
+        state.rtdbConnected = true;
+        state.restReachable = true;
+        return snap.exists() ? snap.val() : null;
+      } catch (sdkErr) {
+        try {
+          return await rtdbRestRequest("GET", path);
+        } catch (_) {
+          throw sdkErr;
+        }
+      }
+    }
+
+    async function safeRtdbUpdate(path, payload) {
+      try {
+        await update(ref(db, path), payload);
+        state.rtdbConnected = true;
+        state.restReachable = true;
+      } catch (sdkErr) {
+        await rtdbRestRequest("PATCH", path, payload);
+      }
+    }
+
+    async function safeRtdbSet(path, payload) {
+      try {
+        await set(ref(db, path), payload);
+        state.rtdbConnected = true;
+        state.restReachable = true;
+      } catch (sdkErr) {
+        await rtdbRestRequest("PUT", path, payload);
+      }
+    }
+
+    async function safeRtdbPush(path, payload) {
+      try {
+        await push(ref(db, path), payload);
+        state.rtdbConnected = true;
+        state.restReachable = true;
+      } catch (sdkErr) {
+        await rtdbRestRequest("POST", path, payload);
+      }
+    }
+
+    async function safeRtdbRemove(path) {
+      try {
+        await remove(ref(db, path));
+        state.rtdbConnected = true;
+        state.restReachable = true;
+      } catch (sdkErr) {
+        await rtdbRestRequest("DELETE", path);
+      }
+    }
 
     function playSfx(kind) {
       if (!state.soundEnabled) return;
@@ -561,7 +695,7 @@
     async function logWalletTx(type, amount, note) {
       if (!db || !state.playerId || amount <= 0) return;
       try {
-        await push(ref(db, `wallet_transactions/${state.playerId}`), {
+        await safeRtdbPush(`wallet_transactions/${state.playerId}`, {
           type,
           amount: roundPts(amount),
           note: String(note || ""),
@@ -621,135 +755,7 @@
     }
 
     function isGameBlocked() { return state.liveRound.gameEnabled === false || state.liveRound.maintenanceMode === true; }
-    function isBetLocked() { return isGameBlocked() || state.isSpinning || state.resultHoldSeconds > 0 || state.secondsRemaining <= 5; }
-
-    function showPointsNotice(msg, isOk) {
-      const el = $("pointsActionNotice");
-      el.textContent = msg;
-      el.classList.toggle("ok", Boolean(isOk));
-      el.classList.remove("hidden");
-    }
-
-    // =========================================================================
-    // 1. ACCURATE POINT ADDITION (USER PANEL -> FIREBASE runTransaction)
-    // =========================================================================
-    async function addUserPoints(rawPointsToAdd) {
-      if (!db || !state.playerId) return;
-      const pointsToAdd = roundPts(rawPointsToAdd);
-      if (!Number.isFinite(pointsToAdd) || pointsToAdd <= 0) {
-        showPointsNotice("❌ Enter a valid positive number of points (> 0).", false);
-        return;
-      }
-      try {
-        const tx = await runTransaction(ref(db, `players/${state.playerId}`), (user) => {
-          if (!user) return user;
-          const prevAdded = toNum(user.totalAddedPoints ?? user.totalAddedBalance ?? user.totalDeposited ?? 0);
-          const prevWithdrawn = toNum(user.totalWithdrawnPoints ?? user.totalWithdrawn ?? 0);
-          const prevLive = toNum(user.livePoints ?? user.liveBalance ?? user.balance ?? Math.max(0, prevAdded - prevWithdrawn));
-
-          const nextAdded = roundPts(prevAdded + pointsToAdd);
-          const nextLive = roundPts(prevLive + pointsToAdd);
-
-          user.totalAddedPoints = nextAdded;
-          user.totalAddedBalance = nextAdded;
-          user.totalDeposited = nextAdded;
-          user.totalWithdrawnPoints = roundPts(prevWithdrawn);
-          user.totalWithdrawn = roundPts(prevWithdrawn);
-          user.livePoints = nextLive;
-          user.liveBalance = nextLive;
-          user.balance = nextLive;
-          user.coins = nextLive;
-          user.updatedAt = Date.now();
-          return user;
-        });
-
-        if (tx.committed) {
-          $("userPointsInput").value = "";
-          logWalletTx("DEPOSIT", pointsToAdd, "User Added Points");
-          playSfx("chip");
-          showPointsNotice(`✅ Added ${formatPts(pointsToAdd)} to your Live Points!`, true);
-        } else {
-          showPointsNotice("⚠️ Could not add points right now. Please try again.", false);
-        }
-      } catch (err) {
-        showPointsNotice(err.message || "❌ Failed to add points.", false);
-      }
-    }
-
-    // =========================================================================
-    // 2. ACCURATE POINT DEDUCTION / WITHDRAWAL (USER PANEL -> runTransaction)
-    // =========================================================================
-    async function withdrawUserPoints(rawPointsToWithdraw) {
-      if (!db || !state.playerId) return;
-      const pointsToWithdraw = roundPts(rawPointsToWithdraw);
-      if (!Number.isFinite(pointsToWithdraw) || pointsToWithdraw <= 0) {
-        showPointsNotice("❌ Enter a valid positive number of points (> 0) to withdraw.", false);
-        return;
-      }
-      const currentAvailable = availablePoints();
-      if (pointsToWithdraw > currentAvailable) {
-        showPointsNotice(
-          `❌ Insufficient Points! You have ${formatPts(currentAvailable)} available to withdraw.`,
-          false
-        );
-        return;
-      }
-      try {
-        let insufficient = false;
-        let availableAtTx = 0;
-        const tx = await runTransaction(ref(db, `players/${state.playerId}`), (user) => {
-          if (!user) return user;
-          const prevAdded = toNum(user.totalAddedPoints ?? user.totalAddedBalance ?? user.totalDeposited ?? 0);
-          const prevWithdrawn = toNum(user.totalWithdrawnPoints ?? user.totalWithdrawn ?? 0);
-          const prevLive = toNum(user.livePoints ?? user.liveBalance ?? user.balance ?? Math.max(0, prevAdded - prevWithdrawn));
-
-          if (pointsToWithdraw > prevLive) {
-            insufficient = true;
-            availableAtTx = prevLive;
-            return; // Abort transaction cleanly to prevent negative balance
-          }
-
-          const nextLive = roundPts(prevLive - pointsToWithdraw);
-          const nextWithdrawn = roundPts(prevWithdrawn + pointsToWithdraw);
-
-          user.totalAddedPoints = roundPts(prevAdded);
-          user.totalAddedBalance = roundPts(prevAdded);
-          user.totalDeposited = roundPts(prevAdded);
-          user.totalWithdrawnPoints = nextWithdrawn;
-          user.totalWithdrawn = nextWithdrawn;
-          user.livePoints = nextLive;
-          user.liveBalance = nextLive;
-          user.balance = nextLive;
-          user.coins = nextLive;
-          user.updatedAt = Date.now();
-          return user;
-        });
-
-        if (insufficient || !tx.committed) {
-          showPointsNotice(
-            insufficient
-              ? `❌ Insufficient Live Points (${formatPts(availableAtTx)} available).`
-              : "⚠️ Withdrawal not committed. Please try again.",
-            false
-          );
-          return;
-        }
-
-        $("userPointsInput").value = "";
-        logWalletTx("WITHDRAW", pointsToWithdraw, "User Withdrawal");
-        playSfx("chip");
-        showPointsNotice(`✅ Withdrawn ${formatPts(pointsToWithdraw)}! Live Points updated instantly.`, true);
-      } catch (err) {
-        showPointsNotice(err.message || "❌ Failed to withdraw points.", false);
-      }
-    }
-
-    $("userAddPointsBtn").onclick = () => {
-      addUserPoints($("userPointsInput").value).catch(console.error);
-    };
-    $("userWithdrawPointsBtn").onclick = () => {
-      withdrawUserPoints($("userPointsInput").value).catch(console.error);
-    };
+    function isBetLocked() { return isGameBlocked() || state.isSpinning || state.resultHoldSeconds > 0 || state.secondsRemaining <= 0; }
 
     function normalizeDirectApkUrl(raw) {
       let cleaned = String(raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
@@ -982,7 +988,7 @@
       const withdrawnPts = cloudTotalWithdrawnPoints();
 
       $("walletBalanceText").textContent = formatPts(avail);
-      $("cloudBalanceTag").textContent = `Live Points: ${formatPts(livePts)}`;
+      $("cloudBalanceTag").textContent = `Live Balance: ${formatPts(livePts)}`;
       $("userTotalAddedText").textContent = formatPts(addedPts);
       $("userTotalWithdrawnText").textContent = formatPts(withdrawnPts);
       $("userLivePointsText").textContent = formatPts(livePts);
@@ -990,7 +996,7 @@
       const insuf = livePts <= 0 || (totalBet() === 0 && avail < state.selectedChip);
       $("insufficientMsg").classList.toggle("hidden", !insuf);
       if (insuf) {
-        $("insufficientMsg").textContent = `Low Live Points (${formatPts(livePts)}). Use '+ Add Points' above or contact Admin.`;
+        $("insufficientMsg").textContent = `Low Live Balance (${formatPts(livePts)}). Contact Admin to Add or Withdraw Points.`;
       }
 
       const blocked = isGameBlocked();
@@ -1001,31 +1007,36 @@
           "Admin has temporarily paused the game. Please wait until it resumes.";
       }
 
-      $("roundBadge").textContent = `Round #${state.liveRound.roundNumber || 1} • 24/7 AUTO`;
-      const dur = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || 30)));
-      const lockedNow = state.secondsRemaining <= 5 && !state.isSpinning && state.resultHoldSeconds === 0;
-      $("timerBanner").classList.toggle("locked", lockedNow);
+      $("roundBadge").textContent = `Round #${state.liveRound.roundNumber || state.gameState.roundNumber || 1} • 24/7 AUTO`;
+      const dur = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || state.gameState.roundDurationSeconds || 30)));
+      const lockedNow = state.secondsRemaining <= 0 || state.isSpinning || state.resultHoldSeconds > 0;
+      const urgentCountdown = !lockedNow && state.secondsRemaining <= 5;
+      $("timerBanner").classList.toggle("locked", lockedNow || urgentCountdown);
       const progPct = state.isSpinning ? 100 : (state.resultHoldSeconds > 0 ? 100 : Math.max(0, Math.min(100, (state.secondsRemaining / dur) * 100)));
       const progBar = $("countdownProgressBar");
       if (progBar) {
         progBar.style.width = `${progPct}%`;
-        progBar.classList.toggle("locked", lockedNow);
+        progBar.classList.toggle("locked", lockedNow || urgentCountdown);
       }
       if (state.isSpinning) {
         $("timerPhaseText").textContent = "🎰 AUTO-SPINNING WHEEL…";
         $("timerDigits").textContent = "SPIN";
       } else if (state.resultHoldSeconds > 0) {
-        $("timerPhaseText").textContent = "🏆 ROUND COMPLETE";
+        const resNum = state.lastWinnerNumber !== null && state.lastWinnerNumber !== undefined ? ` • WINNER #${state.lastWinnerNumber}` : "";
+        $("timerPhaseText").textContent = `🏆 LIVE RESULT${resNum}`;
         $("timerDigits").textContent = `${state.resultHoldSeconds}s`;
+      } else if (state.secondsRemaining <= 0) {
+        $("timerPhaseText").textContent = "🔒 BETS LOCKED — PREPARING SPIN";
+        $("timerDigits").textContent = "0s";
       } else if (state.secondsRemaining <= 5) {
-        $("timerPhaseText").textContent = "🔒 BETS LOCKED - SPINNING SOON";
+        $("timerPhaseText").textContent = "⏳ FINAL 5 SECONDS — HURRY!";
         $("timerDigits").textContent = `${state.secondsRemaining}s`;
       } else {
         $("timerPhaseText").textContent = "PLACE YOUR BETS";
         $("timerDigits").textContent = `${state.secondsRemaining}s`;
       }
 
-      const disconnected = !state.isOnline || !state.rtdbConnected;
+      const disconnected = !state.isOnline || (!state.rtdbConnected && !state.restReachable);
       $("reconnectBanner").classList.toggle("hidden", !disconnected);
       $("announcementBanner").classList.toggle("hidden", !state.announcement);
       if (state.announcement) $("announcementText").textContent = state.announcement;
@@ -1170,7 +1181,7 @@
           state.activeRoundSessionBetTimes[betKey] = now;
         }
         ops.push(
-          set(ref(db, `active_session_bets/${sessionId}/${betKey}`), {
+          safeRtdbSet(`active_session_bets/${sessionId}/${betKey}`, {
             bet_id: betKey,
             session_id: sessionId,
             user_id: state.playerId,
@@ -1187,14 +1198,14 @@
             winning_number: null,
             placed_at: state.activeRoundSessionBetTimes[betKey],
             updated_at: now
-          })
+          }).catch(() => {})
         );
       });
 
       Object.keys(state.activeRoundSessionBetTimes).forEach((existingKey) => {
         if (existingKey.startsWith(roundPrefix) && !currentMap[existingKey]) {
           delete state.activeRoundSessionBetTimes[existingKey];
-          ops.push(remove(ref(db, `active_session_bets/${sessionId}/${existingKey}`)));
+          ops.push(safeRtdbRemove(`active_session_bets/${sessionId}/${existingKey}`).catch(() => {}));
         }
       });
 
@@ -1205,11 +1216,12 @@
       if (!db || !state.playerId) return;
       const sessionId = ensureActiveSessionId();
       const roundNo = toNum(state.liveRound.roundNumber || 1);
+      const ops = [];
       for (let n = 0; n <= 36; n++) {
         const amt = toNum(state.numberBets[n] || 0);
-        const betRef = ref(db, `current_round_bets/${state.playerId}_num_${n}`);
+        const path = `current_round_bets/${state.playerId}_num_${n}`;
         if (amt > 0) {
-          await set(betRef, {
+          ops.push(safeRtdbSet(path, {
             session_id: sessionId,
             user_id: state.playerId,
             userId: state.playerId,
@@ -1224,11 +1236,12 @@
             round_id: roundNo,
             status: "PENDING",
             updatedAt: Date.now()
-          });
+          }).catch(() => {}));
         } else {
-          await remove(betRef);
+          ops.push(safeRtdbRemove(path).catch(() => {}));
         }
       }
+      await Promise.all(ops);
     }
 
     function placeBet(target) {
@@ -1262,7 +1275,11 @@
         toNum(snap.rangeBets?.PART_1) + toNum(snap.rangeBets?.PART_2) + toNum(snap.rangeBets?.PART_3)
       );
       if (snapTotal <= 0 || availablePoints() < snapTotal) {
-        showPointsNotice(`❌ Insufficient Points to Repeat Last Bet (${formatPts(snapTotal)} needed).`, false);
+        const msgEl = $("insufficientMsg");
+        if (msgEl) {
+          msgEl.textContent = `Insufficient Balance to Repeat Last Bet (${formatPts(snapTotal)} needed). Contact Admin to Add or Withdraw Points.`;
+          msgEl.classList.remove("hidden");
+        }
         return;
       }
       Object.entries(snap.numberBets || {}).forEach(([k, v]) => {
@@ -1345,7 +1362,8 @@
           left.append(title, sub);
           const right = document.createElement("div");
           right.style.fontWeight = "900";
-          const isCredit = tx.type === "DEPOSIT" || tx.type === "WIN";
+          const txTypeUpper = String(tx.type || "").toUpperCase();
+          const isCredit = txTypeUpper === "DEPOSIT" || txTypeUpper === "ADD" || txTypeUpper === "WIN";
           right.style.color = isCredit ? "#86efac" : "#fca5a5";
           right.textContent = `${isCredit ? "+" : "-"}${formatPts(tx.amount || 0)}`;
           row.append(left, right);
@@ -1367,8 +1385,34 @@
     $("closeHistoryModalBtn").onclick = () => $("historyModal").classList.add("hidden");
     $("histTabBets").onclick = () => { state.historyActiveTab = "BETS"; renderHistoryModal(); };
     $("histTabTx").onclick = () => { state.historyActiveTab = "TX"; renderHistoryModal(); };
-    $("retrySyncBtn").onclick = () => {
-      if (state.playerId) subscribePlayerSession(state.playerId);
+    $("retrySyncBtn").onclick = async () => {
+      try {
+        const [gs, lr] = await Promise.all([
+          safeRtdbGet("gameState/currentRound").catch(() => null),
+          safeRtdbGet("settings/liveRound").catch(() => null)
+        ]);
+        if (gs && typeof gs === "object") state.gameState = { ...state.gameState, ...gs };
+        if (lr && typeof lr === "object") state.liveRound = { ...state.liveRound, ...lr };
+        if (state.playerId) {
+          const [pData, uData, adminTxObj] = await Promise.all([
+            safeRtdbGet(`players/${state.playerId}`).catch(() => null),
+            safeRtdbGet(`users/${state.playerId}`).catch(() => null),
+            safeRtdbGet("adminTransactions").catch(() => null)
+          ]);
+          if (pData && typeof pData === "object") state.playerFromPlayersNode = pData;
+          if (uData && typeof uData === "object") state.playerFromUsersNode = uData;
+          const merged = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
+          if (merged) {
+            state.player = merged;
+            savePlayerToLocalStore(state.playerId, merged);
+          }
+          if (adminTxObj && typeof adminTxObj === "object") {
+            state.adminTxsForUser = Object.values(adminTxObj).filter((tx) => tx && (tx.userId === state.playerId || tx.user_id === state.playerId));
+            rebuildMergedWalletTxs();
+          }
+          subscribePlayerSession(state.playerId);
+        }
+      } catch (_) {}
       renderUI();
     };
     $("repeatBetBtn").onclick = repeatLastBet;
@@ -1465,212 +1509,493 @@
       return lowestPool[Math.floor(Math.random() * lowestPool.length)];
     }
 
-    async function spinAndSettle() {
-      if (!db || !state.playerId || state.isSpinning || isGameBlocked()) return;
-      state.isSpinning = true;
-      renderUI();
-
-      const curRound = toNum(state.liveRound.roundNumber || 1);
-      let latestLiveCfg = state.liveRound;
-      let latestRoundBets = {};
-      try {
-        const [cfgSnap, betsSnap] = await Promise.all([
-          get(ref(db, "settings/liveRound")),
-          get(ref(db, "current_round_bets"))
-        ]);
-        if (cfgSnap.exists()) {
-          latestLiveCfg = { ...state.liveRound, ...cfgSnap.val() };
-          state.liveRound = latestLiveCfg;
+    function rebuildMergedHistory() {
+      const byRound = new Map();
+      const extra = [];
+      const addRow = (row) => {
+        if (!row || typeof row !== "object") return;
+        const winNum = Number(row.winningNumber ?? row.number ?? row.result);
+        if (!Number.isInteger(winNum) || winNum < 0 || winNum > 36) return;
+        const rn = toNum(row.roundNumber || row.roundId || row.round_id || 0);
+        const ts = toNum(row.createdAt || row.timestamp || 0);
+        const item = { roundNumber: rn, winningNumber: winNum, createdAt: ts };
+        if (rn > 0) {
+          const prev = byRound.get(rn);
+          if (!prev || ts >= prev.createdAt) byRound.set(rn, item);
+        } else {
+          extra.push(item);
         }
-        if (betsSnap.exists()) {
-          latestRoundBets = betsSnap.val() || {};
-        }
-      } catch (err) {
-        console.warn("Using cached liveRound config for spin:", err);
+      };
+      (state.resultsHistoryRows || []).forEach(addRow);
+      (state.spinsRows || []).forEach(addRow);
+      const merged = [...byRound.values(), ...extra]
+        .sort((a, b) => (b.roundNumber - a.roundNumber) || (b.createdAt - a.createdAt))
+        .slice(0, 20);
+      state.history = merged.map((x) => x.winningNumber);
+      if (merged.length > 0 && state.lastWinnerNumber === null) {
+        state.lastWinnerNumber = merged[0].winningNumber;
+        state.lastWinnerRound = merged[0].roundNumber;
       }
+    }
 
-      const winner = pickRoundWinningNumber(latestLiveCfg, latestRoundBets, curRound, state.numberBets);
+    function showLiveOutcomeBanner(roundNo, winner, payout, stake) {
+      const banner = $("spinOutcomeBanner");
+      if (!banner) return;
+      const colorLabel = winner === 0 ? "GREEN" : (RED_NUMS.has(winner) ? "RED" : "BLACK");
+      banner.classList.remove("hidden");
+      if (payout > 0) {
+        banner.textContent = `🏆 Round #${roundNo} Winner #${winner} (${colorLabel}) — Won ${formatPts(payout)}!`;
+      } else if (stake > 0) {
+        banner.textContent = `🎯 Round #${roundNo} Live Result: #${winner} (${colorLabel}) — Next 30s round starting…`;
+      } else {
+        banner.textContent = `🎯 Round #${roundNo} Live Result: #${winner} (${colorLabel}) — Next 30s round starting…`;
+      }
+    }
 
-      const start = performance.now();
+    async function animateWheelToNumber(winner, durationMs) {
+      const safeDur = Math.max(400, Math.min(4000, durationMs));
       const targetAngle = (Math.PI * 2 * 5) - ((winner / 37) * Math.PI * 2);
+      if (safeDur <= 450) {
+        drawWheel(targetAngle);
+        return;
+      }
+      const start = performance.now();
       await new Promise((resolve) => {
         function frame(now) {
-          const t = Math.min(1, (now - start) / 3600);
+          const t = Math.min(1, (now - start) / safeDur);
           drawWheel(targetAngle * (1 - Math.pow(1 - t, 3)));
-          if (t < 1) requestAnimationFrame(frame); else resolve();
+          if (t < 1) requestAnimationFrame(frame);
+          else resolve();
         }
         requestAnimationFrame(frame);
       });
-
-      const stake = totalBet();
-      const numWin = roundPts(toNum(state.numberBets[winner] || 0) * 35);
-      const parityWin = winner > 0 ? roundPts(winner % 2 === 0 ? toNum(state.evenBet) * 2 : toNum(state.oddBet) * 2) : 0;
-      const colorWin = winner > 0 ? roundPts(RED_NUMS.has(winner) ? toNum(state.redBet) * 2 : toNum(state.blackBet) * 2) : 0;
-      const winRange = winner === 0 ? "NONE" : (winner <= 12 ? "PART_1" : (winner <= 24 ? "PART_2" : "PART_3"));
-      const rangeWin = winRange !== "NONE" ? roundPts(toNum(state.rangeBets[winRange]) * 2) : 0;
-      const payout = roundPts(numWin + parityWin + colorWin + rangeWin);
-      const nextRound = toNum(latestLiveCfg.roundNumber || curRound) + 1;
-
-      if (stake > 0) {
-        state.lastRoundSnapshot = {
-          numberBets: { ...state.numberBets },
-          evenBet: state.evenBet,
-          oddBet: state.oddBet,
-          redBet: state.redBet,
-          blackBet: state.blackBet,
-          rangeBets: { ...state.rangeBets }
-        };
-        await runTransaction(ref(db, `players/${state.playerId}`), (p) => {
-          if (!p) return p;
-          const added = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
-          const withdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
-          const curr = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
-          const nextPts = Math.max(0, roundPts(curr - stake + payout));
-          p.livePoints = nextPts;
-          p.liveBalance = nextPts;
-          p.balance = nextPts;
-          p.coins = nextPts;
-          p.updatedAt = Date.now();
-          return p;
-        });
-        logWalletTx("BET", stake, `Round #${curRound} Wager`);
-        if (payout > 0) {
-          logWalletTx("WIN", payout, `Round #${curRound} Won (#${winner})`);
-        }
-      }
-      if (payout > 0) {
-        playSfx("win");
-        triggerHaptic([35, 45, 70]);
-      } else if (stake > 0) {
-        playSfx("loss");
-      }
-      const settledSessionId = ensureActiveSessionId();
-      const settledRoundBets = buildCurrentRoundSessionBetMap(curRound);
-      if (settledSessionId && Object.keys(settledRoundBets).length > 0) {
-        const nowSettled = Date.now();
-        const uname = state.player?.name || state.player?.username || state.playerId;
-        const activePatch = {};
-        const archivePatch = {};
-        Object.entries(settledRoundBets).forEach(([betKey, meta]) => {
-          let winAmt = 0;
-          if (meta.betType === "NUM") {
-            winAmt = meta.selectedNumber === winner ? roundPts(meta.betAmount * 35) : 0;
-          } else if (meta.betType === "EVEN") {
-            winAmt = winner > 0 && winner % 2 === 0 ? roundPts(meta.betAmount * 2) : 0;
-          } else if (meta.betType === "ODD") {
-            winAmt = winner > 0 && winner % 2 === 1 ? roundPts(meta.betAmount * 2) : 0;
-          } else if (meta.betType === "RED") {
-            winAmt = winner > 0 && RED_NUMS.has(winner) ? roundPts(meta.betAmount * 2) : 0;
-          } else if (meta.betType === "BLACK") {
-            winAmt = winner > 0 && !RED_NUMS.has(winner) ? roundPts(meta.betAmount * 2) : 0;
-          } else if (meta.betType === "PART_1") {
-            winAmt = winner >= 1 && winner <= 12 ? roundPts(meta.betAmount * 2) : 0;
-          } else if (meta.betType === "PART_2") {
-            winAmt = winner >= 13 && winner <= 24 ? roundPts(meta.betAmount * 2) : 0;
-          } else if (meta.betType === "PART_3") {
-            winAmt = winner >= 25 && winner <= 36 ? roundPts(meta.betAmount * 2) : 0;
-          }
-          const payload = {
-            bet_id: betKey,
-            session_id: settledSessionId,
-            user_id: state.playerId,
-            userId: state.playerId,
-            username: uname,
-            round_id: curRound,
-            roundId: curRound,
-            selected_number: meta.selectedNumber,
-            selected_label: meta.selectedLabel,
-            bet_type: meta.betType,
-            bet_amount: meta.betAmount,
-            status: winAmt > 0 ? "WON" : "LOST",
-            win_amount: winAmt,
-            winning_number: winner,
-            placed_at: state.activeRoundSessionBetTimes[betKey] || nowSettled,
-            settled_at: nowSettled,
-            updated_at: nowSettled
-          };
-          activePatch[betKey] = payload;
-          archivePatch[betKey] = payload;
-          delete state.activeRoundSessionBetTimes[betKey];
-        });
-        await Promise.all([
-          update(ref(db, `active_session_bets/${settledSessionId}`), activePatch),
-          update(ref(db, `bet_history/${state.playerId}/${settledSessionId}`), archivePatch)
-        ]);
-      }
-
-      await push(ref(db, "spins"), {
-        session_id: settledSessionId || null,
-        roundNumber: curRound,
-        winningNumber: winner,
-        playerId: state.playerId,
-        playerName: state.player?.username || state.playerId,
-        totalBet: stake,
-        payoutWon: payout,
-        betSummary: stake > 0 ? `Stake ${formatPts(stake)} | Won ${formatPts(payout)}` : "Auto Watch",
-        createdAt: Date.now()
-      });
-      await update(ref(db, "settings/liveRound"), {
-        mode: "AUTO",
-        forcedWinningNumber: null,
-        admin_forced_number: null,
-        temporaryRoundLock: null,
-        temporaryFilterOverride: null,
-        roundNumber: nextRound,
-        roundStartedAt: Date.now(),
-        updatedAt: Date.now()
-      });
-      state.liveRound.mode = "AUTO";
-      state.liveRound.forcedWinningNumber = null;
-      state.liveRound.admin_forced_number = null;
-      await remove(ref(db, "current_round_bets"));
-
-      const banner = $("spinOutcomeBanner");
-      banner.classList.remove("hidden");
-      banner.textContent = payout > 0 ? `🏆 Winner #${winner} — Won ${formatPts(payout)}!` : `Result #${winner} — Next round starting…`;
-
-      state.numberBets = {}; state.evenBet = 0; state.oddBet = 0; state.redBet = 0; state.blackBet = 0;
-      state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 }; state.stack = [];
-      state.isSpinning = false;
-      state.resultHoldSeconds = 4;
-      state.roundAnchorMs = Date.now();
-      state.lastRoundAnchored = nextRound;
-      state.lastTickSecondPlayed = -1;
-      renderUI();
     }
 
-    setInterval(() => {
-      if (!state.player || isGameBlocked() || state.isSpinning) return;
-      const dur = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || 30)));
-      if (state.resultHoldSeconds > 0) {
-        state.resultHoldSeconds -= 1;
-        if (state.resultHoldSeconds === 0) {
-          state.roundAnchorMs = Date.now();
-          state.secondsRemaining = dur;
+    async function spinAndSettle(curRound, cycleStartMs, betMs, cycleMs, entryPhase2Ms) {
+      if (!state.playerId || state.isSpinning || isGameBlocked()) return;
+      state.isSpinning = true;
+      state.secondsRemaining = 0;
+      renderUI();
+
+      try {
+        let latestLiveCfg = { ...state.liveRound };
+        let latestGameState = { ...state.gameState };
+        let latestRoundBets = {};
+
+        try {
+          const [cfgData, gsData, betsData] = await Promise.all([
+            safeRtdbGet("settings/liveRound").catch(() => null),
+            safeRtdbGet("gameState/currentRound").catch(() => null),
+            safeRtdbGet("current_round_bets").catch(() => null)
+          ]);
+          if (cfgData && typeof cfgData === "object") {
+            latestLiveCfg = { ...latestLiveCfg, ...cfgData };
+            state.liveRound = latestLiveCfg;
+          }
+          if (gsData && typeof gsData === "object") {
+            latestGameState = { ...latestGameState, ...gsData };
+            state.gameState = latestGameState;
+          }
+          if (betsData && typeof betsData === "object") {
+            latestRoundBets = betsData;
+          }
+        } catch (err) {
+          console.warn("Using cached round config for 24/7 spin:", err);
+        }
+
+        // Check if another client or Admin already generated winningNumber for curRound
+        let winner = null;
+        const alreadyWinNum = Number(latestGameState.winningNumber);
+        if (
+          toNum(latestGameState.winningRoundNumber || 0) === curRound &&
+          Number.isInteger(alreadyWinNum) &&
+          alreadyWinNum >= 0 &&
+          alreadyWinNum <= 36
+        ) {
+          winner = alreadyWinNum;
+        }
+
+        if (winner === null) {
+          const mergedOverrideCfg = {
+            ...latestLiveCfg,
+            admin_forced_number:
+              latestLiveCfg.admin_forced_number !== undefined && latestLiveCfg.admin_forced_number !== null
+                ? latestLiveCfg.admin_forced_number
+                : latestGameState.admin_forced_number,
+            forcedWinningNumber:
+              latestLiveCfg.forcedWinningNumber !== undefined && latestLiveCfg.forcedWinningNumber !== null
+                ? latestLiveCfg.forcedWinningNumber
+                : latestGameState.forcedWinningNumber,
+            mode:
+              latestLiveCfg.mode === "LOCKED" || latestGameState.mode === "LOCKED"
+                ? "LOCKED"
+                : (latestLiveCfg.mode || "AUTO")
+          };
+          const candidateWinner = pickRoundWinningNumber(mergedOverrideCfg, latestRoundBets, curRound, state.numberBets);
+
+          try {
+            const txRes = await runTransaction(ref(db, "gameState/currentRound"), (cur) => {
+              const base = (cur && typeof cur === "object") ? { ...cur } : {};
+              const existingNum = Number(base.winningNumber);
+              if (
+                toNum(base.winningRoundNumber || 0) === curRound &&
+                Number.isInteger(existingNum) &&
+                existingNum >= 0 &&
+                existingNum <= 36
+              ) {
+                return base;
+              }
+              return {
+                ...base,
+                roundNumber: curRound,
+                status: "SPINNING",
+                startTime: cycleStartMs,
+                bettingEndTime: cycleStartMs + betMs,
+                cycleEndTime: cycleStartMs + cycleMs,
+                roundDurationSeconds: Math.round(betMs / 1000),
+                winningRoundNumber: curRound,
+                winningNumber: candidateWinner,
+                mode: "AUTO",
+                forcedWinningNumber: null,
+                admin_forced_number: null,
+                updatedAt: getServerNowMs()
+              };
+            });
+            const committedVal = txRes && txRes.snapshot ? txRes.snapshot.val() : null;
+            const committedWinner = committedVal ? Number(committedVal.winningNumber) : NaN;
+            winner = (Number.isInteger(committedWinner) && committedWinner >= 0 && committedWinner <= 36)
+              ? committedWinner
+              : candidateWinner;
+          } catch (txErr) {
+            winner = candidateWinner;
+            await safeRtdbUpdate("gameState/currentRound", {
+              roundNumber: curRound,
+              status: "SPINNING",
+              startTime: cycleStartMs,
+              bettingEndTime: cycleStartMs + betMs,
+              cycleEndTime: cycleStartMs + cycleMs,
+              roundDurationSeconds: Math.round(betMs / 1000),
+              winningRoundNumber: curRound,
+              winningNumber: winner,
+              mode: "AUTO",
+              forcedWinningNumber: null,
+              admin_forced_number: null,
+              updatedAt: getServerNowMs()
+            }).catch(() => {});
+          }
+        }
+
+        state.lastWinnerNumber = winner;
+        state.lastWinnerRound = curRound;
+
+        // Spin the wheel smoothly for remaining Phase 2 spin time
+        const animDur = entryPhase2Ms > 2400 ? Math.max(600, SPIN_ANIM_MS - entryPhase2Ms) : SPIN_ANIM_MS;
+        await animateWheelToNumber(winner, animDur);
+
+        // Settle player's bets ONCE per curRound
+        const alreadySettledThisRound = state.lastSettledRound === curRound;
+        const stake = alreadySettledThisRound ? 0 : totalBet();
+        const numWin = alreadySettledThisRound ? 0 : roundPts(toNum(state.numberBets[winner] || 0) * 35);
+        const parityWin = alreadySettledThisRound ? 0 : (winner > 0 ? roundPts(winner % 2 === 0 ? toNum(state.evenBet) * 2 : toNum(state.oddBet) * 2) : 0);
+        const colorWin = alreadySettledThisRound ? 0 : (winner > 0 ? roundPts(RED_NUMS.has(winner) ? toNum(state.redBet) * 2 : toNum(state.blackBet) * 2) : 0);
+        const winRange = winner === 0 ? "NONE" : (winner <= 12 ? "PART_1" : (winner <= 24 ? "PART_2" : "PART_3"));
+        const rangeWin = alreadySettledThisRound ? 0 : (winRange !== "NONE" ? roundPts(toNum(state.rangeBets[winRange]) * 2) : 0);
+        const payout = roundPts(numWin + parityWin + colorWin + rangeWin);
+        state.lastSettledRound = curRound;
+
+        const nextRound = curRound + 1;
+        const nextRoundStartMs = cycleStartMs + cycleMs;
+
+        if (stake > 0) {
+          state.lastRoundSnapshot = {
+            numberBets: { ...state.numberBets },
+            evenBet: state.evenBet,
+            oddBet: state.oddBet,
+            redBet: state.redBet,
+            blackBet: state.blackBet,
+            rangeBets: { ...state.rangeBets }
+          };
+          const nowSettleMs = Date.now();
+          let settledBalancePatch = null;
+          let txSucceeded = false;
+          try {
+            const pTx = await runTransaction(ref(db, `players/${state.playerId}`), (p) => {
+              if (!p) return p;
+              const added = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
+              const withdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
+              const curr = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
+              const nextPts = Math.max(0, roundPts(curr - stake + payout));
+              p.livePoints = nextPts;
+              p.liveBalance = nextPts;
+              p.balance = nextPts;
+              p.coins = nextPts;
+              p.updatedAt = nowSettleMs;
+              return p;
+            });
+            txSucceeded = Boolean(pTx && pTx.committed);
+            if (txSucceeded && pTx.snapshot && pTx.snapshot.exists()) {
+              state.playerFromPlayersNode = pTx.snapshot.val();
+              state.player = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode) || state.playerFromPlayersNode;
+              savePlayerToLocalStore(state.playerId, state.player);
+              const nPts = roundPts(state.player.liveBalance ?? state.player.livePoints ?? state.player.balance ?? 0);
+              settledBalancePatch = { livePoints: nPts, liveBalance: nPts, balance: nPts, coins: nPts, updatedAt: nowSettleMs };
+            }
+          } catch (_) {}
+
+          if (!txSucceeded) {
+            try {
+              const [currPNode, currUNode] = await Promise.all([
+                safeRtdbGet(`players/${state.playerId}`).catch(() => null),
+                safeRtdbGet(`users/${state.playerId}`).catch(() => null)
+              ]);
+              const currP = mergePlayerNodes(currPNode, currUNode) || state.player || {};
+              const added = toNum(currP.totalAddedPoints ?? currP.totalAddedBalance ?? currP.totalDeposited ?? 0);
+              const withdrawn = toNum(currP.totalWithdrawnPoints ?? currP.totalWithdrawn ?? 0);
+              const curr = toNum(currP.livePoints ?? currP.liveBalance ?? currP.balance ?? Math.max(0, added - withdrawn));
+              const nextPts = Math.max(0, roundPts(curr - stake + payout));
+              settledBalancePatch = { livePoints: nextPts, liveBalance: nextPts, balance: nextPts, coins: nextPts, updatedAt: nowSettleMs };
+              state.player = { ...(state.player || {}), ...settledBalancePatch };
+              savePlayerToLocalStore(state.playerId, state.player);
+              await safeRtdbUpdate(`players/${state.playerId}`, settledBalancePatch).catch(() => {});
+            } catch (_) {}
+          }
+          if (settledBalancePatch) {
+            safeRtdbUpdate(`users/${state.playerId}`, settledBalancePatch).catch(() => {});
+          }
+          logWalletTx("BET", stake, `Round #${curRound} Wager`);
+          if (payout > 0) {
+            logWalletTx("WIN", payout, `Round #${curRound} Won (#${winner})`);
+          }
+        }
+
+        if (payout > 0) {
+          playSfx("win");
+          triggerHaptic([35, 45, 70]);
+        } else if (stake > 0) {
+          playSfx("loss");
+        }
+
+        const settledSessionId = ensureActiveSessionId();
+        const settledRoundBets = buildCurrentRoundSessionBetMap(curRound);
+        if (settledSessionId && Object.keys(settledRoundBets).length > 0) {
+          const nowSettled = Date.now();
+          const uname = state.player?.name || state.player?.username || state.playerId;
+          const activePatch = {};
+          const archivePatch = {};
+          Object.entries(settledRoundBets).forEach(([betKey, meta]) => {
+            let winAmt = 0;
+            if (meta.betType === "NUM") {
+              winAmt = meta.selectedNumber === winner ? roundPts(meta.betAmount * 35) : 0;
+            } else if (meta.betType === "EVEN") {
+              winAmt = winner > 0 && winner % 2 === 0 ? roundPts(meta.betAmount * 2) : 0;
+            } else if (meta.betType === "ODD") {
+              winAmt = winner > 0 && winner % 2 === 1 ? roundPts(meta.betAmount * 2) : 0;
+            } else if (meta.betType === "RED") {
+              winAmt = winner > 0 && RED_NUMS.has(winner) ? roundPts(meta.betAmount * 2) : 0;
+            } else if (meta.betType === "BLACK") {
+              winAmt = winner > 0 && !RED_NUMS.has(winner) ? roundPts(meta.betAmount * 2) : 0;
+            } else if (meta.betType === "PART_1") {
+              winAmt = winner >= 1 && winner <= 12 ? roundPts(meta.betAmount * 2) : 0;
+            } else if (meta.betType === "PART_2") {
+              winAmt = winner >= 13 && winner <= 24 ? roundPts(meta.betAmount * 2) : 0;
+            } else if (meta.betType === "PART_3") {
+              winAmt = winner >= 25 && winner <= 36 ? roundPts(meta.betAmount * 2) : 0;
+            }
+            const payload = {
+              bet_id: betKey,
+              session_id: settledSessionId,
+              user_id: state.playerId,
+              userId: state.playerId,
+              username: uname,
+              round_id: curRound,
+              roundId: curRound,
+              selected_number: meta.selectedNumber,
+              selected_label: meta.selectedLabel,
+              bet_type: meta.betType,
+              bet_amount: meta.betAmount,
+              status: winAmt > 0 ? "WON" : "LOST",
+              win_amount: winAmt,
+              winning_number: winner,
+              placed_at: state.activeRoundSessionBetTimes[betKey] || nowSettled,
+              settled_at: nowSettled,
+              updated_at: nowSettled
+            };
+            activePatch[betKey] = payload;
+            archivePatch[betKey] = payload;
+            delete state.activeRoundSessionBetTimes[betKey];
+          });
+          await Promise.all([
+            safeRtdbUpdate(`active_session_bets/${settledSessionId}`, activePatch).catch(() => {}),
+            safeRtdbUpdate(`bet_history/${state.playerId}/${settledSessionId}`, archivePatch).catch(() => {})
+          ]);
+        }
+
+        const nowMs = getServerNowMs();
+        const resultRecord = {
+          roundNumber: curRound,
+          winningNumber: winner,
+          color: tileColor(winner).toUpperCase(),
+          createdAt: nowMs
+        };
+
+        // Write deduplicated global resultsHistory entry + spins entry
+        await Promise.all([
+          safeRtdbSet(`resultsHistory/round_${curRound}`, resultRecord).catch(() => {}),
+          safeRtdbSet(`spins/round_${curRound}`, {
+            ...resultRecord,
+            session_id: settledSessionId || null,
+            playerId: state.playerId,
+            playerName: state.player?.username || state.playerId,
+            totalBet: stake,
+            payoutWon: payout,
+            betSummary: stake > 0 ? `Stake ${formatPts(stake)} | Won ${formatPts(payout)}` : "Auto Watch"
+          }).catch(() => {})
+        ]);
+
+        // Update local history immediately so Last 10 & Last 20 strips refresh right away
+        state.resultsHistoryRows = [
+          resultRecord,
+          ...(state.resultsHistoryRows || []).filter((r) => toNum(r.roundNumber) !== curRound)
+        ];
+        rebuildMergedHistory();
+
+        // Advance gameState/currentRound & settings/liveRound cleanly to Round N+1 and reset admin_forced_number to null
+        const nextLivePatch = {
+          mode: "AUTO",
+          forcedWinningNumber: null,
+          admin_forced_number: null,
+          temporaryRoundLock: null,
+          temporaryFilterOverride: null,
+          roundNumber: nextRound,
+          roundStartedAt: nextRoundStartMs,
+          updatedAt: nowMs
+        };
+        const nextGamePatch = {
+          roundNumber: nextRound,
+          status: "RESULT",
+          startTime: nextRoundStartMs,
+          bettingEndTime: nextRoundStartMs + betMs,
+          cycleEndTime: nextRoundStartMs + cycleMs,
+          roundDurationSeconds: Math.round(betMs / 1000),
+          winningNumber: winner,
+          winningRoundNumber: curRound,
+          mode: "AUTO",
+          forcedWinningNumber: null,
+          admin_forced_number: null,
+          updatedAt: nowMs
+        };
+
+        state.liveRound = { ...state.liveRound, ...nextLivePatch };
+        state.gameState = { ...state.gameState, ...nextGamePatch };
+
+        await Promise.all([
+          safeRtdbUpdate("settings/liveRound", nextLivePatch).catch(() => {}),
+          safeRtdbUpdate("gameState/currentRound", nextGamePatch).catch(() => {}),
+          safeRtdbRemove("current_round_bets").catch(() => {})
+        ]);
+
+        showLiveOutcomeBanner(curRound, winner, payout, stake);
+      } catch (err) {
+        console.warn("spinAndSettle recovered cleanly for 24/7 loop:", err);
+      } finally {
+        state.numberBets = {};
+        state.evenBet = 0;
+        state.oddBet = 0;
+        state.redBet = 0;
+        state.blackBet = 0;
+        state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 };
+        state.stack = [];
+        state.isSpinning = false;
+        state.lastTickSecondPlayed = -1;
+        const holdRem = Math.max(1, Math.ceil((cycleStartMs + cycleMs - getServerNowMs()) / 1000));
+        state.resultHoldSeconds = Math.min(5, holdRem);
+        renderUI();
+      }
+    }
+
+    function syncClockTick24x7() {
+      if (!state.player || isGameBlocked()) return;
+      const betSec = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || state.gameState.roundDurationSeconds || 30)));
+      const cycleSec = betSec + PHASE2_TOTAL_SEC;
+      const betMs = betSec * 1000;
+      const cycleMs = cycleSec * 1000;
+      const nowMs = getServerNowMs();
+
+      let baseRound = Math.max(1, Math.floor(toNum(state.gameState.roundNumber || state.liveRound.roundNumber || 1)));
+      let baseStart = toNum(state.gameState.startTime || state.liveRound.roundStartedAt || 0);
+      if (!baseStart || baseStart <= 0) {
+        baseStart = nowMs;
+        state.gameState.startTime = baseStart;
+        state.liveRound.roundStartedAt = baseStart;
+      }
+
+      // Hold Phase when next round startTime is slightly in the future (RESULT showcase)
+      if (nowMs < baseStart) {
+        const msUntilNext = baseStart - nowMs;
+        if (msUntilNext <= RESULT_HOLD_MS + 2000) {
+          state.secondsRemaining = 0;
+          state.resultHoldSeconds = Math.max(1, Math.ceil(msUntilNext / 1000));
+          if (state.lastWinnerNumber !== null && $("spinOutcomeBanner").classList.contains("hidden")) {
+            showLiveOutcomeBanner(state.lastWinnerRound || Math.max(1, baseRound - 1), state.lastWinnerNumber, 0, 0);
+          }
+          renderUI();
+          return;
+        }
+        // Clock skew fallback
+        baseStart = nowMs;
+      }
+
+      const elapsedMs = Math.max(0, nowMs - baseStart);
+      const cyclesPassed = Math.floor(elapsedMs / cycleMs);
+      const effectiveRound = baseRound + cyclesPassed;
+      const currentCycleStartMs = baseStart + cyclesPassed * cycleMs;
+      const posInCycleMs = elapsedMs - cyclesPassed * cycleMs;
+
+      if (state.liveRound.roundNumber !== effectiveRound) {
+        state.liveRound.roundNumber = effectiveRound;
+      }
+
+      if (posInCycleMs < betMs) {
+        // Phase 1: Betting Phase (30s -> 1s)
+        state.resultHoldSeconds = 0;
+        const nextSec = Math.max(1, Math.min(betSec, Math.ceil((betMs - posInCycleMs) / 1000)));
+        if (state.lastActiveBettingRound !== effectiveRound) {
+          state.lastActiveBettingRound = effectiveRound;
           state.lastTickSecondPlayed = -1;
-          $("spinOutcomeBanner").classList.add("hidden");
+          if ($("spinOutcomeBanner")) $("spinOutcomeBanner").classList.add("hidden");
+        }
+        if (state.secondsRemaining !== nextSec) {
+          state.secondsRemaining = nextSec;
+          if (nextSec >= 1 && nextSec <= 5 && state.lastTickSecondPlayed !== nextSec) {
+            state.lastTickSecondPlayed = nextSec;
+            playSfx("tick");
+            triggerHaptic(25);
+          }
         }
         renderUI();
-        return;
+      } else {
+        // Phase 2: Spin & Result Phase (timer hit 0s)
+        state.secondsRemaining = 0;
+        const phase2Ms = posInCycleMs - betMs;
+        if (!state.isSpinning && state.lastSpinStartedRound !== effectiveRound) {
+          state.lastSpinStartedRound = effectiveRound;
+          spinAndSettle(effectiveRound, currentCycleStartMs, betMs, cycleMs, phase2Ms).catch((err) => {
+            console.warn("24/7 loop error recovered:", err);
+            state.isSpinning = false;
+          });
+        } else if (!state.isSpinning) {
+          const holdRem = Math.max(0, Math.ceil((cycleMs - posInCycleMs) / 1000));
+          state.resultHoldSeconds = holdRem;
+          renderUI();
+        }
       }
-      const elapsed = Math.floor((Date.now() - state.roundAnchorMs) / 1000);
-      state.secondsRemaining = Math.max(0, Math.min(dur, dur - elapsed));
-      if (state.secondsRemaining >= 1 && state.secondsRemaining <= 5 && state.lastTickSecondPlayed !== state.secondsRemaining) {
-        state.lastTickSecondPlayed = state.secondsRemaining;
-        playSfx("tick");
-        triggerHaptic(25);
-      }
-      renderUI();
-      const rNum = toNum(state.liveRound.roundNumber || 1);
-      if (state.secondsRemaining === 0 && state.lastExpiredHandled !== rNum) {
-        state.lastExpiredHandled = rNum;
-        spinAndSettle().catch(console.error);
-      }
-    }, 1000);
+    }
+
+    setInterval(syncClockTick24x7, 250);
 
     setInterval(() => {
       if (db && state.playerId && state.player) {
-        update(ref(db, `players/${state.playerId}`), { lastActive: Date.now() }).catch(() => {});
+        safeRtdbUpdate(`players/${state.playerId}`, { lastActive: Date.now() }).catch(() => {});
       }
     }, 10000);
 
@@ -1683,20 +2008,38 @@
         unsubscribePlayerSession();
         unsubscribePlayerSession = null;
       }
+      if (typeof unsubscribeUserSession === "function") {
+        unsubscribeUserSession();
+        unsubscribeUserSession = null;
+      }
       if (typeof unsubscribeWalletTxs === "function") {
         unsubscribeWalletTxs();
         unsubscribeWalletTxs = null;
+      }
+      if (typeof unsubscribeAdminTxs === "function") {
+        unsubscribeAdminTxs();
+        unsubscribeAdminTxs = null;
       }
       if (typeof unsubscribeBetHistory === "function") {
         unsubscribeBetHistory();
         unsubscribeBetHistory = null;
       }
       unsubscribeWalletTxs = onValue(ref(db, `wallet_transactions/${pid}`), (snap) => {
-        if (!snap.exists()) { state.myWalletTxs = []; } else {
-          state.myWalletTxs = Object.values(snap.val() || {}).sort((a, b) => toNum(b.createdAt) - toNum(a.createdAt));
-        }
+        state.walletTxsDirect = snap.exists() ? Object.values(snap.val() || {}) : [];
+        rebuildMergedWalletTxs();
         if (!$("historyModal").classList.contains("hidden")) renderHistoryModal();
-      });
+      }, () => {});
+      unsubscribeAdminTxs = onValue(ref(db, "adminTransactions"), (snap) => {
+        if (!snap.exists()) {
+          state.adminTxsForUser = [];
+        } else {
+          state.adminTxsForUser = Object.values(snap.val() || {}).filter(
+            (tx) => tx && (tx.userId === pid || tx.user_id === pid)
+          );
+        }
+        rebuildMergedWalletTxs();
+        if (!$("historyModal").classList.contains("hidden")) renderHistoryModal();
+      }, () => {});
       unsubscribeBetHistory = onValue(ref(db, `bet_history/${pid}`), (snap) => {
         const list = [];
         if (snap.exists()) {
@@ -1708,9 +2051,10 @@
         }
         state.mySessionBets = list.sort((a, b) => toNum(b.round_id || b.roundId) - toNum(a.round_id || a.roundId) || toNum(b.updated_at || b.placed_at) - toNum(a.updated_at || a.placed_at));
         if (!$("historyModal").classList.contains("hidden")) renderHistoryModal();
-      });
-      unsubscribePlayerSession = onValue(ref(db, `players/${pid}`), (snap) => {
-        const val = snap.exists() ? snap.val() : null;
+      }, () => {});
+
+      const applySyncedPlayerState = () => {
+        const val = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
         const blocked = !val || val.isBlocked === true || val.is_active === false || val.isActive === false;
         const forcedOut = Boolean(val && toNum(val.forceLogoutAt) > state.loginTimestamp && state.loginTimestamp > 0);
         if (blocked || forcedOut) {
@@ -1721,24 +2065,24 @@
           state.sessionId = "";
           state.loginTimestamp = 0;
           state.player = null;
-          if (snap.exists()) {
+          if (val) {
             $("loginError").textContent = forcedOut
               ? "❌ You have been logged out by Admin."
               : "❌ Your account has been disabled or blocked by Admin.";
             $("loginError").classList.remove("hidden");
           }
         } else {
-          const pVal = val;
-          state.player = pVal;
+          state.player = val;
+          savePlayerToLocalStore(pid, val);
           if (!state.sessionId) {
             state.sessionId =
-              (pVal.isLoggedIn !== false && pVal.current_session_id)
-                ? String(pVal.current_session_id)
+              (val.isLoggedIn !== false && val.current_session_id)
+                ? String(val.current_session_id)
                 : generateSessionId(pid);
-            state.loginTimestamp = toNum(pVal.login_timestamp) || Date.now();
+            state.loginTimestamp = toNum(val.login_timestamp) || Date.now();
             localStorage.setItem("lm_current_session_id", state.sessionId);
             localStorage.setItem("lm_login_timestamp", String(state.loginTimestamp));
-            update(ref(db, `players/${pid}`), {
+            safeRtdbUpdate(`players/${pid}`, {
               current_session_id: state.sessionId,
               login_timestamp: state.loginTimestamp,
               isLoggedIn: true,
@@ -1747,7 +2091,18 @@
           }
         }
         renderUI();
-      });
+      };
+
+      unsubscribePlayerSession = onValue(ref(db, `players/${pid}`), (snap) => {
+        state.playerFromPlayersNode = snap.exists() ? snap.val() : null;
+        applySyncedPlayerState();
+      }, () => {});
+      unsubscribeUserSession = onValue(ref(db, `users/${pid}`), (snap) => {
+        if (snap.exists()) {
+          state.playerFromUsersNode = snap.val();
+          applySyncedPlayerState();
+        }
+      }, () => {});
     }
 
     function getLocalPlayersStore() {
@@ -1790,9 +2145,15 @@
       let p = null;
       let rtdbError = null;
       try {
-        const snap = await get(ref(db, `players/${pid}`));
-        if (snap.exists()) {
-          p = snap.val();
+        const [pNode, uNode] = await Promise.all([
+          safeRtdbGet(`players/${pid}`).catch((err) => { rtdbError = err; return null; }),
+          safeRtdbGet(`users/${pid}`).catch(() => null)
+        ]);
+        state.playerFromPlayersNode = pNode && typeof pNode === "object" ? pNode : null;
+        state.playerFromUsersNode = uNode && typeof uNode === "object" ? uNode : null;
+        const merged = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
+        if (merged) {
+          p = merged;
           savePlayerToLocalStore(pid, p);
         }
       } catch (err) {
@@ -1837,11 +2198,11 @@
       const newSessionId = generateSessionId(pid);
       if (p.current_session_id && p.current_session_id !== newSessionId) {
         try {
-          const oldSessSnap = await get(ref(db, `active_session_bets/${p.current_session_id}`));
-          if (oldSessSnap.exists()) {
-            await update(ref(db, `bet_history/${pid}/${p.current_session_id}`), oldSessSnap.val());
+          const oldSessVal = await safeRtdbGet(`active_session_bets/${p.current_session_id}`).catch(() => null);
+          if (oldSessVal && typeof oldSessVal === "object") {
+            await safeRtdbUpdate(`bet_history/${pid}/${p.current_session_id}`, oldSessVal).catch(() => {});
           }
-          await remove(ref(db, `active_session_bets/${p.current_session_id}`));
+          await safeRtdbRemove(`active_session_bets/${p.current_session_id}`).catch(() => {});
         } catch (err) {
           console.warn("Previous stale session cleanup error:", err);
         }
@@ -1854,10 +2215,8 @@
       localStorage.setItem("lm_current_session_id", newSessionId);
       localStorage.setItem("lm_login_timestamp", String(now));
 
-      const added = roundPts(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? p.coins ?? 0);
-      const withdrawn = roundPts(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
-      const livePts = roundPts(p.livePoints ?? p.liveBalance ?? p.coins ?? p.balance ?? Math.max(0, added - withdrawn));
-      const loginPatch = {
+      // Only write session metadata (never mutate protected deposit/withdrawal balance totals)
+      const sessionPatch = {
         userId: p.userId || pid,
         name: p.name || p.username || username,
         username: p.username || p.name || username,
@@ -1867,22 +2226,16 @@
         current_session_id: newSessionId,
         login_timestamp: now,
         isLoggedIn: true,
-        coins: livePts,
-        totalAddedPoints: added,
-        totalAddedBalance: added,
-        totalDeposited: added,
-        totalWithdrawnPoints: withdrawn,
-        totalWithdrawn: withdrawn,
-        livePoints: livePts,
-        liveBalance: livePts,
-        balance: livePts,
         lastActive: now,
         updatedAt: now
       };
-      state.player = { ...p, ...loginPatch };
+      state.player = { ...p, ...sessionPatch };
       savePlayerToLocalStore(pid, state.player);
       try {
-        await update(ref(db, `players/${pid}`), loginPatch);
+        await Promise.all([
+          safeRtdbUpdate(`players/${pid}`, sessionPatch),
+          safeRtdbUpdate(`users/${pid}`, sessionPatch).catch(() => {})
+        ]);
       } catch (err) {
         console.warn("Firebase login session update warning:", err);
       }
@@ -1896,6 +2249,22 @@
         unsubscribePlayerSession();
         unsubscribePlayerSession = null;
       }
+      if (typeof unsubscribeUserSession === "function") {
+        unsubscribeUserSession();
+        unsubscribeUserSession = null;
+      }
+      if (typeof unsubscribeWalletTxs === "function") {
+        unsubscribeWalletTxs();
+        unsubscribeWalletTxs = null;
+      }
+      if (typeof unsubscribeAdminTxs === "function") {
+        unsubscribeAdminTxs();
+        unsubscribeAdminTxs = null;
+      }
+      if (typeof unsubscribeBetHistory === "function") {
+        unsubscribeBetHistory();
+        unsubscribeBetHistory = null;
+      }
       localStorage.removeItem("lm_logged_player_id");
       localStorage.removeItem("lm_current_session_id");
       localStorage.removeItem("lm_login_timestamp");
@@ -1903,75 +2272,183 @@
       state.sessionId = "";
       state.loginTimestamp = 0;
       state.player = null;
+      state.playerFromPlayersNode = null;
+      state.playerFromUsersNode = null;
       state.activeRoundSessionBetTimes = {};
       renderUI();
 
       if (db && prevPid) {
         try {
           if (prevSessionId) {
-            const sessSnap = await get(ref(db, `active_session_bets/${prevSessionId}`));
-            if (sessSnap.exists()) {
-              await update(ref(db, `bet_history/${prevPid}/${prevSessionId}`), sessSnap.val());
+            const sessVal = await safeRtdbGet(`active_session_bets/${prevSessionId}`).catch(() => null);
+            if (sessVal && typeof sessVal === "object") {
+              await safeRtdbUpdate(`bet_history/${prevPid}/${prevSessionId}`, sessVal).catch(() => {});
             }
-            await remove(ref(db, `active_session_bets/${prevSessionId}`));
+            await safeRtdbRemove(`active_session_bets/${prevSessionId}`).catch(() => {});
           }
-          await update(ref(db, `players/${prevPid}`), {
+          const logoutPatch = {
             current_session_id: null,
             login_timestamp: null,
             isLoggedIn: false,
             lastActive: 0,
             updatedAt: Date.now()
-          });
+          };
+          await safeRtdbUpdate(`players/${prevPid}`, logoutPatch);
+          await safeRtdbUpdate(`users/${prevPid}`, logoutPatch).catch(() => {});
         } catch (err) {
           console.warn("Session cleanup error on logout:", err);
         }
       }
     };
 
-    window.addEventListener("online", () => { state.isOnline = true; renderUI(); });
-    window.addEventListener("offline", () => { state.isOnline = false; renderUI(); });
+    async function refreshAllViaRestFallback() {
+      if (!state.isOnline) {
+        state.restReachable = false;
+        renderUI();
+        return;
+      }
+      const results = await Promise.allSettled([
+        rtdbRestRequest("GET", "gameState/currentRound"),
+        rtdbRestRequest("GET", "settings/liveRound"),
+        rtdbRestRequest("GET", "resultsHistory"),
+        rtdbRestRequest("GET", "spins")
+      ]);
+      const anySucceeded = results.some((r) => r.status === "fulfilled");
+      state.restReachable = anySucceeded;
+
+      const [gsRes, lrRes, rhRes, spRes] = results;
+      if (gsRes.status === "fulfilled" && gsRes.value && typeof gsRes.value === "object") {
+        state.gameState = { ...state.gameState, ...gsRes.value };
+      }
+      if (lrRes.status === "fulfilled" && lrRes.value && typeof lrRes.value === "object") {
+        state.liveRound = { ...state.liveRound, ...lrRes.value };
+      }
+      if (rhRes.status === "fulfilled" && rhRes.value && typeof rhRes.value === "object") {
+        state.resultsHistoryRows = Object.values(rhRes.value);
+      }
+      if (spRes.status === "fulfilled" && spRes.value && typeof spRes.value === "object") {
+        state.spinsRows = Object.values(spRes.value);
+      }
+      if (anySucceeded) {
+        rebuildMergedHistory();
+        if (state.playerId) {
+          const [pData, uData, adminTxObj] = await Promise.all([
+            rtdbRestRequest("GET", `players/${state.playerId}`).catch(() => null),
+            rtdbRestRequest("GET", `users/${state.playerId}`).catch(() => null),
+            rtdbRestRequest("GET", "adminTransactions").catch(() => null)
+          ]);
+          if (pData && typeof pData === "object") state.playerFromPlayersNode = pData;
+          if (uData && typeof uData === "object") state.playerFromUsersNode = uData;
+          const merged = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
+          if (merged) {
+            state.player = merged;
+            savePlayerToLocalStore(state.playerId, merged);
+          }
+          if (adminTxObj && typeof adminTxObj === "object") {
+            state.adminTxsForUser = Object.values(adminTxObj).filter(
+              (tx) => tx && (tx.userId === state.playerId || tx.user_id === state.playerId)
+            );
+            rebuildMergedWalletTxs();
+          }
+        }
+      }
+      renderUI();
+    }
+
+    window.addEventListener("online", () => {
+      state.isOnline = true;
+      refreshAllViaRestFallback();
+      renderUI();
+    });
+    window.addEventListener("offline", () => {
+      state.isOnline = false;
+      state.restReachable = false;
+      renderUI();
+    });
 
     if (db) {
+      onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+        state.serverTimeOffsetMs = toNum(snap.val() || 0);
+      }, () => {});
       onValue(ref(db, ".info/connected"), (snap) => {
-        state.rtdbConnected = Boolean(snap.val());
+        const connected = Boolean(snap.val());
+        state.rtdbConnected = connected;
+        if (connected) {
+          state.wsDisconnectedAt = 0;
+          state.restReachable = true;
+        } else {
+          if (!state.wsDisconnectedAt) state.wsDisconnectedAt = Date.now();
+          setTimeout(() => {
+            if (!state.rtdbConnected && state.isOnline) {
+              refreshAllViaRestFallback();
+            }
+          }, 1800);
+        }
         renderUI();
-      });
+      }, () => {});
       onValue(ref(db, "settings/announcement"), (snap) => {
         const val = snap.val();
         if (typeof val === "string") state.announcement = val.trim();
         else if (val && typeof val === "object") state.announcement = String(val.message || val.text || "").trim();
         else state.announcement = "";
         renderUI();
-      });
-      onValue(ref(db, "settings/liveRound"), (snap) => {
+      }, () => {});
+      onValue(ref(db, "gameState/currentRound"), (snap) => {
         if (snap.exists()) {
-          state.liveRound = { ...state.liveRound, ...snap.val() };
-          const rn = toNum(state.liveRound.roundNumber || 1);
-          if (rn !== state.lastRoundAnchored) {
-            state.lastRoundAnchored = rn;
-            state.roundAnchorMs = Date.now();
+          const val = snap.val() || {};
+          state.gameState = { ...state.gameState, ...val };
+          const wNum = Number(val.winningNumber);
+          const wRound = toNum(val.winningRoundNumber || 0);
+          if (Number.isInteger(wNum) && wNum >= 0 && wNum <= 36 && wRound > 0) {
+            state.lastWinnerNumber = wNum;
+            state.lastWinnerRound = wRound;
+          }
+          if (!state.liveRound.roundStartedAt && val.startTime) {
+            state.liveRound.roundStartedAt = toNum(val.startTime);
           }
           renderUI();
         }
-      });
+      }, () => {});
+      onValue(ref(db, "settings/liveRound"), (snap) => {
+        if (snap.exists()) {
+          const val = snap.val() || {};
+          state.liveRound = { ...state.liveRound, ...val };
+          if (val.roundStartedAt && (!state.gameState.startTime || toNum(val.roundNumber) >= toNum(state.gameState.roundNumber))) {
+            state.gameState.startTime = toNum(val.roundStartedAt);
+            if (val.roundNumber) state.gameState.roundNumber = toNum(val.roundNumber);
+          }
+          renderUI();
+        }
+      }, () => {});
       onValue(ref(db, "settings/appRelease"), (snap) => {
         state.appRelease = snap.exists()
           ? snap.val()
           : { latestApkUrl: "", appVersion: "v3.0" };
         updateApkBanner();
-      });
-      onValue(ref(db, "spins"), (snap) => {
-        if (!snap.exists()) { state.history = []; renderUI(); return; }
-        const arr = Object.values(snap.val()).sort((a, b) => toNum(b.createdAt || 0) - toNum(a.createdAt || 0));
-        state.history = arr.slice(0, 20).map((s) => toNum(s.winningNumber || 0));
+      }, () => {});
+      onValue(ref(db, "resultsHistory"), (snap) => {
+        state.resultsHistoryRows = snap.exists() ? Object.values(snap.val() || {}) : [];
+        rebuildMergedHistory();
         renderUI();
-      });
+      }, () => {});
+      onValue(ref(db, "spins"), (snap) => {
+        state.spinsRows = snap.exists() ? Object.values(snap.val() || {}) : [];
+        rebuildMergedHistory();
+        renderUI();
+      }, () => {});
       if (state.playerId) subscribePlayerSession(state.playerId);
     }
+
+    setInterval(() => {
+      if (state.isOnline && (!state.rtdbConnected || !state.history.length)) {
+        refreshAllViaRestFallback();
+      }
+    }, 5000);
 
     buildBoard();
     drawWheel(0);
     updateApkBanner();
+    refreshAllViaRestFallback();
     renderUI();
   </script>
 </body>

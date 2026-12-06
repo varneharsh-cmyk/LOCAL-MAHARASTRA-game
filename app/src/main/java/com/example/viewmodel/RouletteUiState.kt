@@ -55,6 +55,9 @@ data class SpinOutcome(
 data class RouletteUiState(
   val profileWalletBalance: Long = 0L,
   val activePlayerId: String? = null,
+  val rtdbSyncedLiveBalance: Long? = null,
+  val rtdbSyncedTotalAdded: Long? = null,
+  val rtdbSyncedTotalWithdrawn: Long? = null,
   val isCloudSyncing: Boolean = true,
   val selectedChip: Long = 10L,
   val customChipInput: String = "",
@@ -124,7 +127,13 @@ data class RouletteUiState(
     get() = activePlayerId?.let { id -> lmPlayers.firstOrNull { it.id == id } }
 
   val cloudWalletBalance: Long
-    get() = activePlayer?.balance ?: profileWalletBalance
+    get() = rtdbSyncedLiveBalance ?: activePlayer?.balance ?: profileWalletBalance
+
+  val totalAddedWalletBalance: Long
+    get() = rtdbSyncedTotalAdded ?: activePlayer?.totalDeposited ?: 0L
+
+  val totalWithdrawnWalletBalance: Long
+    get() = rtdbSyncedTotalWithdrawn ?: activePlayer?.totalWithdrawn ?: 0L
 
   val totalBet: Long
     get() = numberBets.values.sum() + evenBet + oddBet + redBet + blackBet + rangeBets.values.sum()

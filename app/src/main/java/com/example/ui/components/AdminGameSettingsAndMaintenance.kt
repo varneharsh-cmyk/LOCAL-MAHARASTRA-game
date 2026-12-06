@@ -328,7 +328,6 @@ fun AdminGameSettingsCard(
 fun MaintenanceModeOverlay(
   customMessage: String,
   strings: LocalizedStrings,
-  onOpenHiddenAdmin: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val displayMessage = customMessage.trim().ifEmpty { strings.defaultMaintenanceMessage }
@@ -400,26 +399,6 @@ fun MaintenanceModeOverlay(
           color = CreamText,
           textAlign = TextAlign.Center,
         )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        TextButton(
-          onClick = onOpenHiddenAdmin,
-          modifier = Modifier.minimumInteractiveComponentSize().testTag("maintenance_admin_button"),
-        ) {
-          Icon(
-            imageVector = Icons.Filled.AdminPanelSettings,
-            contentDescription = null,
-            tint = MutedGoldText,
-            modifier = Modifier.size(16.dp),
-          )
-          Spacer(modifier = Modifier.width(6.dp))
-          Text(
-            text = strings.maintenanceOpenAdminLink,
-            style = MaterialTheme.typography.labelLarge,
-            color = GoldBright,
-          )
-        }
       }
     }
   }

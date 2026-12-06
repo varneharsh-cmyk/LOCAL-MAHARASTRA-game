@@ -19,7 +19,9 @@ import com.example.model.SessionBetRecord
 import com.example.model.SessionBetStatus
 import com.example.model.WalletTransactionRecord
 import com.example.model.WalletTxType
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.util.Date
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
@@ -69,6 +71,8 @@ class RouletteViewModel(
   private var roundAnchorEpochMs: Long = System.currentTimeMillis()
   private var lastAnchoredRoundNumber: Long = -1L
   private var lastExpiredRoundHandled: Long = -1L
+  private var spinStartedAtMs: Long = 0L
+  private var rtdbPreselectedWinner: Pair<Long, Int>? = null
   private var lastBetTapMonotonicMs: Long = 0L
   private var betSyncJob: kotlinx.coroutines.Job? = null
   private var sessionBetSyncJob: kotlinx.coroutines.Job? = null
@@ -129,11 +133,62 @@ class RouletteViewModel(
 
   private suspend fun syncRtdbControlsAndPlayerSecurity() {
     val announcement = fetchRtdbAnnouncement()
-    _uiState.update { current ->
-      if (current.announcementText != announcement) {
-        current.copy(announcementText = announcement)
-      } else {
-        current
+    val rtdbControl = fetchRtdbGameAndSettingsControl()
+    val rtdbHistory = fetchRtdbResultsHistory()
+
+    if (rtdbControl != null) {
+      val preWinner = rtdbControl.winningNumber
+      val preWinnerRound = rtdbControl.winningRoundNumber
+      if (preWinner != null && preWinner in 0..36 && preWinnerRound > 0L) {
+        rtdbPreselectedWinner = preWinnerRound to preWinner
+      }
+      _uiState.update { current ->
+        val existing = current.liveRoundSettings ?: LiveRoundSettings()
+        val effectiveRound = maxOf(existing.roundNumber, rtdbControl.roundNumber)
+        val mergedMode =
+          if (rtdbControl.forcedWinningNumber != null) "LOCKED" else rtdbControl.mode
+        val updatedSettings =
+          existing.copy(
+            mode = mergedMode,
+            forcedWinningNumber = rtdbControl.forcedWinningNumber,
+            roundNumber = effectiveRound,
+            roundDurationSeconds = rtdbControl.roundDurationSeconds,
+            maintenanceMode = rtdbControl.maintenanceMode || !rtdbControl.gameEnabled,
+            maintenanceMessage = rtdbControl.maintenanceMessage,
+            roundStartedAt =
+              if (rtdbControl.startTimeMs > 0L) Timestamp(Date(rtdbControl.startTimeMs))
+              else existing.roundStartedAt,
+          )
+        if (effectiveRound != lastAnchoredRoundNumber && !current.isSpinning && rtdbControl.startTimeMs > 0L) {
+          lastAnchoredRoundNumber = effectiveRound
+          roundAnchorEpochMs = rtdbControl.startTimeMs
+        }
+        val nextHistory =
+          if (rtdbHistory.isEmpty()) {
+            current.history
+          } else if (current.history.isEmpty()) {
+            rtdbHistory.take(RouletteRules.MAX_HISTORY_SIZE)
+          } else if (
+            rtdbHistory.first() != current.history.first() &&
+              rtdbControl.winningRoundNumber >= current.currentRoundNumber - 1L
+          ) {
+            (listOf(rtdbHistory.first()) + current.history).take(RouletteRules.MAX_HISTORY_SIZE)
+          } else {
+            current.history
+          }
+        current.copy(
+          announcementText = announcement,
+          liveRoundSettings = updatedSettings,
+          history = nextHistory,
+        )
+      }
+    } else {
+      _uiState.update { current ->
+        if (current.announcementText != announcement) {
+          current.copy(announcementText = announcement)
+        } else {
+          current
+        }
       }
     }
 
@@ -155,7 +210,22 @@ class RouletteViewModel(
           return
         }
       }
-      val txs = fetchRtdbWalletTransactions(activePid)
+    }
+
+    val effectivePid =
+      activePid?.takeIf { it.isNotBlank() } ?: snapshot.currentUserId.takeIf { it.isNotBlank() }
+    if (!effectivePid.isNullOrBlank()) {
+      val syncedBalances = fetchRtdbPlayerBalances(effectivePid)
+      if (syncedBalances != null && !_uiState.value.isSpinning) {
+        _uiState.update {
+          it.copy(
+            rtdbSyncedLiveBalance = syncedBalances.liveBalance,
+            rtdbSyncedTotalAdded = syncedBalances.totalAddedBalance,
+            rtdbSyncedTotalWithdrawn = syncedBalances.totalWithdrawn,
+          )
+        }
+      }
+      val txs = fetchRtdbWalletTransactions(effectivePid)
       if (txs != null) {
         _uiState.update { it.copy(myTransactions = txs) }
       }
@@ -174,6 +244,9 @@ class RouletteViewModel(
     _uiState.update {
       it.copy(
         activePlayerId = null,
+        rtdbSyncedLiveBalance = null,
+        rtdbSyncedTotalAdded = null,
+        rtdbSyncedTotalWithdrawn = null,
         currentSessionId = "",
         loginTimestampMs = 0L,
         isActivePlayerBlocked = blocked,
@@ -393,6 +466,13 @@ class RouletteViewModel(
             .coerceIn(10, 300)
 
         if (state.isMaintenanceActive) {
+          delay(1000L)
+          continue
+        }
+
+        // Safety watchdog: ensure the 24/7 loop never stays stuck if UI composition pauses during spin
+        if (state.isSpinning && spinStartedAtMs > 0L && (System.currentTimeMillis() - spinStartedAtMs) >= 8_500L) {
+          completeSpin(state.pendingWinningNumber ?: 0)
           delay(1000L)
           continue
         }
@@ -874,12 +954,18 @@ class RouletteViewModel(
         ?.takeIf { it.mode == "LOCKED" }
         ?.forcedWinningNumber
         ?.takeIf { it in 0..36 }
+    val syncedRtdbWinner =
+      rtdbPreselectedWinner
+        ?.takeIf { (rNum, wNum) -> rNum == state.currentRoundNumber && wNum in 0..36 }
+        ?.second
     val winner =
-      RouletteRules.pickAutoWinningNumber(
-        pendingNumberExposures = activeExposures,
-        forcedWinningNumber = forcedWinner,
-        randomIndex = { bound -> random.nextInt(bound) },
-      )
+      forcedWinner
+        ?: syncedRtdbWinner
+        ?: RouletteRules.pickAutoWinningNumber(
+          pendingNumberExposures = activeExposures,
+          forcedWinningNumber = null,
+          randomIndex = { bound -> random.nextInt(bound) },
+        )
 
     if (hasValidStake) {
       activeSpinBetTotal = state.totalBet
@@ -903,6 +989,7 @@ class RouletteViewModel(
     activeSpinPlayerName = state.activePlayer?.username ?: "Main Wallet"
     activeSpinRoundNumber = state.currentRoundNumber
     activeSpinSessionId = state.currentSessionId
+    spinStartedAtMs = System.currentTimeMillis()
 
     val capturedSnapshot =
       if (hasValidStake) {
@@ -1066,6 +1153,9 @@ class RouletteViewModel(
         profileWalletBalance =
           if (spunPlayerId == null && activeSpinBetTotal > 0L) newBalance
           else current.profileWalletBalance,
+        rtdbSyncedLiveBalance =
+          if (current.rtdbSyncedLiveBalance != null && (activeSpinBetTotal > 0L || payout > 0L)) newBalance
+          else current.rtdbSyncedLiveBalance,
         lmPlayers = updatedPlayers,
         numberBets = emptyMap(),
         evenBet = 0L,
@@ -1090,10 +1180,18 @@ class RouletteViewModel(
       )
     }
 
+    spinStartedAtMs = 0L
+    val nextRoundStartMs = settledAtMs + (RouletteRules.RESULT_BANNER_HOLD_SECONDS * 1000L)
+    val durationSec =
+      (_uiState.value.liveRoundSettings?.roundDurationSeconds
+        ?: RouletteRules.DEFAULT_ROUND_DURATION_SECONDS)
+        .coerceIn(10, 300)
+    val hadBetStake = activeSpinBetTotal > 0L
+
     syncActiveSessionBetsToRtdb(archiveSession = true)
-    if (spunPlayerId != null && (activeSpinBetTotal > 0L || payout > 0L)) {
-      viewModelScope.launch(Dispatchers.IO) {
-        if (activeSpinBetTotal > 0L) {
+    viewModelScope.launch(Dispatchers.IO) {
+      if (spunPlayerId != null && (hadBetStake || payout > 0L)) {
+        if (hadBetStake) {
           pushRtdbWalletTransaction(
             playerId = spunPlayerId,
             type = WalletTxType.BET,
@@ -1114,6 +1212,21 @@ class RouletteViewModel(
           )
         }
       }
+      pushRtdbRoundSettlement(
+        spunRoundNumber = spunRoundNumber,
+        nextRoundNumber = nextRound,
+        nextRoundStartMs = nextRoundStartMs,
+        durationSec = durationSec,
+        winningNumber = winningNumber,
+        colorLabel = parity.name,
+        spunPlayerId = spunPlayerId,
+        spunPlayerName = spunPlayerName,
+        totalBet = if (hadBetStake) activeSpinBetTotal else 0L,
+        payout = payout,
+        newBalance = newBalance,
+        betSummary = betSummary,
+        settledAtMs = settledAtMs,
+      )
     }
 
     viewModelScope.launch {
@@ -1420,6 +1533,229 @@ class RouletteViewModel(
     val forceLogoutAtMs: Long,
   )
 
+  private data class RtdbPlayerBalances(
+    val liveBalance: Long,
+    val totalAddedBalance: Long,
+    val totalWithdrawn: Long,
+    val updatedAtMs: Long,
+  )
+
+  private data class RtdbGameControlSnapshot(
+    val roundNumber: Long,
+    val roundDurationSeconds: Int,
+    val startTimeMs: Long,
+    val mode: String,
+    val forcedWinningNumber: Int?,
+    val winningNumber: Int?,
+    val winningRoundNumber: Long,
+    val gameEnabled: Boolean,
+    val maintenanceMode: Boolean,
+    val maintenanceMessage: String,
+  )
+
+  private suspend fun fetchRtdbGameAndSettingsControl(): RtdbGameControlSnapshot? =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val gsRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/gameState/currentRound.json")
+        val lrRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/settings/liveRound.json")
+        val gsObj = if (gsRaw.trim().startsWith("{")) JSONObject(gsRaw) else null
+        val lrObj = if (lrRaw.trim().startsWith("{")) JSONObject(lrRaw) else null
+        if (gsObj == null && lrObj == null) return@runCatching null
+
+        val gsRound = gsObj?.optLong("roundNumber", 1L)?.coerceAtLeast(1L) ?: 1L
+        val lrRound = lrObj?.optLong("roundNumber", 1L)?.coerceAtLeast(1L) ?: 1L
+        val roundNum = maxOf(gsRound, lrRound)
+        val dur =
+          (lrObj?.optInt("roundDurationSeconds", 0)?.takeIf { it > 0 }
+            ?: gsObj?.optInt("roundDurationSeconds", RouletteRules.DEFAULT_ROUND_DURATION_SECONDS)
+            ?: RouletteRules.DEFAULT_ROUND_DURATION_SECONDS).coerceIn(10, 300)
+        val startMs =
+          if (gsRound >= lrRound && gsObj != null && gsObj.optLong("startTime", 0L) > 0L) {
+            gsObj.optLong("startTime", 0L)
+          } else {
+            lrObj?.optLong("roundStartedAt", 0L) ?: 0L
+          }
+        val forcedFromLr =
+          lrObj?.let {
+            when {
+              it.has("admin_forced_number") && !it.isNull("admin_forced_number") ->
+                it.optInt("admin_forced_number", -1).takeIf { n -> n in 0..36 }
+              it.has("forcedWinningNumber") && !it.isNull("forcedWinningNumber") ->
+                it.optInt("forcedWinningNumber", -1).takeIf { n -> n in 0..36 }
+              else -> null
+            }
+          }
+        val forcedFromGs =
+          gsObj?.let {
+            when {
+              it.has("admin_forced_number") && !it.isNull("admin_forced_number") ->
+                it.optInt("admin_forced_number", -1).takeIf { n -> n in 0..36 }
+              it.has("forcedWinningNumber") && !it.isNull("forcedWinningNumber") ->
+                it.optInt("forcedWinningNumber", -1).takeIf { n -> n in 0..36 }
+              else -> null
+            }
+          }
+        val forced = forcedFromLr ?: forcedFromGs
+        val mode =
+          if (forced != null) "LOCKED"
+          else lrObj?.optString("mode", "AUTO")?.ifBlank { "AUTO" } ?: "AUTO"
+        val winNum =
+          gsObj?.takeIf { it.has("winningNumber") && !it.isNull("winningNumber") }
+            ?.optInt("winningNumber", -1)
+            ?.takeIf { it in 0..36 }
+        val winRound = gsObj?.optLong("winningRoundNumber", 0L)?.coerceAtLeast(0L) ?: 0L
+
+        RtdbGameControlSnapshot(
+          roundNumber = roundNum,
+          roundDurationSeconds = dur,
+          startTimeMs = startMs,
+          mode = mode,
+          forcedWinningNumber = forced,
+          winningNumber = winNum,
+          winningRoundNumber = winRound,
+          gameEnabled = lrObj?.optBoolean("gameEnabled", true) ?: true,
+          maintenanceMode = lrObj?.optBoolean("maintenanceMode", false) ?: false,
+          maintenanceMessage = lrObj?.optString("maintenanceMessage", "") ?: "",
+        )
+      }.getOrNull()
+    }
+
+  private suspend fun fetchRtdbResultsHistory(): List<Int> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val raw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/resultsHistory.json")
+        if (raw.isBlank() || raw.trim() == "null" || !raw.trim().startsWith("{")) return@runCatching emptyList()
+        val obj = JSONObject(raw)
+        val rows = mutableListOf<Triple<Long, Long, Int>>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+          val k = keys.next()
+          val row = obj.optJSONObject(k) ?: continue
+          val wNum = row.optInt("winningNumber", -1)
+          if (wNum !in 0..36) continue
+          val rn = row.optLong("roundNumber", 0L)
+          val ts = row.optLong("createdAt", 0L)
+          rows.add(Triple(rn, ts, wNum))
+        }
+        rows.sortedWith(compareByDescending<Triple<Long, Long, Int>> { it.first }.thenByDescending { it.second })
+          .take(RouletteRules.MAX_HISTORY_SIZE)
+          .map { it.third }
+      }.getOrElse { emptyList() }
+    }
+
+  private fun pushRtdbRoundSettlement(
+    spunRoundNumber: Long,
+    nextRoundNumber: Long,
+    nextRoundStartMs: Long,
+    durationSec: Int,
+    winningNumber: Int,
+    colorLabel: String,
+    spunPlayerId: String?,
+    spunPlayerName: String,
+    totalBet: Long,
+    payout: Long,
+    newBalance: Long,
+    betSummary: String,
+    settledAtMs: Long,
+  ) {
+    runCatching {
+      val resultJson =
+        JSONObject().apply {
+          put("roundNumber", spunRoundNumber)
+          put("winningNumber", winningNumber)
+          put("color", colorLabel)
+          put("createdAt", settledAtMs)
+        }
+      httpWriteJson(
+        method = "PUT",
+        urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/resultsHistory/round_$spunRoundNumber.json",
+        jsonBody = resultJson.toString(),
+      )
+      val spinJson =
+        JSONObject(resultJson.toString()).apply {
+          put("playerId", spunPlayerId ?: "")
+          put("playerName", spunPlayerName)
+          put("totalBet", totalBet)
+          put("payoutWon", payout)
+          put("betSummary", betSummary)
+        }
+      httpWriteJson(
+        method = "PUT",
+        urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/spins/round_$spunRoundNumber.json",
+        jsonBody = spinJson.toString(),
+      )
+      val nextLivePatch =
+        JSONObject().apply {
+          put("mode", "AUTO")
+          put("forcedWinningNumber", JSONObject.NULL)
+          put("admin_forced_number", JSONObject.NULL)
+          put("temporaryRoundLock", JSONObject.NULL)
+          put("temporaryFilterOverride", JSONObject.NULL)
+          put("roundNumber", nextRoundNumber)
+          put("roundStartedAt", nextRoundStartMs)
+          put("updatedAt", settledAtMs)
+        }
+      httpWriteJson(
+        method = "PATCH",
+        urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/settings/liveRound.json",
+        jsonBody = nextLivePatch.toString(),
+      )
+      val nextGamePatch =
+        JSONObject().apply {
+          put("roundNumber", nextRoundNumber)
+          put("status", "RESULT")
+          put("startTime", nextRoundStartMs)
+          put("bettingEndTime", nextRoundStartMs + durationSec * 1000L)
+          put("cycleEndTime", nextRoundStartMs + (durationSec + 8) * 1000L)
+          put("roundDurationSeconds", durationSec)
+          put("winningNumber", winningNumber)
+          put("winningRoundNumber", spunRoundNumber)
+          put("mode", "AUTO")
+          put("forcedWinningNumber", JSONObject.NULL)
+          put("admin_forced_number", JSONObject.NULL)
+          put("updatedAt", settledAtMs)
+        }
+      httpWriteJson(
+        method = "PATCH",
+        urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/gameState/currentRound.json",
+        jsonBody = nextGamePatch.toString(),
+      )
+      val targetPid = spunPlayerId?.takeIf { it.isNotBlank() } ?: currentUserId.takeIf { it.isNotBlank() }
+      if (!targetPid.isNullOrBlank() && (totalBet > 0L || payout > 0L)) {
+        val safePid = sanitizeRtdbKey(targetPid)
+        val balPatch =
+          JSONObject().apply {
+            put("livePoints", newBalance)
+            put("liveBalance", newBalance)
+            put("balance", newBalance)
+            put("coins", newBalance)
+            put("updatedAt", settledAtMs)
+          }
+        runCatching {
+          httpWriteJson(
+            method = "PATCH",
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json",
+            jsonBody = balPatch.toString(),
+          )
+        }
+        runCatching {
+          httpWriteJson(
+            method = "PATCH",
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json",
+            jsonBody = balPatch.toString(),
+          )
+        }
+      }
+      httpWriteJson(
+        method = "DELETE",
+        urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/current_round_bets.json",
+        jsonBody = null,
+      )
+    }.onFailure { err ->
+      Log.w(TAG, "RTDB round settlement sync failed", err)
+    }
+  }
+
   private suspend fun fetchRtdbAnnouncement(): String =
     withContext(Dispatchers.IO) {
       runCatching {
@@ -1451,38 +1787,109 @@ class RouletteViewModel(
       }.getOrNull()
     }
 
+  private suspend fun fetchRtdbPlayerBalances(playerId: String): RtdbPlayerBalances? =
+    withContext(Dispatchers.IO) {
+      val safeId = sanitizeRtdbKey(playerId)
+      runCatching {
+        val pRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/players/$safeId.json")
+        val uRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/users/$safeId.json")
+        val pObj = if (pRaw.trim().startsWith("{")) JSONObject(pRaw) else null
+        val uObj = if (uRaw.trim().startsWith("{")) JSONObject(uRaw) else null
+        val chosen =
+          when {
+            pObj != null && uObj != null -> {
+              if (uObj.optLong("updatedAt", 0L) >= pObj.optLong("updatedAt", 0L)) uObj else pObj
+            }
+            uObj != null -> uObj
+            pObj != null -> pObj
+            else -> return@runCatching null
+          }
+        val fallback = if (chosen === uObj) pObj else uObj
+        fun readLong(vararg keys: String): Long? {
+          for (obj in listOfNotNull(chosen, fallback)) {
+            for (k in keys) {
+              if (obj.has(k) && !obj.isNull(k)) {
+                return obj.optLong(k, 0L).coerceAtLeast(0L)
+              }
+            }
+          }
+          return null
+        }
+        val live = readLong("liveBalance", "livePoints", "balance", "coins") ?: return@runCatching null
+        val added = readLong("totalAddedBalance", "totalAddedPoints", "totalDeposited") ?: 0L
+        val withdrawn = readLong("totalWithdrawn", "totalWithdrawnPoints") ?: 0L
+        val updatedAt = chosen.optLong("updatedAt", 0L)
+        RtdbPlayerBalances(
+          liveBalance = live,
+          totalAddedBalance = added,
+          totalWithdrawn = withdrawn,
+          updatedAtMs = updatedAt,
+        )
+      }.getOrNull()
+    }
+
   private suspend fun fetchRtdbWalletTransactions(playerId: String): List<WalletTransactionRecord>? =
     withContext(Dispatchers.IO) {
       val safeId = sanitizeRtdbKey(playerId)
       runCatching {
+        val byId = LinkedHashMap<String, WalletTransactionRecord>()
         val raw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/wallet_transactions/$safeId.json")
-        if (raw.isBlank() || raw.trim() == "null") return@runCatching emptyList()
-        val obj = JSONObject(raw)
-        val list = mutableListOf<WalletTransactionRecord>()
-        val keys = obj.keys()
-        while (keys.hasNext()) {
-          val k = keys.next()
-          val row = obj.optJSONObject(k) ?: continue
-          val typeStr = row.optString("type", "BET").uppercase(Locale.US)
-          val txType =
-            when (typeStr) {
-              "DEPOSIT" -> WalletTxType.DEPOSIT
-              "WITHDRAW" -> WalletTxType.WITHDRAW
-              "WIN" -> WalletTxType.WIN
-              else -> WalletTxType.BET
-            }
-          list.add(
-            WalletTransactionRecord(
-              txId = row.optString("txId", k),
-              type = txType,
-              amount = row.optLong("amount", 0L),
-              balanceAfter = row.optLong("balanceAfter", 0L),
-              note = row.optString("note", ""),
-              timestampMs = row.optLong("timestamp", row.optLong("timestampMs", 0L)),
-            )
-          )
+        if (raw.trim().startsWith("{")) {
+          val obj = JSONObject(raw)
+          val keys = obj.keys()
+          while (keys.hasNext()) {
+            val k = keys.next()
+            val row = obj.optJSONObject(k) ?: continue
+            val typeStr = row.optString("type", "BET").uppercase(Locale.US)
+            val txType =
+              when (typeStr) {
+                "ADD", "DEPOSIT" -> WalletTxType.DEPOSIT
+                "WITHDRAW" -> WalletTxType.WITHDRAW
+                "WIN" -> WalletTxType.WIN
+                else -> WalletTxType.BET
+              }
+            val txId = row.optString("txId", k).ifBlank { k }
+            byId[txId] =
+              WalletTransactionRecord(
+                txId = txId,
+                type = txType,
+                amount = row.optLong("amount", 0L).coerceAtLeast(0L),
+                balanceAfter = row.optLong("balanceAfter", row.optLong("liveBalance", 0L)).coerceAtLeast(0L),
+                note = row.optString("note", ""),
+                timestampMs = row.optLong("timestamp", row.optLong("timestampMs", 0L)),
+              )
+          }
         }
-        list.sortedByDescending { it.timestampMs }.take(50)
+        val adminRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/adminTransactions.json")
+        if (adminRaw.trim().startsWith("{")) {
+          val aObj = JSONObject(adminRaw)
+          val aKeys = aObj.keys()
+          while (aKeys.hasNext()) {
+            val k = aKeys.next()
+            val row = aObj.optJSONObject(k) ?: continue
+            val rowUid = row.optString("userId", row.optString("user_id", "")).trim()
+            if (!rowUid.equals(safeId, ignoreCase = true) && !rowUid.equals(playerId, ignoreCase = true)) {
+              continue
+            }
+            val typeStr = row.optString("type", row.optString("action", "ADD")).uppercase(Locale.US)
+            val txType =
+              if (typeStr == "WITHDRAW" || typeStr == "DEDUCT") WalletTxType.WITHDRAW
+              else WalletTxType.DEPOSIT
+            val txId = row.optString("txId", k).ifBlank { k }
+            val defaultNote =
+              if (txType == WalletTxType.DEPOSIT) "Admin Added Points" else "Admin Withdrew Points"
+            byId[txId] =
+              WalletTransactionRecord(
+                txId = txId,
+                type = txType,
+                amount = row.optLong("amount", 0L).coerceAtLeast(0L),
+                balanceAfter = row.optLong("balanceAfter", row.optLong("liveBalance", 0L)).coerceAtLeast(0L),
+                note = row.optString("note", defaultNote).ifBlank { defaultNote },
+                timestampMs = row.optLong("timestamp", row.optLong("createdAt", 0L)),
+              )
+          }
+        }
+        byId.values.sortedByDescending { it.timestampMs }.take(50)
       }.getOrNull()
     }
 
@@ -1640,17 +2047,17 @@ class RouletteViewModel(
   ) {
     val safePid = sanitizeRtdbKey(playerId)
     withContext(Dispatchers.IO) {
+      val body =
+        JSONObject().apply {
+          put("userId", safePid)
+          put("username", playerName)
+          put("current_session_id", sessionId)
+          put("login_timestamp", loginTs)
+          put("isLoggedIn", true)
+          put("lastActive", loginTs)
+          put("updatedAt", loginTs)
+        }.toString()
       runCatching {
-        val body =
-          JSONObject().apply {
-            put("userId", safePid)
-            put("username", playerName)
-            put("current_session_id", sessionId)
-            put("login_timestamp", loginTs)
-            put("isLoggedIn", true)
-            put("lastActive", loginTs)
-            put("updatedAt", loginTs)
-          }.toString()
         httpWriteJson(
           method = "PATCH",
           urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json",
@@ -1659,6 +2066,13 @@ class RouletteViewModel(
       }.onFailure { err ->
         Log.w(TAG, "RTDB player session login sync failed", err)
       }
+      runCatching {
+        httpWriteJson(
+          method = "PATCH",
+          urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json",
+          jsonBody = body,
+        )
+      }
     }
   }
 
@@ -1666,13 +2080,13 @@ class RouletteViewModel(
     val safePid = sanitizeRtdbKey(playerId)
     val now = System.currentTimeMillis()
     withContext(Dispatchers.IO) {
+      val body =
+        JSONObject().apply {
+          put("current_session_id", sessionId)
+          put("isLoggedIn", true)
+          put("lastActive", now)
+        }.toString()
       runCatching {
-        val body =
-          JSONObject().apply {
-            put("current_session_id", sessionId)
-            put("isLoggedIn", true)
-            put("lastActive", now)
-          }.toString()
         httpWriteJson(
           method = "PATCH",
           urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json",
@@ -1680,6 +2094,13 @@ class RouletteViewModel(
         )
       }.onFailure { err ->
         Log.w(TAG, "RTDB player heartbeat sync failed", err)
+      }
+      runCatching {
+        httpWriteJson(
+          method = "PATCH",
+          urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json",
+          jsonBody = body,
+        )
       }
     }
   }
@@ -1720,6 +2141,13 @@ class RouletteViewModel(
           urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json",
           jsonBody = logoutPatch,
         )
+        runCatching {
+          httpWriteJson(
+            method = "PATCH",
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json",
+            jsonBody = logoutPatch,
+          )
+        }
       }.onFailure { err ->
         Log.w(TAG, "RTDB session logout cleanup failed", err)
       }
@@ -1808,6 +2236,9 @@ class RouletteViewModel(
     _uiState.update {
       it.copy(
         activePlayerId = playerId,
+        rtdbSyncedLiveBalance = null,
+        rtdbSyncedTotalAdded = null,
+        rtdbSyncedTotalWithdrawn = null,
         currentSessionId = newSessionId,
         loginTimestampMs = nowMs,
         sessionBets = emptyList(),
@@ -1845,6 +2276,9 @@ class RouletteViewModel(
     _uiState.update {
       it.copy(
         activePlayerId = null,
+        rtdbSyncedLiveBalance = null,
+        rtdbSyncedTotalAdded = null,
+        rtdbSyncedTotalWithdrawn = null,
         currentSessionId = "",
         loginTimestampMs = 0L,
         sessionBets = emptyList(),
@@ -1870,164 +2304,7 @@ class RouletteViewModel(
     _uiState.update { it.copy(ledgerNotice = null) }
   }
 
-  fun createPlayer(rawUsername: String, rawInitialCoins: String = "0") {
-    val state = _uiState.value
-    if (state.isLedgerBusy) return
-    val trimmed = rawUsername.trim()
-    if (trimmed.length !in 2..32) {
-      _uiState.update { it.copy(ledgerNotice = state.strings.invalidUsernameMsg) }
-      return
-    }
-    val coinsTrimmed = rawInitialCoins.trim()
-    val initialCoins = if (coinsTrimmed.isEmpty()) 0L else coinsTrimmed.toLongOrNull()
-    if (initialCoins == null || initialCoins < 0L) {
-      _uiState.update { it.copy(ledgerNotice = state.strings.invalidAmountMsg) }
-      return
-    }
-    val alreadyExists =
-      state.lmPlayers.any { it.username.trim().equals(trimmed, ignoreCase = true) }
-    if (alreadyExists) {
-      _uiState.update { it.copy(ledgerNotice = state.strings.duplicatePlayerMsg) }
-      return
-    }
-    soundEngine.playChipClick()
-    _uiState.update { it.copy(isLedgerBusy = true, ledgerNotice = null) }
-    viewModelScope.launch {
-      repository
-        .createPlayerInLedger(currentUserId, trimmed)
-        .onSuccess { createdName ->
-          if (initialCoins > 0L) {
-            val createdId = repository.computePlayerDocId(createdName)
-            repository.adjustPlayerBalance(currentUserId, createdId, initialCoins, isDeposit = true)
-          }
-          val msg = String.format(Locale.US, state.strings.playerCreatedTemplate, createdName)
-          _uiState.update { it.copy(isLedgerBusy = false, ledgerNotice = msg) }
-        }
-        .onFailure { error ->
-          val msg =
-            when (error.message) {
-              "DUPLICATE_PLAYER" -> state.strings.duplicatePlayerMsg
-              "INVALID_USERNAME" -> state.strings.invalidUsernameMsg
-              else -> error.localizedMessage ?: "Failed to create player"
-            }
-          _uiState.update { it.copy(isLedgerBusy = false, ledgerNotice = msg) }
-        }
-    }
-  }
 
-  fun adjustPlayerBalance(playerId: String, rawAmount: String, isDeposit: Boolean) {
-    val state = _uiState.value
-    if (state.isLedgerBusy) return
-    val amount = rawAmount.trim().toLongOrNull()
-    if (amount == null || amount <= 0L) {
-      _uiState.update { it.copy(ledgerNotice = state.strings.invalidAmountMsg) }
-      return
-    }
-    soundEngine.playChipClick()
-    _uiState.update { it.copy(isLedgerBusy = true, ledgerNotice = null) }
-    viewModelScope.launch {
-      repository
-        .adjustPlayerBalance(currentUserId, playerId, amount, isDeposit)
-        .onSuccess { (username, updatedBalance) ->
-          val formattedAmount = RouletteRules.formatRupees(amount).removePrefix("₹")
-          val template =
-            if (isDeposit) state.strings.playerDepositedTemplate
-            else state.strings.playerWithdrawnTemplate
-          val msg =
-            if (state.language == AppLanguage.ENGLISH) {
-              String.format(Locale.US, template, formattedAmount, username)
-            } else {
-              String.format(Locale.US, template, username, formattedAmount)
-            }
-          val ts = System.currentTimeMillis()
-          val txType = if (isDeposit) WalletTxType.DEPOSIT else WalletTxType.WITHDRAW
-          val txRecord =
-            WalletTransactionRecord(
-              txId = "tx_$ts",
-              type = txType,
-              amount = amount,
-              balanceAfter = updatedBalance,
-              note = if (isDeposit) "Admin Deposit" else "Admin Withdraw",
-              timestampMs = ts,
-            )
-          _uiState.update { current ->
-            val updatedTxs =
-              if (current.activePlayerId == playerId) {
-                (listOf(txRecord) + current.myTransactions).take(50)
-              } else {
-                current.myTransactions
-              }
-            current.copy(isLedgerBusy = false, ledgerNotice = msg, myTransactions = updatedTxs)
-          }
-          viewModelScope.launch(Dispatchers.IO) {
-            pushRtdbWalletTransaction(
-              playerId = playerId,
-              type = txType,
-              amount = amount,
-              balanceAfter = updatedBalance,
-              note = if (isDeposit) "Admin Deposit" else "Admin Withdraw",
-              tsMs = ts,
-            )
-          }
-        }
-        .onFailure { error ->
-          val msg =
-            when (error.message) {
-              "INSUFFICIENT_PLAYER_BALANCE" -> state.strings.insufficientPlayerBalanceMsg
-              "INVALID_AMOUNT" -> state.strings.invalidAmountMsg
-              else -> error.localizedMessage ?: "Failed to update player balance"
-            }
-          _uiState.update { it.copy(isLedgerBusy = false, ledgerNotice = msg) }
-        }
-    }
-  }
-
-  fun settlePlayerToZero(playerId: String) {
-    val state = _uiState.value
-    if (state.isLedgerBusy) return
-    soundEngine.playChipClick()
-    _uiState.update { it.copy(isLedgerBusy = true, ledgerNotice = null) }
-    viewModelScope.launch {
-      repository
-        .clearAndSettleToZero(currentUserId, playerId)
-        .onSuccess { (username, settledAmount) ->
-          val formattedAmount = RouletteRules.formatRupees(settledAmount).removePrefix("₹")
-          val msg =
-            String.format(
-              Locale.US,
-              state.strings.playerSettledTemplate,
-              username,
-              formattedAmount,
-            )
-          val hadNumberBets = state.activePlayerId == playerId && state.numberBets.isNotEmpty()
-          _uiState.update { current ->
-            val clearBets = current.activePlayerId == playerId
-            current.copy(
-              isLedgerBusy = false,
-              ledgerNotice = msg,
-              numberBets = if (clearBets) emptyMap() else current.numberBets,
-              evenBet = if (clearBets) 0L else current.evenBet,
-              oddBet = if (clearBets) 0L else current.oddBet,
-              redBet = if (clearBets) 0L else current.redBet,
-              blackBet = if (clearBets) 0L else current.blackBet,
-              rangeBets = if (clearBets) emptyMap() else current.rangeBets,
-              betStack = if (clearBets) emptyList() else current.betStack,
-            )
-          }
-          if (hadNumberBets) {
-            syncCurrentNumberBetsToCloud()
-          }
-        }
-        .onFailure { error ->
-          val msg =
-            when (error.message) {
-              "ALREADY_ZERO_BALANCE" -> state.strings.alreadyZeroMsg
-              else -> error.localizedMessage ?: "Failed to settle balance"
-            }
-          _uiState.update { it.copy(isLedgerBusy = false, ledgerNotice = msg) }
-        }
-    }
-  }
 
   private fun showToast(message: String) {
     _uiState.update { it.copy(toastMessage = message, toastId = System.nanoTime()) }

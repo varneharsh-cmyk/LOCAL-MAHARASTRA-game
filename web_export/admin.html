@@ -162,6 +162,29 @@
       box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
     }
     .toast-float.err { background: #7f1d1d; border-color: #ef4444; color: #fee2e2; }
+    .round-live-card {
+      background: linear-gradient(135deg, #0d1c16, #14261e);
+      border: 1.5px solid var(--gold); border-radius: 14px; padding: 12px 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .round-countdown-box {
+      font-family: monospace; font-size: 26px; font-weight: 900;
+      padding: 6px 14px; border-radius: 10px;
+      background: rgba(212, 175, 55, 0.16); color: var(--gold-bright);
+      border: 1px solid var(--border); min-width: 78px; text-align: center;
+    }
+    .round-countdown-box.locked {
+      background: rgba(185, 28, 28, 0.35); color: #fecaca; border-color: #ef4444;
+    }
+    .history-row { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0; align-items: center; }
+    .ball {
+      min-width: 30px; height: 30px; border-radius: 999px; display: inline-flex;
+      align-items: center; justify-content: center; font-size: 12px; font-weight: 900;
+      color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.35); flex-shrink: 0;
+    }
+    .ball.red { background: #b91c1c; }
+    .ball.black { background: #1f2937; }
+    .ball.green { background: #15803d; }
   </style>
 </head>
 <body>
@@ -217,6 +240,29 @@
 
       <!-- Tab 1: Live Monitor & Result Controller -->
       <div id="tabMonitor" class="card">
+        <!-- Live 24/7 Synchronized Round & Result Status -->
+        <div id="liveRoundStatusCard" class="round-live-card">
+          <div class="row" style="justify-content:space-between;">
+            <div style="display:flex; flex-direction:column; gap:4px;">
+              <div class="row">
+                <span id="monitorRoundBadge" class="badge live">Round #1 • 24/7 AUTO</span>
+                <span id="monitorPhaseBadge" class="badge">BETTING OPEN</span>
+              </div>
+              <span id="monitorSyncHint" style="font-size:12px; color:var(--muted);">
+                Synchronized 24/7 Global Cycle — Betting Phase (30s) + Spin &amp; Result Phase
+              </span>
+            </div>
+            <div class="row">
+              <span id="monitorLastResultPill" class="num-pill outside">Last: —</span>
+              <div id="monitorTimerDigits" class="round-countdown-box">30s</div>
+            </div>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span style="font-size:11px; font-weight:800; color:var(--gold-bright);">LAST 10 LIVE RESULTS:</span>
+            <div id="monitorLast10Strip" class="history-row"></div>
+          </div>
+        </div>
+
         <h3>🔥 Top 5 Pending Bet Numbers (Current Round)</h3>
         <div id="top5List" style="display:flex; flex-direction:column; gap:6px; font-size:13px;"></div>
         <div id="safeNumbersText" style="font-size:12px; color:var(--muted);"></div>
@@ -601,25 +647,61 @@
 
     const DEFAULT_RTDB_BASE_URL = firebaseConfig.databaseURL.trim().replace(/\/+$/, "");
     const SETTINGS_STORAGE_KEY = "lm_admin_settings_store";
+    const ADMIN_AUTH_RULE = "auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)";
+    const PROTECTED_USER_VALIDATE = `!newData.exists() ? (${ADMIN_AUTH_RULE}) : (newData.hasChildren(['userId', 'username']) && ((${ADMIN_AUTH_RULE}) || (((!newData.child('totalAddedBalance').exists() && !data.child('totalAddedBalance').exists()) || newData.child('totalAddedBalance').val() === data.child('totalAddedBalance').val()) && ((!newData.child('totalAddedPoints').exists() && !data.child('totalAddedPoints').exists()) || newData.child('totalAddedPoints').val() === data.child('totalAddedPoints').val()) && ((!newData.child('totalDeposited').exists() && !data.child('totalDeposited').exists()) || newData.child('totalDeposited').val() === data.child('totalDeposited').val()) && ((!newData.child('totalWithdrawn').exists() && !data.child('totalWithdrawn').exists()) || newData.child('totalWithdrawn').val() === data.child('totalWithdrawn').val()) && ((!newData.child('totalWithdrawnPoints').exists() && !data.child('totalWithdrawnPoints').exists()) || newData.child('totalWithdrawnPoints').val() === data.child('totalWithdrawnPoints').val()) && ((!newData.child('isAdmin').exists() && !data.child('isAdmin').exists()) || newData.child('isAdmin').val() === data.child('isAdmin').val()))))`;
     const RECOMMENDED_RTDB_RULES = JSON.stringify({
       rules: {
         admins: {
           ".read": "auth != null",
-          ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+          ".write": ADMIN_AUTH_RULE
         },
+        adminTransactions: {
+          ".read": true,
+          "$txId": {
+            ".write": ADMIN_AUTH_RULE,
+            ".validate": "!newData.exists() || (newData.hasChildren(['userId', 'type', 'amount', 'isAdmin']) && newData.child('isAdmin').val() === true && newData.child('amount').isNumber() && newData.child('amount').val() > 0)"
+          }
+        },
+        gameState: {
+          ".read": true,
+          ".write": true,
+          currentRound: {
+            ".read": true,
+            ".write": true,
+            ".validate": "newData.hasChild('roundNumber') && newData.child('roundNumber').isNumber()"
+          }
+        },
+        resultsHistory: { ".read": true, ".write": true },
         players: {
-          ".read": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)",
-          ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+          ".read": true,
+          "$playerId": {
+            ".read": true,
+            ".write": true,
+            ".validate": PROTECTED_USER_VALIDATE
+          }
         },
-        settings: {
-          ".read": "auth != null",
-          ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+        users: {
+          ".read": true,
+          "$userId": {
+            ".read": true,
+            ".write": true,
+            ".validate": PROTECTED_USER_VALIDATE
+          }
         },
-        current_round_bets: { ".read": "auth != null", ".write": "auth != null" },
-        active_session_bets: { ".read": "auth != null", ".write": "auth != null" },
-        bet_history: { ".read": "auth != null", ".write": "auth != null" },
-        spins: { ".read": "auth != null", ".write": "auth != null" },
-        wallet_transactions: { ".read": "auth != null", ".write": "auth != null" }
+        settings: { ".read": true, ".write": true },
+        current_round_bets: { ".read": true, ".write": true },
+        active_session_bets: { ".read": true, ".write": true },
+        bet_history: { ".read": true, ".write": true },
+        spins: { ".read": true, ".write": true },
+        recent_spins: { ".read": true, ".write": true },
+        wallet_transactions: {
+          ".read": true,
+          "$playerId": {
+            "$txId": {
+              ".write": `(${ADMIN_AUTH_RULE}) || (newData.exists() && (newData.child('type').val() == 'BET' || newData.child('type').val() == 'WIN'))`
+            }
+          }
+        }
       }
     }, null, 2);
 
@@ -685,9 +767,20 @@
       }
     }
 
+    async function getEffectiveRtdbToken() {
+      const secret = getSavedRtdbToken();
+      if (secret) return secret;
+      if (auth && auth.currentUser) {
+        try {
+          return await auth.currentUser.getIdToken();
+        } catch (_) {}
+      }
+      return "";
+    }
+
     async function rtdbRestRequest(method, path, payload) {
       const baseUrl = getSavedRtdbBaseUrl();
-      const token = getSavedRtdbToken();
+      const token = await getEffectiveRtdbToken();
       const cleanPath = String(path || "").replace(/^\/+|\/+$/g, "");
       const authQuery = token ? `?auth=${encodeURIComponent(token)}` : "";
       const url = cleanPath ? `${baseUrl}/${cleanPath}.json${authQuery}` : `${baseUrl}/.json${authQuery}`;
@@ -801,12 +894,21 @@
       } catch (_) {}
     }
 
+    const PHASE2_TOTAL_SEC = 8;
     const adminState = {
       players: [],
+      playersNodeMap: {},
+      usersNodeMap: {},
       roundBets: [],
       activeSessionBets: {},
       spins: [],
+      resultsHistoryRows: [],
+      mergedResults: [],
       liveRound: {},
+      gameState: {},
+      serverTimeOffsetMs: 0,
+      lastSettledByAdminRound: 0,
+      adminAutoSettleBusy: false,
       filter: "ALL",
       searchQuery: "",
       selectedSessionFilter: "ALL",
@@ -818,7 +920,312 @@
 
     const SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000;
     const ADMIN_RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
-    const formatCoins = (n) => `${roundPts(n).toLocaleString("en-IN")} Coins`;
+    const formatCoins = (n) => `${roundPts(n).toLocaleString("en-IN")} Pts`;
+    function getServerNowMs() { return Date.now() + toNum(adminState.serverTimeOffsetMs || 0); }
+    function adminTileColor(n) { return n === 0 ? "green" : (ADMIN_RED_NUMS.has(n) ? "red" : "black"); }
+
+    function mergeUserNodesMap(playersObj, usersObj) {
+      const ids = new Set([
+        ...Object.keys(playersObj || {}),
+        ...Object.keys(usersObj || {})
+      ]);
+      const list = [];
+      ids.forEach((id) => {
+        const p = playersObj && playersObj[id] && typeof playersObj[id] === "object" ? playersObj[id] : null;
+        const u = usersObj && usersObj[id] && typeof usersObj[id] === "object" ? usersObj[id] : null;
+        if (!p && !u) return;
+        const merged =
+          p && u
+            ? (toNum(u.updatedAt) > toNum(p.updatedAt) ? { ...p, ...u, id } : { ...u, ...p, id })
+            : { ...(p || u), id };
+        list.push(merged);
+      });
+      return list;
+    }
+
+    function rebuildMergedAdminPlayers() {
+      adminState.players = mergeUserNodesMap(adminState.playersNodeMap, adminState.usersNodeMap);
+      syncPlayersToLocalStorage(adminState.players);
+    }
+
+    function rebuildMergedResults() {
+      const byRound = new Map();
+      const unkeyed = [];
+      const combined = [...(adminState.resultsHistoryRows || []), ...(adminState.spins || [])];
+      combined.forEach((s) => {
+        if (!s || typeof s !== "object") return;
+        const n = Number(s.winningNumber);
+        if (!Number.isInteger(n) || n < 0 || n > 36) return;
+        const rn = toNum(s.roundNumber || s.round_id || s.roundId || 0);
+        const ts = toNum(s.createdAt || s.timestamp || 0);
+        if (rn > 0) {
+          const prev = byRound.get(rn);
+          if (!prev || ts >= prev.createdAt) {
+            byRound.set(rn, { roundNumber: rn, winningNumber: n, createdAt: ts });
+          }
+        } else {
+          unkeyed.push({ roundNumber: 0, winningNumber: n, createdAt: ts });
+        }
+      });
+      const merged = [...byRound.values(), ...unkeyed]
+        .sort((a, b) => (b.roundNumber - a.roundNumber) || (b.createdAt - a.createdAt))
+        .slice(0, 25);
+      adminState.mergedResults = merged;
+    }
+
+    function pickRoundWinningNumber24x7(liveCfg, roundBetsList, roundNo) {
+      const rawForced =
+        liveCfg.admin_forced_number !== undefined && liveCfg.admin_forced_number !== null
+          ? liveCfg.admin_forced_number
+          : liveCfg.forcedWinningNumber;
+      const parsedForced =
+        rawForced !== null && rawForced !== undefined && String(rawForced).trim() !== ""
+          ? Number(rawForced)
+          : NaN;
+      if (
+        Number.isInteger(parsedForced) &&
+        parsedForced >= 0 &&
+        parsedForced <= 36 &&
+        (liveCfg.mode === "LOCKED" ||
+          (liveCfg.admin_forced_number !== undefined && liveCfg.admin_forced_number !== null))
+      ) {
+        return parsedForced;
+      }
+
+      const exposure = new Map();
+      for (let i = 0; i <= 36; i++) exposure.set(i, 0);
+      const followedSet = new Set();
+      (roundBetsList || []).forEach((b) => {
+        if (!b || typeof b !== "object") return;
+        const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? roundNo);
+        const st = String(b.status || "PENDING").trim().toUpperCase();
+        const num = Number(b.selected_number ?? b.selectedNumber ?? b.number);
+        const amt = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0);
+        if (rid === roundNo && st === "PENDING" && Number.isInteger(num) && num >= 0 && num <= 36 && amt > 0) {
+          followedSet.add(num);
+          exposure.set(num, toNum(exposure.get(num)) + amt);
+        }
+      });
+
+      const unfollowed = [];
+      for (let i = 0; i <= 36; i++) {
+        if (!followedSet.has(i)) unfollowed.push(i);
+      }
+      if (unfollowed.length > 0) {
+        return unfollowed[Math.floor(Math.random() * unfollowed.length)];
+      }
+      const minExp = Math.min(...Array.from(exposure.values()));
+      const lowestPool = [];
+      for (let i = 0; i <= 36; i++) {
+        if (exposure.get(i) === minExp) lowestPool.push(i);
+      }
+      return lowestPool[Math.floor(Math.random() * lowestPool.length)];
+    }
+
+    function renderLiveRoundHeader() {
+      const roundBadge = $("monitorRoundBadge");
+      const phaseBadge = $("monitorPhaseBadge");
+      const timerDigits = $("monitorTimerDigits");
+      const lastPill = $("monitorLastResultPill");
+      const strip = $("monitorLast10Strip");
+      if (!roundBadge || !phaseBadge || !timerDigits) return;
+
+      const betSec = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
+      const cycleSec = betSec + PHASE2_TOTAL_SEC;
+      const betMs = betSec * 1000;
+      const cycleMs = cycleSec * 1000;
+      const nowMs = getServerNowMs();
+
+      const baseRound = Math.max(1, Math.floor(toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1)));
+      let baseStart = toNum(adminState.gameState.startTime || adminState.liveRound.roundStartedAt || 0);
+      if (!baseStart || baseStart <= 0) {
+        baseStart = nowMs;
+      }
+
+      let effectiveRound = baseRound;
+      let secsLeft = betSec;
+      let isPhase2 = false;
+      let isResultHold = false;
+
+      if (nowMs < baseStart) {
+        const diffMs = baseStart - nowMs;
+        if (diffMs <= PHASE2_TOTAL_SEC * 1000) {
+          isPhase2 = true;
+          isResultHold = true;
+          secsLeft = Math.max(1, Math.ceil(diffMs / 1000));
+        } else {
+          baseStart = nowMs;
+        }
+      }
+      if (!isPhase2) {
+        const elapsedMs = Math.max(0, nowMs - baseStart);
+        const cyclesPassed = Math.floor(elapsedMs / cycleMs);
+        effectiveRound = baseRound + cyclesPassed;
+        const posMs = elapsedMs - cyclesPassed * cycleMs;
+        if (posMs < betMs) {
+          secsLeft = Math.max(1, Math.min(betSec, Math.ceil((betMs - posMs) / 1000)));
+        } else {
+          isPhase2 = true;
+          const phase2Ms = posMs - betMs;
+          isResultHold = phase2Ms >= 3600;
+          secsLeft = Math.max(0, Math.ceil((cycleMs - posMs) / 1000));
+        }
+      }
+
+      roundBadge.textContent = `Round #${effectiveRound} • 24/7 AUTO`;
+      if (isPhase2) {
+        phaseBadge.className = "badge locked";
+        phaseBadge.textContent = isResultHold ? "🏆 LIVE RESULT SHOWCASE" : "🎰 SPINNING & SETTLING";
+        timerDigits.className = "round-countdown-box locked";
+        timerDigits.textContent = isResultHold ? `${secsLeft}s` : "SPIN";
+      } else if (secsLeft <= 5) {
+        phaseBadge.className = "badge locked";
+        phaseBadge.textContent = "⏳ FINAL 5 SECONDS";
+        timerDigits.className = "round-countdown-box locked";
+        timerDigits.textContent = `${secsLeft}s`;
+      } else {
+        phaseBadge.className = "badge live";
+        phaseBadge.textContent = "🟢 BETTING OPEN";
+        timerDigits.className = "round-countdown-box";
+        timerDigits.textContent = `${secsLeft}s`;
+      }
+
+      const latestNum = adminState.mergedResults.length
+        ? adminState.mergedResults[0].winningNumber
+        : (Number.isInteger(Number(adminState.gameState.winningNumber)) ? Number(adminState.gameState.winningNumber) : null);
+      if (lastPill) {
+        if (latestNum !== null && latestNum >= 0 && latestNum <= 36) {
+          lastPill.className = `num-pill ${adminTileColor(latestNum)}`;
+          lastPill.textContent = `Last: #${latestNum}`;
+        } else {
+          lastPill.className = "num-pill outside";
+          lastPill.textContent = "Last: —";
+        }
+      }
+
+      if (strip) {
+        clearEl(strip);
+        const recent = adminState.mergedResults.slice(0, 10);
+        if (!recent.length) {
+          const emptyNote = document.createElement("span");
+          emptyNote.style.fontSize = "12px";
+          emptyNote.style.color = "var(--muted)";
+          emptyNote.textContent = "Waiting for next 24/7 spin result…";
+          strip.appendChild(emptyNote);
+        } else {
+          recent.forEach((item) => {
+            const b = document.createElement("span");
+            b.className = `ball ${adminTileColor(item.winningNumber)}`;
+            b.textContent = String(item.winningNumber);
+            b.title = item.roundNumber ? `Round #${item.roundNumber}` : "";
+            strip.appendChild(b);
+          });
+        }
+      }
+    }
+
+    async function syncAdmin24x7Clock() {
+      renderLiveRoundHeader();
+      if (!db || adminState.adminAutoSettleBusy) return;
+      if (adminState.liveRound.gameEnabled === false || adminState.liveRound.maintenanceMode === true) return;
+
+      const betSec = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
+      const cycleSec = betSec + PHASE2_TOTAL_SEC;
+      const betMs = betSec * 1000;
+      const cycleMs = cycleSec * 1000;
+      const nowMs = getServerNowMs();
+
+      const baseRound = Math.max(1, Math.floor(toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1)));
+      const baseStart = toNum(adminState.gameState.startTime || adminState.liveRound.roundStartedAt || 0);
+      if (!baseStart || baseStart <= 0 || nowMs < baseStart) return;
+
+      const elapsedMs = nowMs - baseStart;
+      const cyclesPassed = Math.floor(elapsedMs / cycleMs);
+      const effectiveRound = baseRound + cyclesPassed;
+      const currentCycleStartMs = baseStart + cyclesPassed * cycleMs;
+      const posInCycleMs = elapsedMs - cyclesPassed * cycleMs;
+
+      // Give player clients 1.8s in Phase 2 to claim transaction first; if unclaimed, Admin settles & advances 24/7 loop cleanly
+      if (posInCycleMs >= (betMs + 1800) && adminState.lastSettledByAdminRound !== effectiveRound) {
+        const alreadyClaimed = toNum(adminState.gameState.winningRoundNumber || 0) >= effectiveRound;
+        if (alreadyClaimed) {
+          adminState.lastSettledByAdminRound = effectiveRound;
+          return;
+        }
+        adminState.adminAutoSettleBusy = true;
+        try {
+          const mergedCfg = {
+            ...adminState.liveRound,
+            admin_forced_number:
+              adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null
+                ? adminState.liveRound.admin_forced_number
+                : adminState.gameState.admin_forced_number,
+            forcedWinningNumber:
+              adminState.liveRound.forcedWinningNumber !== undefined && adminState.liveRound.forcedWinningNumber !== null
+                ? adminState.liveRound.forcedWinningNumber
+                : adminState.gameState.forcedWinningNumber,
+            mode:
+              adminState.liveRound.mode === "LOCKED" || adminState.gameState.mode === "LOCKED"
+                ? "LOCKED"
+                : (adminState.liveRound.mode || "AUTO")
+          };
+          const winner = pickRoundWinningNumber24x7(mergedCfg, adminState.roundBets, effectiveRound);
+          const nextRound = effectiveRound + 1;
+          const nextStart = currentCycleStartMs + cycleMs;
+          const nowServer = getServerNowMs();
+
+          const resPayload = {
+            roundNumber: effectiveRound,
+            winningNumber: winner,
+            color: adminTileColor(winner).toUpperCase(),
+            createdAt: nowServer
+          };
+          const nextLivePatch = {
+            mode: "AUTO",
+            forcedWinningNumber: null,
+            admin_forced_number: null,
+            temporaryRoundLock: null,
+            temporaryFilterOverride: null,
+            roundNumber: nextRound,
+            roundStartedAt: nextStart,
+            updatedAt: nowServer
+          };
+          const nextGamePatch = {
+            roundNumber: nextRound,
+            status: "RESULT",
+            startTime: nextStart,
+            bettingEndTime: nextStart + betMs,
+            cycleEndTime: nextStart + cycleMs,
+            roundDurationSeconds: betSec,
+            winningNumber: winner,
+            winningRoundNumber: effectiveRound,
+            mode: "AUTO",
+            forcedWinningNumber: null,
+            admin_forced_number: null,
+            updatedAt: nowServer
+          };
+
+          await Promise.all([
+            rtdbSetVal(`resultsHistory/round_${effectiveRound}`, resPayload).catch(() => {}),
+            rtdbUpdateVal("settings/liveRound", nextLivePatch).catch(() => {}),
+            rtdbUpdateVal("gameState/currentRound", nextGamePatch).catch(() => {})
+          ]);
+          adminState.lastSettledByAdminRound = effectiveRound;
+          adminState.liveRound = { ...adminState.liveRound, ...nextLivePatch };
+          adminState.gameState = { ...adminState.gameState, ...nextGamePatch };
+          adminState.resultsHistoryRows = [
+            resPayload,
+            ...(adminState.resultsHistoryRows || []).filter((r) => toNum(r.roundNumber) !== effectiveRound)
+          ];
+          rebuildMergedResults();
+          renderLiveRoundHeader();
+          renderMonitor();
+        } catch (_) {
+        } finally {
+          adminState.adminAutoSettleBusy = false;
+        }
+      }
+    }
 
     function getUserDisplayName(p) {
       return String(p.name || p.username || p.id || "Unknown").trim();
@@ -1150,7 +1557,7 @@
         amtInput.type = "number";
         amtInput.min = "1";
         amtInput.step = "any";
-        amtInput.placeholder = "Coins";
+        amtInput.placeholder = "Points";
         amtInput.value = adminState.amountDrafts.get(p.id) || "";
         amtInput.oninput = () => {
           adminState.amountDrafts.set(p.id, amtInput.value);
@@ -1159,7 +1566,7 @@
         const depBtn = document.createElement("button");
         depBtn.type = "button";
         depBtn.className = "btn-sm btn-green";
-        depBtn.textContent = "+ Add Coins";
+        depBtn.textContent = "+ Add Points";
         depBtn.onclick = async () => {
           const ok = await adjustPoints(p.id, Number(amtInput.value), true);
           if (ok) {
@@ -1171,7 +1578,7 @@
         const wdBtn = document.createElement("button");
         wdBtn.type = "button";
         wdBtn.className = "btn-sm btn-red";
-        wdBtn.textContent = "- Deduct Coins";
+        wdBtn.textContent = "- Withdraw Points";
         wdBtn.onclick = async () => {
           const ok = await adjustPoints(p.id, Number(amtInput.value), false);
           if (ok) {
@@ -1573,6 +1980,59 @@
       });
     }
 
+    async function recordAdminPointTransaction({
+      userId,
+      username,
+      isAddition,
+      amount,
+      previousBalance,
+      balanceAfter,
+      totalAddedBalance,
+      totalWithdrawn,
+      note
+    }) {
+      const now = Date.now();
+      const adminId = getActiveAdminUsername();
+      const type = isAddition ? "ADD" : "WITHDRAW";
+      const walletType = isAddition ? "DEPOSIT" : "WITHDRAW";
+      const txId = `admintx_${now}_${userId}_${type.toLowerCase()}_${Math.random().toString(36).slice(2, 6)}`;
+      const adminTxPayload = {
+        txId,
+        userId,
+        user_id: userId,
+        username: username || userId,
+        type,
+        action: isAddition ? "ADD_POINTS" : "WITHDRAW_POINTS",
+        amount: roundPts(amount),
+        previousBalance: roundPts(previousBalance),
+        balanceAfter: roundPts(balanceAfter),
+        liveBalance: roundPts(balanceAfter),
+        totalAddedBalance: roundPts(totalAddedBalance),
+        totalWithdrawn: roundPts(totalWithdrawn),
+        isAdmin: true,
+        adminId,
+        note: String(note || (isAddition ? "Admin Added Points" : "Admin Withdrew Points")),
+        createdAt: now,
+        timestamp: now
+      };
+      const walletTxPayload = {
+        txId,
+        userId,
+        type: walletType,
+        amount: roundPts(amount),
+        balanceAfter: roundPts(balanceAfter),
+        isAdmin: true,
+        adminId,
+        note: adminTxPayload.note,
+        createdAt: now,
+        timestamp: now
+      };
+      await Promise.all([
+        rtdbSetVal(`adminTransactions/${txId}`, adminTxPayload),
+        rtdbSetVal(`wallet_transactions/${userId}/${txId}`, walletTxPayload).catch(() => {})
+      ]);
+    }
+
     async function adjustPoints(pid, rawPoints, isAddition) {
       const points = roundPts(rawPoints);
       if (!db || !Number.isFinite(points) || points <= 0) {
@@ -1580,6 +2040,7 @@
         return false;
       }
       try {
+        const adminId = getActiveAdminUsername();
         const computeUpdatedFields = (p) => {
           const prevAdded = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
           const prevWithdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
@@ -1590,8 +2051,13 @@
           const nextAdded = isAddition ? roundPts(prevAdded + points) : roundPts(prevAdded);
           const nextWithdrawn = isAddition ? roundPts(prevWithdrawn) : roundPts(prevWithdrawn + points);
           const nextLive = isAddition ? roundPts(prevLive + points) : roundPts(prevLive - points);
+          const now = Date.now();
           return {
             ok: true,
+            prevLive,
+            nextLive,
+            nextAdded,
+            nextWithdrawn,
             patch: {
               totalAddedPoints: nextAdded,
               totalAddedBalance: nextAdded,
@@ -1602,64 +2068,101 @@
               liveBalance: nextLive,
               balance: nextLive,
               coins: nextLive,
-              updatedAt: Date.now()
+              isAdmin: true,
+              updatedByAdmin: adminId,
+              updatedAt: now
             }
           };
         };
 
+        const existingLocal = adminState.players.find((item) => item.id === pid);
+        let calcResult = null;
+        let baseRecord = existingLocal || null;
+
         if (getSavedRtdbToken()) {
-          const existing = await rtdbGetVal(`players/${pid}`);
+          const [existingP, existingU] = await Promise.all([
+            rtdbGetVal(`players/${pid}`).catch(() => null),
+            rtdbGetVal(`users/${pid}`).catch(() => null)
+          ]);
+          const existing = existingU || existingP || existingLocal;
           if (!existing || typeof existing !== "object") {
             showBanner("ledgerNotice", `Player '${pid}' not found.`, true);
             return false;
           }
-          const calc = computeUpdatedFields(existing);
-          if (!calc.ok) {
-            showBanner("ledgerNotice", `❌ Insufficient Live Points (${formatPts(calc.available)} available)`, true);
+          baseRecord = existing;
+          calcResult = computeUpdatedFields(existing);
+          if (!calcResult.ok) {
+            showBanner("ledgerNotice", `❌ Insufficient Live Balance (${formatPts(calcResult.available)} available)`, true);
             return false;
           }
-          await rtdbUpdateVal(`players/${pid}`, calc.patch);
-          adminState.players = adminState.players.map((item) => item.id === pid ? { ...item, ...calc.patch } : item);
-          syncPlayersToLocalStorage(adminState.players);
-          renderPlayers();
+          const userNodePayload = {
+            userId: existing.userId || pid,
+            username: existing.username || existing.name || pid,
+            name: existing.name || existing.username || pid,
+            ...calcResult.patch
+          };
+          await Promise.all([
+            rtdbUpdateVal(`users/${pid}`, userNodePayload),
+            rtdbUpdateVal(`players/${pid}`, userNodePayload)
+          ]);
         } else {
           let insufficient = false;
           let availableAtTx = 0;
           const txResult = await runTransaction(ref(db, `players/${pid}`), (p) => {
             if (!p) return p;
+            baseRecord = p;
             const calc = computeUpdatedFields(p);
             if (!calc.ok) {
               insufficient = true;
               availableAtTx = calc.available;
               return;
             }
+            calcResult = calc;
             Object.assign(p, calc.patch);
             return p;
           });
-          if (insufficient || !txResult.committed) {
+          if (insufficient || !txResult.committed || !calcResult) {
             showBanner(
               "ledgerNotice",
               insufficient
-                ? `❌ Insufficient Live Points (${formatPts(availableAtTx)} available)`
+                ? `❌ Insufficient Live Balance (${formatPts(availableAtTx)} available)`
                 : "⚠️ Points transaction was not committed. Please try again.",
               true
             );
             return false;
           }
+          const src = baseRecord || existingLocal || {};
+          await rtdbUpdateVal(`users/${pid}`, {
+            userId: src.userId || pid,
+            username: src.username || src.name || pid,
+            name: src.name || src.username || pid,
+            ...calcResult.patch
+          });
         }
 
-        await rtdbPushVal(`wallet_transactions/${pid}`, {
-          type: isAddition ? "DEPOSIT" : "WITHDRAW",
+        const uname = (baseRecord && (baseRecord.username || baseRecord.name)) || pid;
+        await recordAdminPointTransaction({
+          userId: pid,
+          username: uname,
+          isAddition,
           amount: points,
-          note: isAddition ? "Admin Added Coins" : "Admin Deducted Coins",
-          createdAt: Date.now()
-        }).catch(() => {});
+          previousBalance: calcResult.prevLive,
+          balanceAfter: calcResult.nextLive,
+          totalAddedBalance: calcResult.nextAdded,
+          totalWithdrawn: calcResult.nextWithdrawn,
+          note: isAddition ? "Admin Added Points" : "Admin Withdrew Points"
+        });
+
+        adminState.playersNodeMap[pid] = { ...(adminState.playersNodeMap[pid] || baseRecord || {}), ...calcResult.patch, id: pid };
+        adminState.usersNodeMap[pid] = { ...(adminState.usersNodeMap[pid] || baseRecord || {}), ...calcResult.patch, id: pid };
+        rebuildMergedAdminPlayers();
+        renderPlayers();
 
         showBanner(
           "ledgerNotice",
           isAddition
-            ? `✅ Added ${formatPts(points)} to Total Added Points & Live Points!`
-            : `✅ Deducted ${formatPts(points)} — Live Points & Total Withdrawn Points updated live!`
+            ? `✅ + Added ${formatPts(points)} to '${uname}' (Live Balance: ${formatPts(calcResult.nextLive)})`
+            : `✅ - Withdrew ${formatPts(points)} from '${uname}' (Live Balance: ${formatPts(calcResult.nextLive)})`
         );
         return true;
       } catch (e) {
@@ -1671,41 +2174,93 @@
     async function settleZero(pid) {
       if (!db) return;
       try {
+        const adminId = getActiveAdminUsername();
         const computeZeroPatch = (p) => {
           const prevAdded = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
           const prevWithdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
           const prevLive = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
           const nextWithdrawn = roundPts(prevWithdrawn + prevLive);
           return {
-            totalAddedPoints: roundPts(prevAdded),
-            totalAddedBalance: roundPts(prevAdded),
-            totalDeposited: roundPts(prevAdded),
-            totalWithdrawnPoints: nextWithdrawn,
-            totalWithdrawn: nextWithdrawn,
-            livePoints: 0,
-            liveBalance: 0,
-            balance: 0,
-            coins: 0,
-            updatedAt: Date.now()
+            prevLive,
+            prevAdded: roundPts(prevAdded),
+            nextWithdrawn,
+            patch: {
+              totalAddedPoints: roundPts(prevAdded),
+              totalAddedBalance: roundPts(prevAdded),
+              totalDeposited: roundPts(prevAdded),
+              totalWithdrawnPoints: nextWithdrawn,
+              totalWithdrawn: nextWithdrawn,
+              livePoints: 0,
+              liveBalance: 0,
+              balance: 0,
+              coins: 0,
+              isAdmin: true,
+              updatedByAdmin: adminId,
+              updatedAt: Date.now()
+            }
           };
         };
 
+        let zeroInfo = null;
+        let baseRecord = adminState.players.find((item) => item.id === pid) || null;
         if (getSavedRtdbToken()) {
-          const existing = await rtdbGetVal(`players/${pid}`);
+          const [existingP, existingU] = await Promise.all([
+            rtdbGetVal(`players/${pid}`).catch(() => null),
+            rtdbGetVal(`users/${pid}`).catch(() => null)
+          ]);
+          const existing = existingU || existingP || baseRecord;
           if (!existing || typeof existing !== "object") return;
-          const zeroPatch = computeZeroPatch(existing);
-          await rtdbUpdateVal(`players/${pid}`, zeroPatch);
-          adminState.players = adminState.players.map((item) => item.id === pid ? { ...item, ...zeroPatch } : item);
-          syncPlayersToLocalStorage(adminState.players);
-          renderPlayers();
+          baseRecord = existing;
+          zeroInfo = computeZeroPatch(existing);
+          const payload = {
+            userId: existing.userId || pid,
+            username: existing.username || existing.name || pid,
+            name: existing.name || existing.username || pid,
+            ...zeroInfo.patch
+          };
+          await Promise.all([
+            rtdbUpdateVal(`users/${pid}`, payload),
+            rtdbUpdateVal(`players/${pid}`, payload)
+          ]);
         } else {
           await runTransaction(ref(db, `players/${pid}`), (p) => {
             if (!p) return p;
-            Object.assign(p, computeZeroPatch(p));
+            baseRecord = p;
+            zeroInfo = computeZeroPatch(p);
+            Object.assign(p, zeroInfo.patch);
             return p;
           });
+          if (zeroInfo) {
+            const src = baseRecord || {};
+            await rtdbUpdateVal(`users/${pid}`, {
+              userId: src.userId || pid,
+              username: src.username || src.name || pid,
+              name: src.name || src.username || pid,
+              ...zeroInfo.patch
+            });
+          }
         }
-        showBanner("ledgerNotice", "🧹 Live Points settled to 0 Pts and added to Total Withdrawn Points!");
+        if (zeroInfo && zeroInfo.prevLive > 0) {
+          const uname = (baseRecord && (baseRecord.username || baseRecord.name)) || pid;
+          await recordAdminPointTransaction({
+            userId: pid,
+            username: uname,
+            isAddition: false,
+            amount: zeroInfo.prevLive,
+            previousBalance: zeroInfo.prevLive,
+            balanceAfter: 0,
+            totalAddedBalance: zeroInfo.prevAdded,
+            totalWithdrawn: zeroInfo.nextWithdrawn,
+            note: "Admin Settled Live Balance to 0"
+          });
+        }
+        if (zeroInfo) {
+          adminState.playersNodeMap[pid] = { ...(adminState.playersNodeMap[pid] || baseRecord || {}), ...zeroInfo.patch, id: pid };
+          adminState.usersNodeMap[pid] = { ...(adminState.usersNodeMap[pid] || baseRecord || {}), ...zeroInfo.patch, id: pid };
+          rebuildMergedAdminPlayers();
+          renderPlayers();
+        }
+        showBanner("ledgerNotice", "🧹 Live Balance settled to 0 Pts and recorded in Admin Transactions!");
       } catch (e) {
         showBanner("ledgerNotice", formatPermissionError(e, "Failed to settle points"), true);
       }
@@ -1719,6 +2274,7 @@
           is_active: nextActive,
           isActive: nextActive,
           isBlocked: !nextActive,
+          updatedByAdmin: getActiveAdminUsername(),
           updatedAt: now
         };
         if (!nextActive) {
@@ -1728,14 +2284,17 @@
           patch.login_timestamp = null;
           patch.lastActive = 0;
         }
-        await rtdbUpdateVal(`players/${pid}`, patch);
+        await Promise.all([
+          rtdbUpdateVal(`players/${pid}`, patch),
+          rtdbUpdateVal(`users/${pid}`, patch).catch(() => {})
+        ]);
         const targetPlayer = adminState.players.find((item) => item.id === pid);
         if (!nextActive && targetPlayer && targetPlayer.current_session_id) {
           await rtdbRemoveVal(`active_session_bets/${targetPlayer.current_session_id}`).catch(() => {});
         }
-        adminState.players = adminState.players.map((item) =>
-          item.id === pid ? { ...item, is_active: nextActive, isActive: nextActive, isBlocked: !nextActive } : item
-        );
+        adminState.playersNodeMap[pid] = { ...(adminState.playersNodeMap[pid] || targetPlayer || {}), ...patch, id: pid };
+        adminState.usersNodeMap[pid] = { ...(adminState.usersNodeMap[pid] || targetPlayer || {}), ...patch, id: pid };
+        rebuildMergedAdminPlayers();
         renderPlayers();
         showBanner("ledgerNotice", `User '${pid}' ${nextActive ? "Unblocked (Active)" : "Blocked & Logged Out"}.`);
       } catch (e) {
@@ -1771,12 +2330,17 @@
       try {
         const salt = crypto.randomUUID();
         const hash = await sha256Hex(`${salt}:${newPass}`);
-        await rtdbUpdateVal(`players/${pid}`, {
+        const passPatch = {
           password: newPass,
           passwordSalt: salt,
           passwordHash: hash,
+          updatedByAdmin: getActiveAdminUsername(),
           updatedAt: Date.now()
-        });
+        };
+        await Promise.all([
+          rtdbUpdateVal(`players/${pid}`, passPatch),
+          rtdbUpdateVal(`users/${pid}`, passPatch).catch(() => {})
+        ]);
         closeResetPassModal();
         showBanner("ledgerNotice", `✅ Password reset successfully for '${pid}'.`);
       } catch (e) {
@@ -1789,14 +2353,18 @@
       if (!db || !p || !p.id) return;
       try {
         const now = Date.now();
-        await rtdbUpdateVal(`players/${p.id}`, {
+        const outPatch = {
           isLoggedIn: false,
           current_session_id: null,
           login_timestamp: null,
           forceLogoutAt: now,
           lastActive: 0,
           updatedAt: now
-        });
+        };
+        await Promise.all([
+          rtdbUpdateVal(`players/${p.id}`, outPatch),
+          rtdbUpdateVal(`users/${p.id}`, outPatch).catch(() => {})
+        ]);
         if (p.current_session_id) {
           await rtdbRemoveVal(`active_session_bets/${p.current_session_id}`).catch(() => {});
         }
@@ -2014,8 +2582,11 @@
       btn.textContent = "Creating...";
       noticeEl.classList.add("hidden");
       try {
-        const existingData = await rtdbGetVal(`players/${pid}`);
-        if (existingData !== null && existingData !== undefined) {
+        const [existingP, existingU] = await Promise.all([
+          rtdbGetVal(`players/${pid}`),
+          rtdbGetVal(`users/${pid}`).catch(() => null)
+        ]);
+        if ((existingP !== null && existingP !== undefined) || (existingU !== null && existingU !== undefined)) {
           return showCreateFeedback(noticeEl, `Username / User ID '${name}' already exists.`, true);
         }
 
@@ -2023,6 +2594,7 @@
         const hash = await sha256Hex(`${salt}:${pass}`);
         const now = Date.now();
         const referralCode = generateReferralCode(pid);
+        const adminId = getActiveAdminUsername();
         const newRecord = {
           userId: pid,
           name: name,
@@ -2044,6 +2616,9 @@
           livePoints: initialCoins,
           liveBalance: initialCoins,
           balance: initialCoins,
+          isAdmin: true,
+          createdByAdmin: adminId,
+          updatedByAdmin: adminId,
           isLoggedIn: false,
           current_session_id: null,
           login_timestamp: null,
@@ -2053,12 +2628,28 @@
           updatedAt: now
         };
 
-        await rtdbSetVal(`players/${pid}`, newRecord);
+        await Promise.all([
+          rtdbSetVal(`players/${pid}`, newRecord),
+          rtdbSetVal(`users/${pid}`, newRecord)
+        ]);
+        if (initialCoins > 0) {
+          await recordAdminPointTransaction({
+            userId: pid,
+            username: name,
+            isAddition: true,
+            amount: initialCoins,
+            previousBalance: 0,
+            balanceAfter: initialCoins,
+            totalAddedBalance: initialCoins,
+            totalWithdrawn: 0,
+            note: "Initial Points on User Creation"
+          }).catch(() => {});
+        }
 
         // Sync live state + LocalStorage + table immediately
-        const withoutDup = adminState.players.filter((p) => p.id !== pid);
-        adminState.players = [{ id: pid, ...newRecord }, ...withoutDup];
-        syncPlayersToLocalStorage(adminState.players);
+        adminState.playersNodeMap[pid] = { id: pid, ...newRecord };
+        adminState.usersNodeMap[pid] = { id: pid, ...newRecord };
+        rebuildMergedAdminPlayers();
         renderPlayers();
         renderActiveSessionHistory();
         showRtdbPermissionWarning(null);
@@ -2113,12 +2704,23 @@
       const num = parseInt($("forcedNumInput").value, 10);
       if (Number.isNaN(num) || num < 0 || num > 36) return showBanner("monitorNotice", "Enter a valid number (0–36).", true);
       try {
-        await rtdbUpdateVal("settings/liveRound", {
+        const now = Date.now();
+        const lockPatch = {
           mode: "LOCKED",
           forcedWinningNumber: num,
           admin_forced_number: num,
-          updatedAt: Date.now()
-        });
+          updatedAt: now
+        };
+        await Promise.all([
+          rtdbUpdateVal("settings/liveRound", lockPatch),
+          rtdbUpdateVal("gameState/currentRound", {
+            roundNumber: Math.max(1, toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1)),
+            mode: "LOCKED",
+            forcedWinningNumber: num,
+            admin_forced_number: num,
+            updatedAt: now
+          })
+        ]);
         showBanner("monitorNotice", `✅ Locked #${num} (bypasses user-bet exclusions for next round only, then resets to null).`);
       } catch (err) {
         showBanner("monitorNotice", formatPermissionError(err), true);
@@ -2129,15 +2731,32 @@
       if (!db) return;
       $("forcedNumInput").value = "";
       try {
-        await rtdbUpdateVal("settings/liveRound", {
-          mode: "AUTO",
-          forcedWinningNumber: null,
-          admin_forced_number: null,
-          temporaryRoundLock: null,
-          temporaryFilterOverride: null,
-          updatedAt: Date.now()
-        });
-        showBanner("monitorNotice", "🔄 Restarted Regular Auto Mode! Manual overrides & temporary locks cleared; active timers and live users continue uninterrupted.");
+        const now = getServerNowMs();
+        const dur = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
+        const curRound = Math.max(1, toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1));
+        const curStart = toNum(adminState.gameState.startTime || adminState.liveRound.roundStartedAt || 0) || now;
+        await Promise.all([
+          rtdbUpdateVal("settings/liveRound", {
+            mode: "AUTO",
+            forcedWinningNumber: null,
+            admin_forced_number: null,
+            temporaryRoundLock: null,
+            temporaryFilterOverride: null,
+            roundNumber: curRound,
+            roundStartedAt: curStart,
+            updatedAt: now
+          }),
+          rtdbUpdateVal("gameState/currentRound", {
+            roundNumber: curRound,
+            startTime: curStart,
+            roundDurationSeconds: dur,
+            mode: "AUTO",
+            forcedWinningNumber: null,
+            admin_forced_number: null,
+            updatedAt: now
+          })
+        ]);
+        showBanner("monitorNotice", "🔄 Restarted Regular 24/7 Auto Mode! Manual overrides & temporary locks cleared; active timers and live users continue uninterrupted.");
       } catch (err) {
         showBanner("monitorNotice", formatPermissionError(err), true);
       }
@@ -2145,17 +2764,32 @@
 
     $("saveGameSettingsBtn").onclick = async () => {
       if (!db) return;
+      const now = getServerNowMs();
+      const dur = Math.max(10, Math.min(300, toNum($("roundDurationSelect").value || 30)));
+      const curRound = Math.max(1, toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1));
       const gamePayload = {
         gameEnabled: $("gameEnabledCheckbox").checked,
         maintenanceMode: $("maintCheckbox").checked,
         maintenanceMessage: $("maintMessageInput").value.trim().slice(0, 200),
-        roundDurationSeconds: toNum($("roundDurationSelect").value || 30),
-        updatedAt: Date.now()
+        roundDurationSeconds: dur,
+        roundNumber: curRound,
+        roundStartedAt: now,
+        updatedAt: now
       };
       saveAdminSettingsLocal(gamePayload);
       try {
-        await rtdbUpdateVal("settings/liveRound", gamePayload);
-        showBanner("settingsNotice", "✅ Settings Saved Successfully — Game & Maintenance synced live!");
+        await Promise.all([
+          rtdbUpdateVal("settings/liveRound", gamePayload),
+          rtdbUpdateVal("gameState/currentRound", {
+            roundNumber: curRound,
+            roundDurationSeconds: dur,
+            startTime: now,
+            bettingEndTime: now + dur * 1000,
+            cycleEndTime: now + (dur + PHASE2_TOTAL_SEC) * 1000,
+            updatedAt: now
+          })
+        ]);
+        showBanner("settingsNotice", "✅ Settings Saved Successfully — Game & 24/7 Timer synced live!");
       } catch (err) {
         showBanner("settingsNotice", formatPermissionError(err), true);
       }
@@ -2502,17 +3136,24 @@
       try {
         const root = await rtdbRestRequest("GET", "");
         if (root && typeof root === "object") {
-          adminState.players = root.players ? Object.entries(root.players).map(([id, v]) => ({ id, ...v })) : [];
-          syncPlayersToLocalStorage(adminState.players);
+          adminState.playersNodeMap = root.players && typeof root.players === "object" ? root.players : {};
+          adminState.usersNodeMap = root.users && typeof root.users === "object" ? root.users : {};
+          rebuildMergedAdminPlayers();
           adminState.roundBets = root.current_round_bets ? Object.values(root.current_round_bets) : [];
           adminState.activeSessionBets = root.active_session_bets || {};
           adminState.spins = root.spins ? Object.values(root.spins) : [];
+          adminState.resultsHistoryRows = root.resultsHistory ? Object.values(root.resultsHistory) : [];
+          if (root.gameState && root.gameState.currentRound) {
+            adminState.gameState = root.gameState.currentRound;
+          }
           if (root.settings) {
             applyRemoteSettingsObject(root.settings);
           }
+          rebuildMergedResults();
           renderPlayers();
           renderActiveSessionHistory();
           renderMonitor();
+          renderLiveRoundHeader();
           renderDashboardAnalytics();
           showRtdbPermissionWarning(null);
         }
@@ -2608,10 +3249,20 @@
     }
 
     if (db) {
+      onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+        adminState.serverTimeOffsetMs = toNum(snap.val() || 0);
+      }, () => {});
       onValue(ref(db, "players"), (snap) => {
         showRtdbPermissionWarning(null);
-        adminState.players = snap.exists() ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })) : [];
-        syncPlayersToLocalStorage(adminState.players);
+        adminState.playersNodeMap = snap.exists() ? (snap.val() || {}) : {};
+        rebuildMergedAdminPlayers();
+        renderPlayers();
+        renderActiveSessionHistory();
+      }, handleListenerError);
+      onValue(ref(db, "users"), (snap) => {
+        showRtdbPermissionWarning(null);
+        adminState.usersNodeMap = snap.exists() ? (snap.val() || {}) : {};
+        rebuildMergedAdminPlayers();
         renderPlayers();
         renderActiveSessionHistory();
       }, handleListenerError);
@@ -2625,14 +3276,29 @@
         renderActiveSessionHistory();
         renderDashboardAnalytics();
       }, handleListenerError);
+      onValue(ref(db, "resultsHistory"), (snap) => {
+        adminState.resultsHistoryRows = snap.exists() ? Object.values(snap.val() || {}) : [];
+        rebuildMergedResults();
+        renderLiveRoundHeader();
+      }, handleListenerError);
       onValue(ref(db, "spins"), (snap) => {
         adminState.spins = snap.exists() ? Object.values(snap.val() || {}) : [];
+        rebuildMergedResults();
+        renderLiveRoundHeader();
         renderDashboardAnalytics();
+      }, handleListenerError);
+      onValue(ref(db, "gameState/currentRound"), (snap) => {
+        if (snap.exists()) {
+          adminState.gameState = { ...adminState.gameState, ...(snap.val() || {}) };
+          renderLiveRoundHeader();
+          renderMonitor();
+        }
       }, handleListenerError);
       onValue(ref(db, "settings/liveRound"), (snap) => {
         if (snap.exists()) {
           applyRemoteSettingsObject({ liveRound: snap.val() });
           renderMonitor();
+          renderLiveRoundHeader();
           renderDashboardAnalytics();
         }
       }, handleListenerError);
@@ -2656,9 +3322,11 @@
       adminState.players = cachedInitialPlayers;
       renderPlayers();
     }
+    setInterval(syncAdmin24x7Clock, 500);
     setInterval(updateLiveBadgesOnly, 5000);
     setInterval(() => { if (getSavedRtdbToken()) refreshSnapshotViaRestToken(); }, 8000);
     renderLockState();
+    renderLiveRoundHeader();
     if (getSavedRtdbToken()) refreshSnapshotViaRestToken();
   </script>
 </body>

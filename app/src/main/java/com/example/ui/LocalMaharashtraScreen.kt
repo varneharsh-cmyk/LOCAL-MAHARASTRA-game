@@ -60,7 +60,6 @@ import com.example.ui.components.MaintenanceModeOverlay
 import com.example.ui.components.MyHistoryTransactionsDialog
 import com.example.ui.components.NumberBettingBoard
 import com.example.ui.components.PayoutCalculatorAndSpinFooter
-import com.example.ui.components.PlayerLedgerSheet
 import com.example.ui.components.ReconnectStatusBanner
 import com.example.ui.components.RouletteWheelSection
 import com.example.ui.components.StickyApkDownloadBanner
@@ -80,7 +79,6 @@ import com.google.firebase.firestore.FirebaseFirestore
 @Composable
 fun LocalMaharashtraScreen(
   currentUserId: String,
-  openAdminToken: Long = 0L,
 ) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
@@ -109,7 +107,6 @@ fun LocalMaharashtraScreen(
 
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
-  var showLedgerSheet by remember { mutableStateOf(false) }
   var showMyHistoryDialog by remember { mutableStateOf(false) }
 
   val connectivityMonitor = remember(context) { NetworkConnectivityMonitor(context) }
@@ -139,12 +136,6 @@ fun LocalMaharashtraScreen(
   LaunchedEffect(state.hapticChipToken) {
     if (state.hapticChipToken > 0L && !state.isMuted) {
       CasinoHaptics.triggerChipPulse(context)
-    }
-  }
-
-  LaunchedEffect(openAdminToken) {
-    if (openAdminToken > 0L) {
-      showLedgerSheet = true
     }
   }
 
@@ -225,7 +216,6 @@ fun LocalMaharashtraScreen(
           isInsufficientBalance = state.isInsufficientBalance,
           insufficientBalanceMessage = state.insufficientBalanceMessage,
           strings = state.strings,
-          onOpenHiddenAdmin = { showLedgerSheet = true },
         )
       },
     ) { innerPadding ->
@@ -257,7 +247,6 @@ fun LocalMaharashtraScreen(
                 onSelectLanguage = viewModel::setLanguage,
                 onToggleMute = viewModel::toggleMute,
                 onSignOut = handleSignOut,
-                onHiddenAdminTrigger = { showLedgerSheet = true },
               )
               ReconnectStatusBanner(
                 isOffline = state.isOffline,
@@ -286,6 +275,9 @@ fun LocalMaharashtraScreen(
               )
               WalletAndHistorySection(
                 walletBalance = state.walletBalance,
+                liveBalance = state.cloudWalletBalance,
+                totalAddedBalance = state.totalAddedWalletBalance,
+                totalWithdrawn = state.totalWithdrawnWalletBalance,
                 activePlayerName = state.activePlayer?.username,
                 history = state.history,
                 pastResultsStats = state.pastResultsStats,
@@ -419,7 +411,6 @@ fun LocalMaharashtraScreen(
               onSelectLanguage = viewModel::setLanguage,
               onToggleMute = viewModel::toggleMute,
               onSignOut = handleSignOut,
-              onHiddenAdminTrigger = { showLedgerSheet = true },
             )
 
             ReconnectStatusBanner(
@@ -453,6 +444,9 @@ fun LocalMaharashtraScreen(
 
             WalletAndHistorySection(
               walletBalance = state.walletBalance,
+              liveBalance = state.cloudWalletBalance,
+              totalAddedBalance = state.totalAddedWalletBalance,
+              totalWithdrawn = state.totalWithdrawnWalletBalance,
               activePlayerName = state.activePlayer?.username,
               history = state.history,
               pastResultsStats = state.pastResultsStats,
@@ -571,72 +565,10 @@ fun LocalMaharashtraScreen(
 
     ConfettiOverlay(burstId = state.confettiBurstId)
 
-    if (state.isMaintenanceActive && !showLedgerSheet) {
+    if (state.isMaintenanceActive) {
       MaintenanceModeOverlay(
         customMessage = state.liveRoundSettings?.maintenanceMessage.orEmpty(),
         strings = state.strings,
-        onOpenHiddenAdmin = { showLedgerSheet = true },
-      )
-    }
-
-    if (showLedgerSheet) {
-      PlayerLedgerSheet(
-        players = state.lmPlayers,
-        activePlayerId = state.activePlayer?.id,
-        isBusy = state.isLedgerBusy,
-        ledgerNotice = state.ledgerNotice,
-        roundAnalytics = state.roundAnalytics,
-        liveRoundSettings = state.liveRoundSettings,
-        recentSpins = state.recentSpins,
-        roundSecondsRemaining = state.roundSecondsRemaining,
-        isSpinning = state.isSpinning,
-        isMonitorBusy = state.isMonitorBusy,
-        monitorNotice = state.adminMonitorNotice,
-        isAdminUnlocked = state.isAdminUnlocked,
-        currentAdminId = state.adminId,
-        isUsingDefaultAdminCreds = state.isUsingDefaultAdminCreds,
-        isAdminAuthBusy = state.isAdminAuthBusy,
-        adminAuthNotice = state.adminAuthNotice,
-        isAdminAuthError = state.isAdminAuthError,
-        userStatusCounts = state.userStatusCounts,
-        statusEvaluationEpochMs = state.statusEvaluationEpochMs,
-        playerStatusFilter = state.playerStatusFilter,
-        appRelease = state.appRelease,
-        isApkSettingsBusy = state.isApkSettingsBusy,
-        apkSettingsNotice = state.apkSettingsNotice,
-        isApkSettingsError = state.isApkSettingsError,
-        isGameSettingsBusy = state.isGameSettingsBusy,
-        gameSettingsNotice = state.gameSettingsNotice,
-        isGameSettingsError = state.isGameSettingsError,
-        activePlayerName = state.activePlayer?.username,
-        currentSessionId = state.currentSessionId,
-        sessionBets = state.sessionBets,
-        sessionBetTotals = state.sessionBetTotals,
-        onLogoutPlayerSession = viewModel::logoutActivePlayerSession,
-        strings = state.strings,
-        onCreatePlayer = { username, initialCoins -> viewModel.createPlayer(username, initialCoins) },
-        onSelectActivePlayer = viewModel::selectActivePlayer,
-        onDeposit = { id, rawAmount ->
-          viewModel.adjustPlayerBalance(playerId = id, rawAmount = rawAmount, isDeposit = true)
-        },
-        onWithdraw = { id, rawAmount ->
-          viewModel.adjustPlayerBalance(playerId = id, rawAmount = rawAmount, isDeposit = false)
-        },
-        onSettleToZero = viewModel::settlePlayerToZero,
-        onDismissNotice = viewModel::clearLedgerNotice,
-        onLockWinningNumber = viewModel::lockWinningNumber,
-        onResetToAutoMode = viewModel::resetToAutoMode,
-        onDismissMonitorNotice = viewModel::clearAdminMonitorNotice,
-        onUnlockAdminPanel = viewModel::unlockAdminPanel,
-        onLockAdminPanel = viewModel::lockAdminPanel,
-        onUpdateAdminCredentials = viewModel::updateAdminCredentials,
-        onDismissAdminAuthNotice = viewModel::clearAdminAuthNotice,
-        onSelectPlayerStatusFilter = viewModel::setPlayerStatusFilter,
-        onSaveApkRelease = viewModel::saveApkReleaseSettings,
-        onDismissApkNotice = viewModel::clearApkSettingsNotice,
-        onSaveGameSettings = viewModel::saveGameControlSettings,
-        onDismissGameSettingsNotice = viewModel::clearGameSettingsNotice,
-        onDismiss = { showLedgerSheet = false },
       )
     }
 

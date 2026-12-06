@@ -80,6 +80,8 @@ import java.util.Locale
 fun AdminMonitorTab(
   settings: AdminGameSettings,
   roundSecondsRemaining: Int,
+  displayedRoundNumber: Long = settings.roundNumber,
+  isPhase2SpinningOrResult: Boolean = false,
   topBetNumbers: List<NumberBetSummary>,
   excludedBetNumbers: List<Int> = emptyList(),
   activeSessionHistories: List<ActiveSessionSummary> = emptyList(),
@@ -112,33 +114,35 @@ fun AdminMonitorTab(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column {
+          Column(modifier = Modifier.weight(1f)) {
             Text(
-              text = "Round #${settings.roundNumber}",
+              text = "Round #$displayedRoundNumber • 24/7 AUTO",
               style = MaterialTheme.typography.titleMedium,
               color = GoldBright,
             )
             Text(
               text =
                 if (!settings.gameEnabled || settings.maintenanceMode) "Game Paused / Maintenance"
-                else if (roundSecondsRemaining <= 5) "Bets Locked — Spinning Soon"
-                else "Accepting Live Player Bets",
+                else if (isPhase2SpinningOrResult) "🎰 Spinning & Live Result Phase"
+                else if (roundSecondsRemaining <= 5) "⏳ Final 5 Seconds — Hurry!"
+                else "🟢 Accepting Live Player Bets",
               style = MaterialTheme.typography.bodySmall,
               color = MutedGoldText,
             )
           }
+          val isUrgentOrSpin = isPhase2SpinningOrResult || roundSecondsRemaining <= 5
           Surface(
             shape = RoundedCornerShape(10.dp),
-            color = if (roundSecondsRemaining <= 5) CrimsonTileDark else EmeraldFelt,
+            color = if (isUrgentOrSpin) CrimsonTileDark else EmeraldFelt,
             modifier =
               Modifier.border(
                 1.dp,
-                if (roundSecondsRemaining <= 5) CrimsonBright else EmeraldBright,
+                if (isUrgentOrSpin) CrimsonBright else EmeraldBright,
                 RoundedCornerShape(10.dp),
               ),
           ) {
             Text(
-              text = "${roundSecondsRemaining}s",
+              text = if (isPhase2SpinningOrResult) "SPIN" else "${roundSecondsRemaining}s",
               style =
                 MaterialTheme.typography.titleLarge.copy(
                   fontFamily = JetBrainsMonoFontFamily,
@@ -147,6 +151,23 @@ fun AdminMonitorTab(
               color = CreamText,
               modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
             )
+          }
+        }
+
+        if (recentSpins.isNotEmpty()) {
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "LAST 10:",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = GoldBright,
+            )
+            recentSpins.take(10).forEach { sp ->
+              NumberBadgeCircle(number = sp.winningNumber, sizeDp = 28)
+            }
           }
         }
 

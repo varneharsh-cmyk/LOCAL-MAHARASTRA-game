@@ -68,7 +68,6 @@ fun PayoutCalculatorAndSpinFooter(
   isInsufficientBalance: Boolean,
   insufficientBalanceMessage: String,
   strings: LocalizedStrings,
-  onOpenHiddenAdmin: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val isResultHold = resultHoldSecondsRemaining > 0 && !isSpinning
@@ -233,42 +232,16 @@ fun PayoutCalculatorAndSpinFooter(
 
       Spacer(modifier = Modifier.height(6.dp))
 
-      // 18+ Disclaimer & Subtle #admin Route Trigger
-      Row(
-        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-      ) {
-        Text(
-          text = strings.disclaimerFooter,
-          style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
-          color = SubtleText,
-          textAlign = TextAlign.Center,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-          modifier = Modifier.weight(1f, fill = false).testTag("disclaimer_footer"),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Box(
-          modifier =
-            Modifier.minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(8.dp))
-              .clickable(onClick = onOpenHiddenAdmin)
-              .padding(horizontal = 6.dp, vertical = 2.dp)
-              .testTag("open_ledger_button"),
-          contentAlignment = Alignment.Center,
-        ) {
-          Text(
-            text = strings.hiddenAdminTriggerLabel,
-            style =
-              MaterialTheme.typography.labelSmall.copy(
-                fontFamily = JetBrainsMonoFontFamily,
-                fontSize = 10.sp,
-              ),
-            color = SubtleText.copy(alpha = 0.55f),
-          )
-        }
-      }
+      // 18+ Disclaimer
+      Text(
+        text = strings.disclaimerFooter,
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+        color = SubtleText,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("disclaimer_footer"),
+      )
     }
   }
 }

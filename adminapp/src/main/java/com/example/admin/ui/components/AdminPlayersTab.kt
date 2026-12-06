@@ -574,25 +574,25 @@ fun AdminPlayersTab(
               }
             }
 
-            // 3 Points Metrics: Total Added Points | Total Withdrawn Points | Live Points
+            // 3 Points Metrics: Total Added | Total Withdrawn | Live Balance
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               BalanceStatCell(
-                label = "Added Pts",
+                label = "Total Added",
                 value = AdminDomainRules.formatRupees(player.totalAddedBalance),
                 valueColor = EmeraldBright,
                 modifier = Modifier.weight(1f),
               )
               BalanceStatCell(
-                label = "Withdrawn Pts",
+                label = "Total Withdrawn",
                 value = AdminDomainRules.formatRupees(player.totalWithdrawn),
                 valueColor = CrimsonBright,
                 modifier = Modifier.weight(1f),
               )
               BalanceStatCell(
-                label = "Live Points",
+                label = "Live Balance",
                 value = AdminDomainRules.formatRupees(player.liveBalance),
                 valueColor = GoldBright,
                 modifier = Modifier.weight(1f),
@@ -636,7 +636,7 @@ fun AdminPlayersTab(
               onValueChange = { raw ->
                 amountInputs[player.id] = raw.filter { it.isDigit() }.take(8)
               },
-              label = { Text("Coins Amount (₹)") },
+              label = { Text("Points Amount") },
               singleLine = true,
               keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
               colors = adminFieldColors(),
@@ -670,7 +670,7 @@ fun AdminPlayersTab(
               ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Add Coins", fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("+ Add Points", fontWeight = FontWeight.Bold, maxLines = 1)
               }
               Button(
                 onClick = {
@@ -694,7 +694,7 @@ fun AdminPlayersTab(
               ) {
                 Icon(Icons.Filled.Remove, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Deduct Coins", fontWeight = FontWeight.Bold, maxLines = 1)
+                Text("- Withdraw Points", fontWeight = FontWeight.Bold, maxLines = 1)
               }
               OutlinedButton(
                 onClick = { onSettleToZero(player.id) },

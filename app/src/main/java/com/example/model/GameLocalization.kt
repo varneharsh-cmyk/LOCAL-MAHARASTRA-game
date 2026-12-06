@@ -200,6 +200,10 @@ data class LocalizedStrings(
   val myBetsTabLabel: String,
   val walletTxTabLabel: String,
   val last10StripLabel: String,
+  val contactAdminWalletNote: String,
+  val liveBalanceLabel: String,
+  val totalAddedLabel: String,
+  val totalWithdrawnLabel: String,
 )
 
 object GameStrings {
@@ -242,7 +246,7 @@ object GameStrings {
       winningNumberLabel = "Winning Number",
       singleTag = "Number",
       insufficientBalanceTemplate =
-        "Insufficient Balance (₹%s). Contact Admin to add balance to your ID.",
+        "Insufficient Balance (₹%s). Contact Admin to Add or Withdraw Points.",
       placeBetFirst = "Place at least one bet on 0–36, Ranges, Color, or Even/Odd first.",
       invalidCustomChip = "Enter a valid custom amount (₹1 or more).",
       winBannerPrefix = "WIN!",
@@ -399,6 +403,10 @@ object GameStrings {
       myBetsTabLabel = "My Bets",
       walletTxTabLabel = "Transactions",
       last10StripLabel = "Live Last 10 Results",
+      contactAdminWalletNote = "Contact Admin to Add or Withdraw Points.",
+      liveBalanceLabel = "Live Balance",
+      totalAddedLabel = "Total Added",
+      totalWithdrawnLabel = "Total Withdrawn",
     )
 
   private val hindi =
@@ -440,7 +448,7 @@ object GameStrings {
       winningNumberLabel = "विजेता नंबर",
       singleTag = "अंक",
       insufficientBalanceTemplate =
-        "अपर्याप्त बैलेंस (₹%s)। अपनी ID में बैलेंस जोड़ने के लिए एडमिन से संपर्क करें।",
+        "अपर्याप्त बैलेंस (₹%s)। पॉइंट जोड़ने या निकालने के लिए एडमिन से संपर्क करें।",
       placeBetFirst = "पहले 0–36, रेंज, रंग या सम/विषम पर दांव लगाएं।",
       invalidCustomChip = "कृपया ₹1 या अधिक की सही राशि दर्ज करें।",
       winBannerPrefix = "जीत!",
@@ -597,6 +605,10 @@ object GameStrings {
       myBetsTabLabel = "मेरे दांव",
       walletTxTabLabel = "लेनदेन",
       last10StripLabel = "पिछले 10 लाइव परिणाम",
+      contactAdminWalletNote = "पॉइंट जोड़ने या निकालने के लिए एडमिन से संपर्क करें।",
+      liveBalanceLabel = "लाइव बैलेंस",
+      totalAddedLabel = "कुल जोड़े गए",
+      totalWithdrawnLabel = "कुल निकाले गए",
     )
 
   private val marathi =
@@ -638,7 +650,7 @@ object GameStrings {
       winningNumberLabel = "विजेता क्रमांक",
       singleTag = "अंक",
       insufficientBalanceTemplate =
-        "अपुरी शिल्लक (₹%s). तुमच्या ID मध्ये शिल्लक जोडण्यासाठी ॲडमिनशी संपर्क साधा.",
+        "अपुरी शिल्लक (₹%s). पॉइंट्स जोडण्यासाठी किंवा काढण्यासाठी ॲडमिनशी संपर्क साधा.",
       placeBetFirst = "कृपया प्रथम ०–३६, रेंज, रंग किंवा सम/विषम वर पैज लावा.",
       invalidCustomChip = "कृपया ₹1 किंवा अधिक वैध रक्कम टाका.",
       winBannerPrefix = "जिंक!",
@@ -795,6 +807,10 @@ object GameStrings {
       myBetsTabLabel = "माझ्या पैजा",
       walletTxTabLabel = "व्यवहार",
       last10StripLabel = "मागील १० लाइव्ह निकाल",
+      contactAdminWalletNote = "पॉइंट्स जोडण्यासाठी किंवा काढण्यासाठी ॲडमिनशी संपर्क साधा.",
+      liveBalanceLabel = "लाइव्ह शिल्लक",
+      totalAddedLabel = "एकूण जोडलेले",
+      totalWithdrawnLabel = "एकूण काढलेले",
     )
 
   fun forLanguage(language: AppLanguage): LocalizedStrings =

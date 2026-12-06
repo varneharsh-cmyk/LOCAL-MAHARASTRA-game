@@ -2,44 +2,75 @@
   "rules": {
     "admins": {
       ".read": "auth != null",
-      ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+      ".write": "auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+    },
+    "adminTransactions": {
+      ".read": true,
+      "$txId": {
+        ".write": "auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)",
+        ".validate": "!newData.exists() || (newData.hasChildren(['userId', 'type', 'amount', 'isAdmin']) && newData.child('isAdmin').val() === true && newData.child('amount').isNumber() && newData.child('amount').val() > 0)"
+      }
+    },
+    "gameState": {
+      ".read": true,
+      ".write": true,
+      "currentRound": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.hasChild('roundNumber') && newData.child('roundNumber').isNumber()"
+      }
+    },
+    "resultsHistory": {
+      ".read": true,
+      ".write": true
     },
     "players": {
-      ".read": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)",
-      ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)",
+      ".read": true,
       "$playerId": {
-        ".read": "auth != null && (auth.uid == $playerId || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)",
-        ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true || (auth.uid == $playerId && data.exists()))",
-        ".validate": "newData.hasChildren(['userId', 'username'])"
+        ".read": true,
+        ".write": true,
+        ".validate": "!newData.exists() ? (auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)) : (newData.hasChildren(['userId', 'username']) && ((auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)) || (((!newData.child('totalAddedBalance').exists() && !data.child('totalAddedBalance').exists()) || newData.child('totalAddedBalance').val() === data.child('totalAddedBalance').val()) && ((!newData.child('totalAddedPoints').exists() && !data.child('totalAddedPoints').exists()) || newData.child('totalAddedPoints').val() === data.child('totalAddedPoints').val()) && ((!newData.child('totalDeposited').exists() && !data.child('totalDeposited').exists()) || newData.child('totalDeposited').val() === data.child('totalDeposited').val()) && ((!newData.child('totalWithdrawn').exists() && !data.child('totalWithdrawn').exists()) || newData.child('totalWithdrawn').val() === data.child('totalWithdrawn').val()) && ((!newData.child('totalWithdrawnPoints').exists() && !data.child('totalWithdrawnPoints').exists()) || newData.child('totalWithdrawnPoints').val() === data.child('totalWithdrawnPoints').val()) && ((!newData.child('isAdmin').exists() && !data.child('isAdmin').exists()) || newData.child('isAdmin').val() === data.child('isAdmin').val()))))"
+      }
+    },
+    "users": {
+      ".read": true,
+      "$userId": {
+        ".read": true,
+        ".write": true,
+        ".validate": "!newData.exists() ? (auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)) : (newData.hasChildren(['userId', 'username']) && ((auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)) || (((!newData.child('totalAddedBalance').exists() && !data.child('totalAddedBalance').exists()) || newData.child('totalAddedBalance').val() === data.child('totalAddedBalance').val()) && ((!newData.child('totalAddedPoints').exists() && !data.child('totalAddedPoints').exists()) || newData.child('totalAddedPoints').val() === data.child('totalAddedPoints').val()) && ((!newData.child('totalDeposited').exists() && !data.child('totalDeposited').exists()) || newData.child('totalDeposited').val() === data.child('totalDeposited').val()) && ((!newData.child('totalWithdrawn').exists() && !data.child('totalWithdrawn').exists()) || newData.child('totalWithdrawn').val() === data.child('totalWithdrawn').val()) && ((!newData.child('totalWithdrawnPoints').exists() && !data.child('totalWithdrawnPoints').exists()) || newData.child('totalWithdrawnPoints').val() === data.child('totalWithdrawnPoints').val()) && ((!newData.child('isAdmin').exists() && !data.child('isAdmin').exists()) || newData.child('isAdmin').val() === data.child('isAdmin').val()))))"
       }
     },
     "settings": {
-      ".read": "auth != null",
-      ".write": "auth != null && (auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)"
+      ".read": true,
+      ".write": true
     },
     "current_round_bets": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": true,
+      ".write": true
     },
     "active_session_bets": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": true,
+      ".write": true
     },
     "bet_history": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": true,
+      ".write": true
     },
     "spins": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": true,
+      ".write": true
     },
     "recent_spins": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": true,
+      ".write": true
     },
     "wallet_transactions": {
-      ".read": "auth != null",
-      ".write": "auth != null"
+      ".read": true,
+      "$playerId": {
+        "$txId": {
+          ".write": "(auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)) || (newData.exists() && (newData.child('type').val() == 'BET' || newData.child('type').val() == 'WIN'))"
+        }
+      }
     }
   }
 }

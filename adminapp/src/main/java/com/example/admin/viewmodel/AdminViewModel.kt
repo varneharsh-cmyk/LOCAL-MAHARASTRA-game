@@ -58,6 +58,8 @@ data class AdminUiState(
   val playerFilter: PlayerStatusFilter = PlayerStatusFilter.ALL,
   val playerSearchQuery: String = "",
   val roundSecondsRemaining: Int = 30,
+  val displayedRoundNumber: Long = 1L,
+  val isPhase2SpinningOrResult: Boolean = false,
   val evaluationEpochMs: Long = System.currentTimeMillis(),
   val isCreateUserDialogOpen: Boolean = false,
   val isCreatingUser: Boolean = false,
@@ -112,8 +114,18 @@ class AdminViewModel(
         val now = System.currentTimeMillis()
         val current = _uiState.value
         val dur = current.settings.roundDurationSeconds.coerceIn(10, 300)
-        val elapsedSec = ((now - current.settings.roundStartedAtMs).coerceAtLeast(0L) / 1000L).toInt()
-        val remaining = (dur - (elapsedSec % dur)).coerceIn(1, dur)
+        val phase2Sec = 8
+        val cycleSec = dur + phase2Sec
+        val rawDiffMs = now - current.settings.roundStartedAtMs
+        val isPreNextCycle = rawDiffMs < 0L && -rawDiffMs <= phase2Sec * 1000L
+        val elapsedSec = (rawDiffMs.coerceAtLeast(0L) / 1000L).toInt()
+        val cyclesPassed = if (isPreNextCycle) 0 else elapsedSec / cycleSec
+        val posInCycle = if (isPreNextCycle) dur else (elapsedSec % cycleSec)
+        val effectiveRound = (current.settings.roundNumber + cyclesPassed).coerceAtLeast(1L)
+        val isPhase2 = isPreNextCycle || posInCycle >= dur
+        val remaining =
+          if (isPhase2) 0
+          else (dur - posInCycle).coerceIn(1, dur)
 
         if (tick % 5 == 0) {
           val counts = computeCounts(current.players, now)
@@ -129,7 +141,7 @@ class AdminViewModel(
               roundBets = current.roundBets,
               sessionBets = current.sessionBets,
               recentSpins = current.recentSpins,
-              currentRoundNumber = current.settings.roundNumber,
+              currentRoundNumber = effectiveRound,
               nowMs = now,
             )
           val validFilter =
@@ -139,6 +151,8 @@ class AdminViewModel(
           _uiState.update {
             it.copy(
               roundSecondsRemaining = remaining,
+              displayedRoundNumber = effectiveRound,
+              isPhase2SpinningOrResult = isPhase2,
               evaluationEpochMs = now,
               userStatusCounts = counts,
               analyticsSummary = analytics,
@@ -147,7 +161,13 @@ class AdminViewModel(
             )
           }
         } else {
-          _uiState.update { it.copy(roundSecondsRemaining = remaining) }
+          _uiState.update {
+            it.copy(
+              roundSecondsRemaining = remaining,
+              displayedRoundNumber = effectiveRound,
+              isPhase2SpinningOrResult = isPhase2,
+            )
+          }
         }
 
         if (tick % 2 == 0 && current.isUnlocked && current.firebaseDbUrl.isNotBlank()) {
@@ -677,7 +697,7 @@ class AdminViewModel(
     if (_uiState.value.isBusy) return
     val amount = rawAmount.trim().toLongOrNull() ?: 0L
     if (amount <= 0L) {
-      showNotice("Enter a valid positive rupee amount.", isError = true)
+      showNotice("Enter a valid positive points amount.", isError = true)
       return
     }
     val existing = _uiState.value.players.firstOrNull { it.id == playerId } ?: return
@@ -714,21 +734,35 @@ class AdminViewModel(
       repository
         .pushPlayer(state.firebaseDbUrl, state.firebaseAuthToken, updated)
         .onSuccess {
-          val txType = if (isDeposit) "DEPOSIT" else "WITHDRAW"
-          val txNote = if (isDeposit) "Admin Added Coins" else "Admin Deducted Coins"
-          repository.logWalletTransaction(
+          val txType = if (isDeposit) "ADD" else "WITHDRAW"
+          val txNote = if (isDeposit) "Admin + Add Points" else "Admin - Withdraw Points"
+          repository.logAdminTransaction(
             dbUrl = state.firebaseDbUrl,
             authToken = state.firebaseAuthToken,
             playerId = playerId,
+            username = updated.username,
             type = txType,
             amount = amount,
+            previousBalance = existing.liveBalance,
             balanceAfter = updated.liveBalance,
+            totalAddedBalance = updated.totalAddedBalance,
+            totalWithdrawn = updated.totalWithdrawn,
+            adminId = state.adminId,
             note = txNote,
-          )
-          val action = if (isDeposit) "Added" else "Deducted"
+          ).onFailure { txErr ->
+            showNotice("Balance updated, but adminTransactions log failed: ${txErr.message}", isError = true)
+          }
+          val action = if (isDeposit) "+ Added" else "- Withdrawn"
           showNotice("$action ${AdminDomainRules.formatRupees(amount)} for ${updated.username}.")
         }
-        .onFailure { showNotice("Updated locally; remote push failed: ${it.message}", isError = true) }
+        .onFailure {
+          val errText = it.message.orEmpty()
+          val hint =
+            if (errText.contains("Permission Denied", ignoreCase = true) || errText.contains("401") || errText.contains("403")) {
+              " Open Settings and save your RTDB Database Secret."
+            } else ""
+          showNotice("Updated locally; remote push failed: $errText$hint", isError = true)
+        }
       _uiState.update { it.copy(isBusy = false) }
     }
   }
@@ -757,13 +791,18 @@ class AdminViewModel(
       repository
         .pushPlayer(state.firebaseDbUrl, state.firebaseAuthToken, updated)
         .onSuccess {
-          repository.logWalletTransaction(
+          repository.logAdminTransaction(
             dbUrl = state.firebaseDbUrl,
             authToken = state.firebaseAuthToken,
             playerId = playerId,
+            username = updated.username,
             type = "WITHDRAW",
             amount = clearedAmt,
+            previousBalance = existing.liveBalance,
             balanceAfter = 0L,
+            totalAddedBalance = updated.totalAddedBalance,
+            totalWithdrawn = updated.totalWithdrawn,
+            adminId = state.adminId,
             note = "Admin Settled to ₹0",
           )
           showNotice("Settled ${updated.username} balance to ₹0.")

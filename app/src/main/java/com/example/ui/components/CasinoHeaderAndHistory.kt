@@ -76,7 +76,6 @@ import com.example.ui.theme.SlateTile
 import com.example.ui.theme.VelvetCard
 import com.example.ui.theme.VelvetElevated
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CasinoTopHeader(
   language: AppLanguage,
@@ -85,7 +84,6 @@ fun CasinoTopHeader(
   onSelectLanguage: (AppLanguage) -> Unit,
   onToggleMute: () -> Unit,
   onSignOut: () -> Unit,
-  onHiddenAdminTrigger: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   Column(modifier = modifier.fillMaxWidth()) {
@@ -96,14 +94,7 @@ fun CasinoTopHeader(
     ) {
       Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier =
-          Modifier.weight(1f)
-            .clip(RoundedCornerShape(10.dp))
-            .combinedClickable(
-              onClick = {},
-              onLongClick = onHiddenAdminTrigger,
-            )
-            .testTag("hidden_admin_header_trigger"),
+        modifier = Modifier.weight(1f),
       ) {
         Box(
           modifier =
@@ -398,6 +389,9 @@ fun TopLast10ResultsStrip(
 @Composable
 fun WalletAndHistorySection(
   walletBalance: Long,
+  liveBalance: Long = walletBalance,
+  totalAddedBalance: Long = 0L,
+  totalWithdrawn: Long = 0L,
   activePlayerName: String?,
   history: List<Int>,
   pastResultsStats: PastResultsStats,
@@ -413,7 +407,7 @@ fun WalletAndHistorySection(
     modifier = modifier.fillMaxWidth(),
     verticalArrangement = Arrangement.spacedBy(10.dp),
   ) {
-    // Live Admin-Controlled Wallet Card
+    // Live Admin-Controlled Read-Only Wallet Card
     Surface(
       shape = RoundedCornerShape(18.dp),
       color = VelvetCard,
@@ -425,69 +419,114 @@ fun WalletAndHistorySection(
             RoundedCornerShape(18.dp),
           ),
     ) {
-      Row(
+      Column(
         modifier =
           Modifier.fillMaxWidth()
             .background(Brush.horizontalGradient(listOf(EmeraldFeltDark, VelvetCard)))
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Row(
+          modifier = Modifier.fillMaxWidth(),
           verticalAlignment = Alignment.CenterVertically,
-          modifier = Modifier.weight(1f),
+          horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-          Icon(
-            imageVector = Icons.Filled.AccountBalanceWallet,
-            contentDescription = null,
-            tint = GoldBright,
-            modifier = Modifier.size(28.dp),
-          )
-          Spacer(modifier = Modifier.width(10.dp))
-          Column {
-            val labelText =
-              if (!activePlayerName.isNullOrBlank()) {
-                "${strings.walletLabel} • $activePlayerName"
-              } else {
-                strings.walletLabel
-              }
-            Text(
-              text = labelText,
-              style = MaterialTheme.typography.bodyMedium,
-              color = MutedGoldText,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.AccountBalanceWallet,
+              contentDescription = null,
+              tint = GoldBright,
+              modifier = Modifier.size(28.dp),
             )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+              val labelText =
+                if (!activePlayerName.isNullOrBlank()) {
+                  "${strings.walletLabel} • $activePlayerName"
+                } else {
+                  strings.walletLabel
+                }
+              Text(
+                text = labelText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MutedGoldText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = RouletteRules.formatRupees(walletBalance),
+                style =
+                  MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                  ),
+                color = if (walletBalance > 0L) GoldBright else MutedGoldText,
+                modifier = Modifier.testTag("wallet_balance_text"),
+              )
+            }
+          }
+
+          OutlinedButton(
+            onClick = onOpenHistory,
+            shape = RoundedCornerShape(12.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldBright),
+            modifier = Modifier.minimumInteractiveComponentSize().testTag("open_my_history_button"),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.History,
+              contentDescription = stringResource(R.string.cd_bet_history),
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
             Text(
-              text = RouletteRules.formatRupees(walletBalance),
-              style =
-                MaterialTheme.typography.headlineSmall.copy(
-                  fontFamily = JetBrainsMonoFontFamily,
-                  fontWeight = FontWeight.ExtraBold,
-                ),
-              color = if (walletBalance > 0L) GoldBright else MutedGoldText,
-              modifier = Modifier.testTag("wallet_balance_text"),
+              text = strings.myHistoryButton,
+              style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+              maxLines = 1,
             )
           }
         }
 
-        OutlinedButton(
-          onClick = onOpenHistory,
-          shape = RoundedCornerShape(12.dp),
-          contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-          colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldBright),
-          modifier = Modifier.minimumInteractiveComponentSize().testTag("open_my_history_button"),
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Icon(
-            imageVector = Icons.Filled.History,
-            contentDescription = stringResource(R.string.cd_bet_history),
-            modifier = Modifier.size(16.dp),
+          WalletStatPill(
+            label = strings.totalAddedLabel,
+            value = RouletteRules.formatRupees(totalAddedBalance),
+            valueColor = EmeraldBright,
+            modifier = Modifier.weight(1f),
           )
-          Spacer(modifier = Modifier.width(4.dp))
+          WalletStatPill(
+            label = strings.totalWithdrawnLabel,
+            value = RouletteRules.formatRupees(totalWithdrawn),
+            valueColor = CrimsonBright,
+            modifier = Modifier.weight(1f),
+          )
+          WalletStatPill(
+            label = strings.liveBalanceLabel,
+            value = RouletteRules.formatRupees(liveBalance),
+            valueColor = GoldBright,
+            modifier = Modifier.weight(1f),
+          )
+        }
+
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = EmeraldFeltDark.copy(alpha = 0.65f),
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(1.dp, EmeraldBright.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+              .testTag("contact_admin_wallet_note"),
+        ) {
           Text(
-            text = strings.myHistoryButton,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-            maxLines = 1,
+            text = strings.contactAdminWalletNote,
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = EmeraldBright,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
           )
         }
       }
@@ -502,6 +541,43 @@ fun WalletAndHistorySection(
       isLockedOverride = isLockedOverride,
       forcedWinningNumber = forcedWinningNumber,
       strings = strings,
+    )
+  }
+}
+
+@Composable
+private fun WalletStatPill(
+  label: String,
+  value: String,
+  valueColor: androidx.compose.ui.graphics.Color,
+  modifier: Modifier = Modifier,
+) {
+  Column(
+    modifier =
+      modifier
+        .clip(RoundedCornerShape(10.dp))
+        .background(VelvetElevated)
+        .border(1.dp, RoyalGold.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+        .padding(horizontal = 8.dp, vertical = 6.dp),
+    horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+      color = MutedGoldText,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
+    Text(
+      text = value,
+      style =
+        MaterialTheme.typography.labelMedium.copy(
+          fontFamily = JetBrainsMonoFontFamily,
+          fontWeight = FontWeight.ExtraBold,
+        ),
+      color = valueColor,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
     )
   }
 }
