@@ -175,6 +175,16 @@ fun AdminDashboardScreen(
                     tint = GoldBright,
                   )
                 }
+                IconButton(
+                  onClick = { selectedTab = 2 },
+                  modifier = Modifier.minimumInteractiveComponentSize().testTag("admin_header_settings_button"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Settings,
+                    contentDescription = stringResource(R.string.cd_open_settings),
+                    tint = if (selectedTab == 2) EmeraldBright else GoldBright,
+                  )
+                }
                 OutlinedButton(
                   onClick = viewModel::lock,
                   shape = RoundedCornerShape(10.dp),
@@ -355,12 +365,13 @@ fun AdminDashboardScreen(
                 isCloudConnected = state.isCloudConnected,
                 settings = state.settings,
                 appRelease = state.appRelease,
+                paymentInfo = state.paymentInfo,
                 currentAdminId = state.adminId,
                 onSaveFirebaseConfig = viewModel::saveFirebaseConfig,
                 onSaveGameSettings = viewModel::saveGameControlSettings,
                 onPublishAnnouncement = viewModel::publishAnnouncement,
                 onClearAnnouncement = viewModel::clearAnnouncement,
-                onSaveAppRelease = viewModel::saveAppRelease,
+                onSavePaymentAndAppInfo = viewModel::savePaymentAndAppInfo,
                 onUpdateAdminCreds = viewModel::updateAdminCredentials,
               )
           }

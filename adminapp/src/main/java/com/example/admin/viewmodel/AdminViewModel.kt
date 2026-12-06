@@ -9,6 +9,7 @@ import com.example.admin.data.AdminCredentialDefaults
 import com.example.admin.data.AdminCredentialStore
 import com.example.admin.data.AdminDomainRules
 import com.example.admin.data.AdminGameSettings
+import com.example.admin.data.AdminPaymentInfo
 import com.example.admin.data.AdminPlayer
 import com.example.admin.data.AdminRealtimeRepository
 import com.example.admin.data.AdminRoundBet
@@ -43,6 +44,7 @@ data class AdminUiState(
   val isBusy: Boolean = false,
   val settings: AdminGameSettings = AdminGameSettings(),
   val appRelease: AdminAppRelease = AdminAppRelease(),
+  val paymentInfo: AdminPaymentInfo = AdminPaymentInfo(),
   val players: List<AdminPlayer> = emptyList(),
   val roundBets: List<AdminRoundBet> = emptyList(),
   val sessionBets: List<AdminSessionBet> = emptyList(),
@@ -260,9 +262,11 @@ class AdminViewModel(
             _uiState.update {
               it.copy(isCloudConnected = false, syncErrorMessage = null)
             }
-            showNotice("Switched to Local Standalone Mode.")
+            showNotice("Settings Saved Successfully — Local Standalone Mode.")
           } else {
-            syncFromRemote(silent = false)
+            val tokenNote = if (authToken.isNotBlank()) " (?auth=SECRET active)" else ""
+            showNotice("Settings Saved Successfully — Firebase RTDB Config$tokenNote")
+            syncFromRemote(silent = true)
           }
         }
         .onFailure { err ->
@@ -732,91 +736,70 @@ class AdminViewModel(
           maintenanceMessage = safeMsg,
           roundDurationSeconds = safeDuration,
         )
-        .onSuccess { showNotice("Game & Maintenance settings saved.") }
+        .onSuccess { showNotice("Settings Saved Successfully — Game & Maintenance updated.") }
         .onFailure { showNotice("Saved locally; remote push failed: ${it.message}", isError = true) }
     }
   }
 
   fun saveAppRelease(apkUrl: String, version: String) {
-    val cleanUrl = normalizeAdminApkUrl(apkUrl)
-    if (apkUrl.trim().isNotEmpty() && cleanUrl == null) {
+    savePaymentAndAppInfo(
+      upiId = _uiState.value.paymentInfo.upiId,
+      qrCodeUrl = _uiState.value.paymentInfo.qrCodeUrl,
+      apkUrl = apkUrl,
+      version = version,
+    )
+  }
+
+  fun savePaymentAndAppInfo(
+    upiId: String,
+    qrCodeUrl: String,
+    apkUrl: String,
+    version: String,
+  ) {
+    val cleanUpi = AdminDomainRules.validateUpiId(upiId)
+    if (cleanUpi == null) {
+      showNotice("Enter a valid UPI ID (e.g. merchant@upi or 9876543210@ybl).", isError = true)
+      return
+    }
+    val cleanQr = AdminDomainRules.normalizeWebOrApkUrl(qrCodeUrl, allowRelativeApk = false)
+    if (cleanQr == null) {
+      showNotice("Enter a valid QR Code link starting with https:// or http://", isError = true)
+      return
+    }
+    val cleanApkUrl = AdminDomainRules.normalizeWebOrApkUrl(apkUrl, allowRelativeApk = true)
+    if (apkUrl.trim().isNotEmpty() && cleanApkUrl == null) {
       showNotice("Enter a valid APK link (e.g. https://..., drive.google.com/..., or ./Local_Maharashtra.apk).", isError = true)
       return
     }
-    val finalUrl = cleanUrl.orEmpty()
+
+    val finalPayment = AdminPaymentInfo(upiId = cleanUpi, qrCodeUrl = cleanQr)
     val cleanVersion = version.trim().ifBlank { "v3.0" }.take(32)
-    val updatedRelease = AdminAppRelease(latestApkUrl = finalUrl, appVersion = cleanVersion)
-    persistSnapshot(appRelease = updatedRelease)
+    val updatedRelease = AdminAppRelease(latestApkUrl = cleanApkUrl.orEmpty(), appVersion = cleanVersion)
+    persistSnapshot(appRelease = updatedRelease, paymentInfo = finalPayment)
+
     viewModelScope.launch {
       val state = _uiState.value
-      repository
-        .pushAppRelease(state.firebaseDbUrl, state.firebaseAuthToken, updatedRelease)
-        .onSuccess { showNotice("Updated latest APK link ($cleanVersion).") }
-        .onFailure { showNotice("Saved locally; remote push failed: ${it.message}", isError = true) }
-    }
-  }
-
-  private fun normalizeAdminApkUrl(raw: String): String? {
-    var trimmed = raw.trim().trim('"', '\'').take(512)
-    if (trimmed.isEmpty()) return ""
-    if (trimmed.any { it.isWhitespace() || it.code < 32 }) return null
-    val lower = trimmed.lowercase()
-    if (
-      lower.startsWith("javascript:") ||
-        lower.startsWith("data:") ||
-        lower.startsWith("vbscript:") ||
-        lower.startsWith("file:")
-    ) {
-      return null
-    }
-    if (lower.startsWith("./") || lower.startsWith("/")) return trimmed
-    if (Regex("^[^/:?#]+\\.apk(\\?.*)?$", RegexOption.IGNORE_CASE).matches(trimmed)) {
-      return "./$trimmed"
-    }
-    if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
-      if (Regex("^[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+([/?#].*)?$").matches(trimmed)) {
-        trimmed = "https://$trimmed"
+      val payRes = repository.pushPaymentInfo(state.firebaseDbUrl, state.firebaseAuthToken, finalPayment)
+      val relRes = repository.pushAppRelease(state.firebaseDbUrl, state.firebaseAuthToken, updatedRelease)
+      val failure = payRes.exceptionOrNull() ?: relRes.exceptionOrNull()
+      if (failure == null) {
+        showNotice("Settings Saved Successfully — Payment & App Info updated ($cleanVersion).")
       } else {
-        return null
+        showNotice("Saved locally; remote push failed: ${failure.message}", isError = true)
       }
     }
-    val afterScheme = trimmed.substringAfter("://")
-    if (afterScheme.isEmpty() || afterScheme.startsWith("/") || !afterScheme.contains(".")) return null
-
-    val driveId =
-      Regex("drive\\.google\\.com/file/d/([^/?#]+)", RegexOption.IGNORE_CASE)
-        .find(trimmed)
-        ?.groupValues
-        ?.getOrNull(1)
-        ?: Regex("drive\\.google\\.com/(?:open|uc)\\?(?:[^#]*&)?id=([^&#]+)", RegexOption.IGNORE_CASE)
-          .find(trimmed)
-          ?.groupValues
-          ?.getOrNull(1)
-    if (!driveId.isNullOrBlank()) {
-      return "https://drive.usercontent.google.com/download?id=$driveId&export=download&confirm=t"
-    }
-    if (Regex("^https?://(www\\.)?dropbox\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) {
-      var updated = trimmed.replace(Regex("([?&])dl=0(&|$)", RegexOption.IGNORE_CASE), "$1dl=1$2")
-      if (!Regex("[?&]dl=1", RegexOption.IGNORE_CASE).containsMatchIn(updated)) {
-        updated += if (updated.contains("?")) "&dl=1" else "?dl=1"
-      }
-      return updated
-    }
-    val ghBlob =
-      Regex("^https?://github\\.com/([^/]+)/([^/]+)/blob/(.+)$", RegexOption.IGNORE_CASE)
-        .find(trimmed)
-    if (ghBlob != null) {
-      val (owner, repo, rest) = ghBlob.destructured
-      return "https://raw.githubusercontent.com/$owner/$repo/$rest"
-    }
-    return trimmed
   }
+
 
   fun updateAdminCredentials(newId: String, newPassword: String) {
     viewModelScope.launch {
       credentialStore
         .updateCredentials(newId, newPassword)
-        .onSuccess { updatedId -> showNotice("Admin login updated for '$updatedId'.") }
+        .onSuccess { updatedId ->
+          val state = _uiState.value
+          repository.pushAdminSecurityMetadata(state.firebaseDbUrl, state.firebaseAuthToken, updatedId)
+          showNotice("Settings Saved Successfully — Admin login updated for '$updatedId'.")
+        }
         .onFailure { err -> showNotice(err.message ?: "Invalid credentials format.", isError = true) }
     }
   }
@@ -829,12 +812,14 @@ class AdminViewModel(
   private fun persistSnapshot(
     settings: AdminGameSettings = _uiState.value.settings,
     appRelease: AdminAppRelease = _uiState.value.appRelease,
+    paymentInfo: AdminPaymentInfo = _uiState.value.paymentInfo,
     players: List<AdminPlayer> = _uiState.value.players,
   ) {
     val snapshot =
       AdminSnapshot(
         settings = settings,
         appRelease = appRelease,
+        paymentInfo = paymentInfo,
         players = players,
         roundBets = _uiState.value.roundBets,
         sessionBets = _uiState.value.sessionBets,
@@ -872,6 +857,7 @@ class AdminViewModel(
       cur.copy(
         settings = snapshot.settings,
         appRelease = snapshot.appRelease,
+        paymentInfo = snapshot.paymentInfo,
         players = snapshot.players,
         roundBets = snapshot.roundBets,
         sessionBets = snapshot.sessionBets,

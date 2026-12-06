@@ -47,6 +47,11 @@ data class AdminAppRelease(
   val appVersion: String = "v1.0",
 )
 
+data class AdminPaymentInfo(
+  val upiId: String = "",
+  val qrCodeUrl: String = "",
+)
+
 data class AdminPlayer(
   val id: String,
   val username: String,
@@ -153,6 +158,7 @@ data class AdminAnalyticsSummary(
 data class AdminSnapshot(
   val settings: AdminGameSettings = AdminGameSettings(),
   val appRelease: AdminAppRelease = AdminAppRelease(),
+  val paymentInfo: AdminPaymentInfo = AdminPaymentInfo(),
   val players: List<AdminPlayer> = emptyList(),
   val roundBets: List<AdminRoundBet> = emptyList(),
   val sessionBets: List<AdminSessionBet> = emptyList(),
@@ -420,6 +426,74 @@ object AdminDomainRules {
         player.userId.lowercase(Locale.US).contains(cleanQuery) ||
         player.id.lowercase(Locale.US).contains(cleanQuery)
     }
+  }
+
+  private val UPI_REGEX = Regex("^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$")
+
+  fun validateUpiId(raw: String): String? {
+    val clean = raw.trim().take(100)
+    if (clean.isEmpty()) return ""
+    return if (UPI_REGEX.matches(clean)) clean else null
+  }
+
+  fun normalizeWebOrApkUrl(raw: String, allowRelativeApk: Boolean = true): String? {
+    var trimmed = raw.trim().trim('"', '\'').take(512)
+    if (trimmed.isEmpty()) return ""
+    if (trimmed.any { it.isWhitespace() || it.code < 32 }) return null
+    val lower = trimmed.lowercase(Locale.US)
+    if (
+      lower.startsWith("javascript:") ||
+        lower.startsWith("data:") ||
+        lower.startsWith("vbscript:") ||
+        lower.startsWith("file:")
+    ) {
+      return null
+    }
+    if (allowRelativeApk) {
+      if (lower.startsWith("./") || lower.startsWith("/")) return trimmed
+      if (Regex("^[^/:?#]+\\.apk(\\?.*)?$", RegexOption.IGNORE_CASE).matches(trimmed)) {
+        return "./$trimmed"
+      }
+    }
+    if (!lower.startsWith("https://") && !lower.startsWith("http://")) {
+      if (Regex("^[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)+([/?#].*)?$").matches(trimmed)) {
+        trimmed = "https://$trimmed"
+      } else {
+        return null
+      }
+    }
+    val afterScheme = trimmed.substringAfter("://")
+    if (afterScheme.isEmpty() || afterScheme.startsWith("/") || !afterScheme.contains(".")) return null
+
+    if (allowRelativeApk) {
+      val driveId =
+        Regex("drive\\.google\\.com/file/d/([^/?#]+)", RegexOption.IGNORE_CASE)
+          .find(trimmed)
+          ?.groupValues
+          ?.getOrNull(1)
+          ?: Regex("drive\\.google\\.com/(?:open|uc)\\?(?:[^#]*&)?id=([^&#]+)", RegexOption.IGNORE_CASE)
+            .find(trimmed)
+            ?.groupValues
+            ?.getOrNull(1)
+      if (!driveId.isNullOrBlank()) {
+        return "https://drive.usercontent.google.com/download?id=$driveId&export=download&confirm=t"
+      }
+      if (Regex("^https?://(www\\.)?dropbox\\.com/", RegexOption.IGNORE_CASE).containsMatchIn(trimmed)) {
+        var updated = trimmed.replace(Regex("([?&])dl=0(&|$)", RegexOption.IGNORE_CASE), "$1dl=1$2")
+        if (!Regex("[?&]dl=1", RegexOption.IGNORE_CASE).containsMatchIn(updated)) {
+          updated += if (updated.contains("?")) "&dl=1" else "?dl=1"
+        }
+        return updated
+      }
+      val ghBlob =
+        Regex("^https?://github\\.com/([^/]+)/([^/]+)/blob/(.+)$", RegexOption.IGNORE_CASE)
+          .find(trimmed)
+      if (ghBlob != null) {
+        val (owner, repo, rest) = ghBlob.destructured
+        return "https://raw.githubusercontent.com/$owner/$repo/$rest"
+      }
+    }
+    return trimmed
   }
 }
 
@@ -709,6 +783,51 @@ class AdminRealtimeRepository(
       }
     }
 
+  suspend fun pushPaymentInfo(
+    dbUrl: String,
+    authToken: String,
+    payment: AdminPaymentInfo,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching
+        val payload =
+          JSONObject().apply {
+            put("upiId", payment.upiId.trim().take(100))
+            put("qrCodeUrl", payment.qrCodeUrl.trim().take(512))
+            put("updatedAt", System.currentTimeMillis())
+          }
+        httpRequest(
+          "PATCH",
+          buildEndpoint(dbUrl, "settings/payment", authToken),
+          payload.toString(),
+        )
+        Unit
+      }
+    }
+
+  suspend fun pushAdminSecurityMetadata(
+    dbUrl: String,
+    authToken: String,
+    adminUsername: String,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching
+        val payload =
+          JSONObject().apply {
+            put("adminUsername", adminUsername.trim().take(64))
+            put("updatedAt", System.currentTimeMillis())
+          }
+        httpRequest(
+          "PATCH",
+          buildEndpoint(dbUrl, "settings/adminSecurity", authToken),
+          payload.toString(),
+        )
+        Unit
+      }
+    }
+
   private fun buildEndpoint(dbUrl: String, path: String, authToken: String): String {
     val base = dbUrl.trim().trimEnd('/')
     val cleanPath = path.trim('/')
@@ -803,6 +922,17 @@ class AdminRealtimeRepository(
         )
       } else {
         AdminAppRelease()
+      }
+
+    val payObj = settingsRoot?.optJSONObject("payment")
+    val paymentInfo =
+      if (payObj != null) {
+        AdminPaymentInfo(
+          upiId = payObj.optString("upiId", "").trim(),
+          qrCodeUrl = payObj.optString("qrCodeUrl", "").trim(),
+        )
+      } else {
+        AdminPaymentInfo()
       }
 
     val players = mutableListOf<AdminPlayer>()
@@ -1014,6 +1144,7 @@ class AdminRealtimeRepository(
     return AdminSnapshot(
       settings = settings,
       appRelease = release,
+      paymentInfo = paymentInfo,
       players = players,
       roundBets = roundBets,
       sessionBets = sessionBets,
@@ -1086,11 +1217,17 @@ class AdminRealtimeRepository(
         put("latestApkUrl", snapshot.appRelease.latestApkUrl)
         put("appVersion", snapshot.appRelease.appVersion)
       }
+    val paymentObj =
+      JSONObject().apply {
+        put("upiId", snapshot.paymentInfo.upiId)
+        put("qrCodeUrl", snapshot.paymentInfo.qrCodeUrl)
+      }
     root.put(
       "settings",
       JSONObject().apply {
         put("liveRound", liveRoundObj)
         put("appRelease", appRelObj)
+        put("payment", paymentObj)
         put(
           "announcement",
           JSONObject().apply {

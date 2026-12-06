@@ -185,7 +185,10 @@
             <h2>LOCAL MAHARASHTRA — Super Admin Panel</h2>
             <p style="font-size:12px; color:var(--muted);">Real-Time Firebase Sync • Virtual Points Ledger, Passwords & Results</p>
           </div>
-          <button id="lockLogoutBtn" class="btn btn-red">🔒 Lock / Logout</button>
+          <div class="row">
+            <button id="quickSettingsNavBtn" type="button" class="btn btn-dark">⚙️ Settings</button>
+            <button id="lockLogoutBtn" class="btn btn-red">🔒 Lock / Logout</button>
+          </div>
         </div>
       </div>
 
@@ -207,9 +210,9 @@
       </div>
 
       <div class="tabs">
-        <button class="btn btn-dark tab active" data-tab="monitor">Live Monitor</button>
-        <button class="btn btn-dark tab" data-tab="ledger">Users & Points</button>
-        <button class="btn btn-dark tab" data-tab="settings">Game & Maintenance</button>
+        <button class="btn btn-dark tab active" data-tab="monitor">📊 Live Monitor</button>
+        <button class="btn btn-dark tab" data-tab="ledger">👥 Users &amp; Points</button>
+        <button class="btn btn-dark tab" data-tab="settings">⚙️ Settings</button>
       </div>
 
       <!-- Tab 1: Live Monitor & Result Controller -->
@@ -345,82 +348,137 @@
         </div>
       </div>
 
-      <!-- Tab 3: Game ON/OFF, Maintenance Mode, APK Link & Admin Credentials -->
+      <!-- Tab 3: Settings (Permissions & Firebase Config, Admin Security, Payment & App Info, Game Controls) -->
       <div id="tabSettings" class="card hidden">
-        <h3>⚙️ Game Control & Maintenance Mode</h3>
-        <label class="row" style="justify-content:space-between; background:var(--elevated); padding:10px; border-radius:10px;">
-          <span>🎮 Game ON / OFF (Uncheck to turn Game OFF)</span>
-          <input id="gameEnabledCheckbox" type="checkbox" checked style="width:22px; height:22px;" />
-        </label>
-        <label class="row" style="justify-content:space-between; background:var(--elevated); padding:10px; border-radius:10px;">
-          <span>🛠️ Maintenance Mode (Show Maintenance Screen)</span>
-          <input id="maintCheckbox" type="checkbox" style="width:22px; height:22px;" />
-        </label>
-        <input id="maintMessageInput" class="input" type="text" maxlength="200" placeholder="Custom Maintenance / Game OFF Message" />
-        <div class="row">
-          <span style="font-size:12px; color:var(--muted);">Round Timer:</span>
-          <select id="roundDurationSelect" class="input" style="max-width:150px;">
-            <option value="15">15s</option>
-            <option value="30" selected>30s</option>
-            <option value="45">45s</option>
-            <option value="60">60s</option>
-          </select>
-          <button id="saveGameSettingsBtn" class="btn btn-gold">Save & Sync Live</button>
+        <div class="row" style="justify-content:space-between;">
+          <div>
+            <h2>⚙️ Admin Settings</h2>
+            <p style="font-size:12px; color:var(--muted);">Manage Firebase RTDB Permissions (?auth=SECRET), Admin Security, Payment &amp; App Info, and Game Controls.</p>
+          </div>
+          <span class="badge live">RTDB + LocalStorage Sync</span>
         </div>
 
-        <hr style="border-color:var(--border);" />
-        <h3>📲 Latest APK Release Link (Anti-Cache)</h3>
-        <p style="font-size:12px; color:var(--muted);">
-          Paste any direct <code>.apk</code> link, Google Drive, Dropbox, GitHub Release link, or use the built-in game APK.
-        </p>
-        <input id="apkUrlInput" class="input" type="text" placeholder="https://... or drive.google.com/... or ./Local_Maharashtra.apk" />
-        <div class="row">
-          <input id="apkVersionInput" class="input" style="max-width:140px;" type="text" placeholder="v3.0" />
-          <button id="saveApkBtn" type="button" class="btn btn-green">✅ Save & Publish APK Link</button>
-          <button id="useBundledApkBtn" type="button" class="btn btn-dark">Use Built-in APK</button>
-          <button id="testApkDownloadBtn" type="button" class="btn btn-gold">⬇️ Test Download</button>
-        </div>
-
-        <hr style="border-color:var(--border);" />
-        <h3>📢 Live Announcement / Notice Banner</h3>
-        <p style="font-size:12px; color:var(--muted);">
-          Publish a scrolling notice ticker directly to the User Mobile App &amp; Web Portal in real time.
-        </p>
-        <input id="announcementInput" class="input" type="text" maxlength="220" placeholder="Enter live scrolling notice banner message…" />
-        <div class="row">
-          <button id="publishAnnouncementBtn" type="button" class="btn btn-gold">📢 Publish Live Notice</button>
-          <button id="clearAnnouncementBtn" type="button" class="btn btn-dark">Clear Notice</button>
-        </div>
-
-        <hr style="border-color:var(--border);" />
-        <h3>🔐 Firebase Auth &amp; RTDB Permissions (Fix Permission Denied)</h3>
-        <p style="font-size:12px; color:var(--muted);">
-          If Firebase Realtime Database rules reject unauthenticated writes (<code>PERMISSION_DENIED</code>), sign into Firebase Auth as Admin, paste an RTDB Database Secret / Auth Token, or copy the recommended <code>database.rules.json</code> rules to Firebase Console.
-        </p>
-        <div class="row" style="justify-content:space-between; background:var(--elevated); padding:10px; border-radius:10px;">
-          <span style="font-size:12px;">Firebase Auth Session:</span>
-          <span id="firebaseAuthStatusBadge" class="badge">Not Signed In</span>
-        </div>
-        <div class="row">
-          <input id="fbAuthEmailInput" class="input" style="flex:1;" type="email" placeholder="Firebase Auth Admin Email (optional)" />
-          <input id="fbAuthPassInput" class="input" style="flex:1;" type="password" placeholder="Firebase Auth Password" />
-          <button id="fbAuthSignInBtn" type="button" class="btn btn-green">Sign In Auth</button>
-          <button id="fbAuthSignOutBtn" type="button" class="btn btn-dark hidden">Sign Out Auth</button>
-        </div>
-        <div class="row">
-          <input id="rtdbAuthSecretInput" class="input" style="flex:1;" type="password" placeholder="RTDB Database Secret or Auth Token (?auth=...)" />
-          <button id="saveRtdbTokenBtn" type="button" class="btn btn-gold">Save Token</button>
-          <button id="copyRtdbRulesBtn" type="button" class="btn btn-dark">📋 Copy RTDB Rules JSON</button>
-        </div>
-
-        <hr style="border-color:var(--border);" />
-        <h3>🔐 Update Admin Login Credentials</h3>
-        <div class="row">
-          <input id="newAdminIdInput" class="input" style="flex:1;" type="text" placeholder="New Admin ID" />
-          <input id="newAdminPassInput" class="input" style="flex:1;" type="password" placeholder="New Admin Password (4+ chars)" />
-          <button id="saveAdminCredsBtn" class="btn btn-gold">Update Login</button>
-        </div>
         <div id="settingsNotice" class="notice hidden"></div>
+
+        <!-- 1. Permissions & Firebase Config -->
+        <div style="background:var(--elevated); border:1px solid var(--border); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+          <h3>🔐 1. Permissions &amp; Firebase Config</h3>
+          <p style="font-size:12px; color:var(--muted);">
+            Save your Firebase RTDB Database Secret so all Admin Panel read/write requests append <code>?auth=SECRET</code> and bypass 401/403 Permission Denied errors.
+          </p>
+          <div class="row" style="justify-content:space-between; background:var(--card); padding:10px; border-radius:10px;">
+            <span style="font-size:12px;">Firebase Auth / Secret Status:</span>
+            <span id="firebaseAuthStatusBadge" class="badge">Not Signed In</span>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rtdbBaseUrlInput">Firebase Realtime Database URL</label>
+            <input id="rtdbBaseUrlInput" class="input" type="url" placeholder="https://local-maharastra-default-rtdb.firebaseio.com" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="rtdbAuthSecretInput">Firebase RTDB Database Secret (?auth=SECRET)</label>
+            <div class="pass-input-wrap">
+              <input id="rtdbAuthSecretInput" class="input" style="flex:1;" type="password" autocomplete="off" placeholder="Paste Firebase RTDB Database Secret or Legacy Secret Token" />
+              <button id="toggleRtdbSecretBtn" type="button" class="btn btn-dark" style="min-width:68px;">Show</button>
+            </div>
+          </div>
+          <div class="row">
+            <button id="saveRtdbTokenBtn" type="button" class="btn btn-gold">✅ Save Permissions &amp; Firebase Config</button>
+            <button id="copyRtdbRulesBtn" type="button" class="btn btn-dark">📋 Copy RTDB Rules JSON</button>
+          </div>
+          <div class="row">
+            <input id="fbAuthEmailInput" class="input" style="flex:1;" type="email" placeholder="Optional: Firebase Auth Admin Email" />
+            <input id="fbAuthPassInput" class="input" style="flex:1;" type="password" placeholder="Optional: Firebase Auth Password" />
+            <button id="fbAuthSignInBtn" type="button" class="btn btn-green">Sign In Auth</button>
+            <button id="fbAuthSignOutBtn" type="button" class="btn btn-dark hidden">Sign Out Auth</button>
+          </div>
+        </div>
+
+        <!-- 2. Admin Security -->
+        <div style="background:var(--elevated); border:1px solid var(--border); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+          <div class="row" style="justify-content:space-between;">
+            <h3>🛡️ 2. Admin Security</h3>
+            <span id="currentAdminUsernameBadge" class="badge live">Current Username: admin@gmail.com</span>
+          </div>
+          <p style="font-size:12px; color:var(--muted);">
+            View or update the Admin Username and Password used to unlock the Admin Panel.
+          </p>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+            <div class="field-group">
+              <label class="field-label" for="newAdminIdInput">Admin Username / ID</label>
+              <input id="newAdminIdInput" class="input" type="text" maxlength="64" placeholder="Enter Admin Username" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="newAdminPassInput">New Admin Password (4+ chars)</label>
+              <div class="pass-input-wrap">
+                <input id="newAdminPassInput" class="input" style="flex:1;" type="password" maxlength="64" autocomplete="new-password" placeholder="Enter new Admin password" />
+                <button id="toggleNewAdminPassBtn" type="button" class="btn btn-dark" style="min-width:68px;">Show</button>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <button id="saveAdminCredsBtn" type="button" class="btn btn-gold">🔐 Save Admin Security</button>
+          </div>
+        </div>
+
+        <!-- 3. Payment & App Info -->
+        <div style="background:var(--elevated); border:1px solid var(--border); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+          <h3>💳 3. Payment &amp; App Info</h3>
+          <p style="font-size:12px; color:var(--muted);">
+            Configure UPI ID, Payment QR Code link, and Latest User App APK download link (saved to Firebase RTDB <code>settings</code> node &amp; LocalStorage).
+          </p>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+            <div class="field-group">
+              <label class="field-label" for="upiIdInput">UPI ID</label>
+              <input id="upiIdInput" class="input" type="text" maxlength="100" placeholder="e.g. merchant@upi or 9876543210@ybl" />
+            </div>
+            <div class="field-group">
+              <label class="field-label" for="qrCodeUrlInput">QR Code Link</label>
+              <input id="qrCodeUrlInput" class="input" type="text" maxlength="512" placeholder="https://.../payment-qr.png" />
+            </div>
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="apkUrlInput">App APK Download Link (Anti-Cache)</label>
+            <input id="apkUrlInput" class="input" type="text" maxlength="512" placeholder="https://... or drive.google.com/... or ./Local_Maharashtra.apk" />
+          </div>
+          <div class="row">
+            <input id="apkVersionInput" class="input" style="max-width:140px;" type="text" maxlength="32" placeholder="v3.0" />
+            <button id="savePaymentAppBtn" type="button" class="btn btn-gold">💾 Save Payment &amp; App Info</button>
+            <button id="saveApkBtn" type="button" class="btn btn-green">✅ Save &amp; Publish APK Link</button>
+            <button id="useBundledApkBtn" type="button" class="btn btn-dark">Use Built-in APK</button>
+            <button id="testApkDownloadBtn" type="button" class="btn btn-dark">⬇️ Test APK</button>
+          </div>
+        </div>
+
+        <!-- 4. Game Control, Maintenance & Live Announcement -->
+        <div style="background:var(--elevated); border:1px solid var(--border); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
+          <h3>🎮 4. Game Control &amp; Maintenance Mode</h3>
+          <label class="row" style="justify-content:space-between; background:var(--card); padding:10px; border-radius:10px;">
+            <span>🎮 Game ON / OFF (Uncheck to turn Game OFF)</span>
+            <input id="gameEnabledCheckbox" type="checkbox" checked style="width:22px; height:22px;" />
+          </label>
+          <label class="row" style="justify-content:space-between; background:var(--card); padding:10px; border-radius:10px;">
+            <span>🛠️ Maintenance Mode (Show Maintenance Screen)</span>
+            <input id="maintCheckbox" type="checkbox" style="width:22px; height:22px;" />
+          </label>
+          <input id="maintMessageInput" class="input" type="text" maxlength="200" placeholder="Custom Maintenance / Game OFF Message" />
+          <div class="row">
+            <span style="font-size:12px; color:var(--muted);">Round Timer:</span>
+            <select id="roundDurationSelect" class="input" style="max-width:150px;">
+              <option value="15">15s</option>
+              <option value="30" selected>30s</option>
+              <option value="45">45s</option>
+              <option value="60">60s</option>
+            </select>
+            <button id="saveGameSettingsBtn" type="button" class="btn btn-gold">✅ Save Game Settings</button>
+          </div>
+          <hr style="border-color:var(--border);" />
+          <h4>📢 Live Announcement / Notice Banner</h4>
+          <input id="announcementInput" class="input" type="text" maxlength="220" placeholder="Enter live scrolling notice banner message…" />
+          <div class="row">
+            <button id="publishAnnouncementBtn" type="button" class="btn btn-gold">📢 Publish Live Notice</button>
+            <button id="clearAnnouncementBtn" type="button" class="btn btn-dark">Clear Notice</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -524,7 +582,8 @@
     const auth = getAuth(app);
     const db = getDatabase(app, firebaseConfig.databaseURL.trim());
 
-    const RTDB_BASE_URL = firebaseConfig.databaseURL.trim().replace(/\/+$/, "");
+    const DEFAULT_RTDB_BASE_URL = firebaseConfig.databaseURL.trim().replace(/\/+$/, "");
+    const SETTINGS_STORAGE_KEY = "lm_admin_settings_store";
     const RECOMMENDED_RTDB_RULES = JSON.stringify({
       rules: {
         admins: {
@@ -547,8 +606,42 @@
       }
     }, null, 2);
 
+    function getSavedRtdbBaseUrl() {
+      const saved = String(localStorage.getItem("lm_rtdb_base_url") || "").trim().replace(/\/+$/, "");
+      return saved || DEFAULT_RTDB_BASE_URL;
+    }
+
     function getSavedRtdbToken() {
       return String(localStorage.getItem("lm_rtdb_auth_token") || "").trim();
+    }
+
+    function loadAdminSettingsLocal() {
+      try {
+        const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === "object" ? parsed : {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveAdminSettingsLocal(patch) {
+      try {
+        const cur = loadAdminSettingsLocal();
+        const next = { ...cur, ...patch, updatedAt: Date.now() };
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+        return next;
+      } catch (_) {
+        return patch;
+      }
+    }
+
+    function getActiveAdminUsername() {
+      if (localStorage.getItem("lm_admin_custom_set") === "1") {
+        const stored = String(localStorage.getItem("lm_admin_id") || "").trim();
+        if (stored) return stored;
+      }
+      return DEFAULT_ADMIN_ID;
     }
 
     function isPermissionError(err) {
@@ -559,7 +652,7 @@
 
     function formatPermissionError(err, fallback) {
       if (isPermissionError(err)) {
-        return "Permission Denied (401/403): Firebase RTDB rules blocked this action. Sign into Firebase Auth or save your RTDB Database Secret in Settings → Permissions, or update Realtime Database Rules in Firebase Console.";
+        return "Permission Denied (401/403): Firebase RTDB rules blocked this action. Go to Settings → Permissions & Firebase Config, save your RTDB Database Secret (?auth=SECRET), or sign into Firebase Auth.";
       }
       return err?.message || fallback || "Operation failed.";
     }
@@ -576,10 +669,11 @@
     }
 
     async function rtdbRestRequest(method, path, payload) {
+      const baseUrl = getSavedRtdbBaseUrl();
       const token = getSavedRtdbToken();
       const cleanPath = String(path || "").replace(/^\/+|\/+$/g, "");
       const authQuery = token ? `?auth=${encodeURIComponent(token)}` : "";
-      const url = cleanPath ? `${RTDB_BASE_URL}/${cleanPath}.json${authQuery}` : `${RTDB_BASE_URL}/.json${authQuery}`;
+      const url = cleanPath ? `${baseUrl}/${cleanPath}.json${authQuery}` : `${baseUrl}/.json${authQuery}`;
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -622,6 +716,17 @@
       if (token) return await rtdbRestRequest("PATCH", path, data);
       try {
         await update(ref(db, path), data);
+      } catch (err) {
+        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        throw err;
+      }
+    }
+
+    async function rtdbPushVal(path, data) {
+      const token = getSavedRtdbToken();
+      if (token) return await rtdbRestRequest("POST", path, data);
+      try {
+        await push(ref(db, path), data);
       } catch (err) {
         if (isPermissionError(err)) showRtdbPermissionWarning(err);
         throw err;
@@ -771,6 +876,11 @@
         $("tabSettings").classList.toggle("hidden", btn.dataset.tab !== "settings");
       };
     });
+
+    $("quickSettingsNavBtn").onclick = () => {
+      const settingsTabBtn = document.querySelector('.tab[data-tab="settings"]');
+      if (settingsTabBtn) settingsTabBtn.click();
+    };
 
     let toastTimer = null;
     function showToast(msg, isErr = false) {
@@ -1446,60 +1556,75 @@
         return false;
       }
       try {
-        let insufficient = false;
-        let availableAtTx = 0;
-        const txResult = await runTransaction(ref(db, `players/${pid}`), (p) => {
-          if (!p) return p;
+        const computeUpdatedFields = (p) => {
           const prevAdded = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
           const prevWithdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
           const prevLive = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
-
-          if (isAddition) {
-            const nextAdded = roundPts(prevAdded + points);
-            const nextLive = roundPts(prevLive + points);
-            p.totalAddedPoints = nextAdded;
-            p.totalAddedBalance = nextAdded;
-            p.totalDeposited = nextAdded;
-            p.totalWithdrawnPoints = roundPts(prevWithdrawn);
-            p.totalWithdrawn = roundPts(prevWithdrawn);
-            p.livePoints = nextLive;
-            p.liveBalance = nextLive;
-            p.balance = nextLive;
-            p.coins = nextLive;
-          } else {
-            if (points > prevLive) {
-              insufficient = true;
-              availableAtTx = prevLive;
-              return; // Abort transaction cleanly without negative balance
-            }
-            const nextWithdrawn = roundPts(prevWithdrawn + points);
-            const nextLive = roundPts(prevLive - points);
-            p.totalAddedPoints = roundPts(prevAdded);
-            p.totalAddedBalance = roundPts(prevAdded);
-            p.totalDeposited = roundPts(prevAdded);
-            p.totalWithdrawnPoints = nextWithdrawn;
-            p.totalWithdrawn = nextWithdrawn;
-            p.livePoints = nextLive;
-            p.liveBalance = nextLive;
-            p.balance = nextLive;
-            p.coins = nextLive;
+          if (!isAddition && points > prevLive) {
+            return { ok: false, available: prevLive };
           }
-          p.updatedAt = Date.now();
-          return p;
-        });
+          const nextAdded = isAddition ? roundPts(prevAdded + points) : roundPts(prevAdded);
+          const nextWithdrawn = isAddition ? roundPts(prevWithdrawn) : roundPts(prevWithdrawn + points);
+          const nextLive = isAddition ? roundPts(prevLive + points) : roundPts(prevLive - points);
+          return {
+            ok: true,
+            patch: {
+              totalAddedPoints: nextAdded,
+              totalAddedBalance: nextAdded,
+              totalDeposited: nextAdded,
+              totalWithdrawnPoints: nextWithdrawn,
+              totalWithdrawn: nextWithdrawn,
+              livePoints: nextLive,
+              liveBalance: nextLive,
+              balance: nextLive,
+              coins: nextLive,
+              updatedAt: Date.now()
+            }
+          };
+        };
 
-        if (insufficient || !txResult.committed) {
-          showBanner(
-            "ledgerNotice",
-            insufficient
-              ? `❌ Insufficient Live Points (${formatPts(availableAtTx)} available)`
-              : "⚠️ Points transaction was not committed. Please try again.",
-            true
-          );
-          return false;
+        if (getSavedRtdbToken()) {
+          const existing = await rtdbGetVal(`players/${pid}`);
+          if (!existing || typeof existing !== "object") {
+            showBanner("ledgerNotice", `Player '${pid}' not found.`, true);
+            return false;
+          }
+          const calc = computeUpdatedFields(existing);
+          if (!calc.ok) {
+            showBanner("ledgerNotice", `❌ Insufficient Live Points (${formatPts(calc.available)} available)`, true);
+            return false;
+          }
+          await rtdbUpdateVal(`players/${pid}`, calc.patch);
+          adminState.players = adminState.players.map((item) => item.id === pid ? { ...item, ...calc.patch } : item);
+          syncPlayersToLocalStorage(adminState.players);
+          renderPlayers();
+        } else {
+          let insufficient = false;
+          let availableAtTx = 0;
+          const txResult = await runTransaction(ref(db, `players/${pid}`), (p) => {
+            if (!p) return p;
+            const calc = computeUpdatedFields(p);
+            if (!calc.ok) {
+              insufficient = true;
+              availableAtTx = calc.available;
+              return;
+            }
+            Object.assign(p, calc.patch);
+            return p;
+          });
+          if (insufficient || !txResult.committed) {
+            showBanner(
+              "ledgerNotice",
+              insufficient
+                ? `❌ Insufficient Live Points (${formatPts(availableAtTx)} available)`
+                : "⚠️ Points transaction was not committed. Please try again.",
+              true
+            );
+            return false;
+          }
         }
 
-        await push(ref(db, `wallet_transactions/${pid}`), {
+        await rtdbPushVal(`wallet_transactions/${pid}`, {
           type: isAddition ? "DEPOSIT" : "WITHDRAW",
           amount: points,
           note: isAddition ? "Admin Added Coins" : "Admin Deducted Coins",
@@ -1514,7 +1639,7 @@
         );
         return true;
       } catch (e) {
-        showBanner("ledgerNotice", e.message || "Points update failed", true);
+        showBanner("ledgerNotice", formatPermissionError(e, "Points update failed"), true);
         return false;
       }
     }
@@ -1522,27 +1647,43 @@
     async function settleZero(pid) {
       if (!db) return;
       try {
-        await runTransaction(ref(db, `players/${pid}`), (p) => {
-          if (!p) return p;
+        const computeZeroPatch = (p) => {
           const prevAdded = toNum(p.totalAddedPoints ?? p.totalAddedBalance ?? p.totalDeposited ?? 0);
           const prevWithdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
           const prevLive = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, prevAdded - prevWithdrawn));
           const nextWithdrawn = roundPts(prevWithdrawn + prevLive);
-          p.totalAddedPoints = roundPts(prevAdded);
-          p.totalAddedBalance = roundPts(prevAdded);
-          p.totalDeposited = roundPts(prevAdded);
-          p.totalWithdrawnPoints = nextWithdrawn;
-          p.totalWithdrawn = nextWithdrawn;
-          p.livePoints = 0;
-          p.liveBalance = 0;
-          p.balance = 0;
-          p.coins = 0;
-          p.updatedAt = Date.now();
-          return p;
-        });
+          return {
+            totalAddedPoints: roundPts(prevAdded),
+            totalAddedBalance: roundPts(prevAdded),
+            totalDeposited: roundPts(prevAdded),
+            totalWithdrawnPoints: nextWithdrawn,
+            totalWithdrawn: nextWithdrawn,
+            livePoints: 0,
+            liveBalance: 0,
+            balance: 0,
+            coins: 0,
+            updatedAt: Date.now()
+          };
+        };
+
+        if (getSavedRtdbToken()) {
+          const existing = await rtdbGetVal(`players/${pid}`);
+          if (!existing || typeof existing !== "object") return;
+          const zeroPatch = computeZeroPatch(existing);
+          await rtdbUpdateVal(`players/${pid}`, zeroPatch);
+          adminState.players = adminState.players.map((item) => item.id === pid ? { ...item, ...zeroPatch } : item);
+          syncPlayersToLocalStorage(adminState.players);
+          renderPlayers();
+        } else {
+          await runTransaction(ref(db, `players/${pid}`), (p) => {
+            if (!p) return p;
+            Object.assign(p, computeZeroPatch(p));
+            return p;
+          });
+        }
         showBanner("ledgerNotice", "🧹 Live Points settled to 0 Pts and added to Total Withdrawn Points!");
       } catch (e) {
-        showBanner("ledgerNotice", e.message || "Failed to settle points", true);
+        showBanner("ledgerNotice", formatPermissionError(e, "Failed to settle points"), true);
       }
     }
 
@@ -1912,14 +2053,17 @@
 
     $("saveGameSettingsBtn").onclick = async () => {
       if (!db) return;
+      const gamePayload = {
+        gameEnabled: $("gameEnabledCheckbox").checked,
+        maintenanceMode: $("maintCheckbox").checked,
+        maintenanceMessage: $("maintMessageInput").value.trim().slice(0, 200),
+        roundDurationSeconds: toNum($("roundDurationSelect").value || 30),
+        updatedAt: Date.now()
+      };
+      saveAdminSettingsLocal(gamePayload);
       try {
-        await rtdbUpdateVal("settings/liveRound", {
-          gameEnabled: $("gameEnabledCheckbox").checked,
-          maintenanceMode: $("maintCheckbox").checked,
-          maintenanceMessage: $("maintMessageInput").value.trim().slice(0, 200),
-          roundDurationSeconds: toNum($("roundDurationSelect").value || 30)
-        });
-        showBanner("settingsNotice", "✅ Game ON/OFF & Maintenance synced live to User App!");
+        await rtdbUpdateVal("settings/liveRound", gamePayload);
+        showBanner("settingsNotice", "✅ Settings Saved Successfully — Game & Maintenance synced live!");
       } catch (err) {
         showBanner("settingsNotice", formatPermissionError(err), true);
       }
@@ -1974,9 +2118,47 @@
       return { ok: true, url: cleaned.slice(0, 512) };
     }
 
+    function normalizeQrCodeUrl(raw) {
+      let cleaned = String(raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
+      if (!cleaned) return { ok: true, url: "" };
+      if (/^(javascript|data|vbscript|file):/i.test(cleaned)) {
+        return { ok: false, error: "Unsafe QR Code URL scheme is not allowed." };
+      }
+      if (/[\s\u0000-\u001f]/.test(cleaned)) {
+        return { ok: false, error: "QR Code link cannot contain spaces." };
+      }
+      if (!/^(https?:\/\/|\.\/|\/)/i.test(cleaned)) {
+        if (/^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(cleaned)) {
+          cleaned = `https://${cleaned}`;
+        } else {
+          return { ok: false, error: "Enter a valid QR Code link (https://...)." };
+        }
+      }
+      if (/^https?:\/\//i.test(cleaned)) {
+        try {
+          const parsed = new URL(cleaned);
+          if (!parsed.hostname || !parsed.hostname.includes(".")) {
+            return { ok: false, error: "Enter a complete QR Code URL domain." };
+          }
+        } catch (_) {
+          return { ok: false, error: "Invalid QR Code URL format." };
+        }
+      }
+      return { ok: true, url: cleaned.slice(0, 512) };
+    }
+
+    function validateUpiId(raw) {
+      const cleaned = String(raw || "").trim();
+      if (!cleaned) return { ok: true, upiId: "" };
+      if (!/^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$/.test(cleaned)) {
+        return { ok: false, error: "Enter a valid UPI ID (e.g. merchant@upi or name@okaxis)." };
+      }
+      return { ok: true, upiId: cleaned.slice(0, 100) };
+    }
+
     $("useBundledApkBtn").onclick = () => {
       $("apkUrlInput").value = "./Local_Maharashtra.apk";
-      showBanner("settingsNotice", "Filled built-in APK path (./Local_Maharashtra.apk). Click 'Save & Publish APK Link' to push live!");
+      showBanner("settingsNotice", "Filled built-in APK path (./Local_Maharashtra.apk). Click Save Payment & App Info to publish!");
     };
 
     $("testApkDownloadBtn").onclick = () => {
@@ -1994,40 +2176,145 @@
       showBanner("settingsNotice", `⬇️ Testing direct APK download from: ${check.url}`);
     };
 
-    $("saveApkBtn").onclick = async () => {
+    async function savePaymentAndAppInfoHandler() {
       if (!db) return;
-      const check = normalizeDirectApkUrl($("apkUrlInput").value);
-      if (!check.ok) return showBanner("settingsNotice", check.error || "Invalid APK link.", true);
+      const upiCheck = validateUpiId($("upiIdInput").value);
+      if (!upiCheck.ok) return showBanner("settingsNotice", upiCheck.error, true);
+
+      const qrCheck = normalizeQrCodeUrl($("qrCodeUrlInput").value);
+      if (!qrCheck.ok) return showBanner("settingsNotice", qrCheck.error, true);
+
+      const apkCheck = normalizeDirectApkUrl($("apkUrlInput").value);
+      if (!apkCheck.ok) return showBanner("settingsNotice", apkCheck.error || "Invalid APK link.", true);
+
       const ver = $("apkVersionInput").value.trim().slice(0, 32) || "v3.0";
+      const now = Date.now();
+      const paymentPayload = {
+        upiId: upiCheck.upiId,
+        qrCodeUrl: qrCheck.url,
+        updatedAt: now
+      };
+      const releasePayload = {
+        latestApkUrl: apkCheck.url,
+        appVersion: ver,
+        updatedAt: now
+      };
+
+      saveAdminSettingsLocal({
+        upiId: upiCheck.upiId,
+        qrCodeUrl: qrCheck.url,
+        latestApkUrl: apkCheck.url,
+        appVersion: ver
+      });
+      $("upiIdInput").value = upiCheck.upiId;
+      $("qrCodeUrlInput").value = qrCheck.url;
+      $("apkUrlInput").value = apkCheck.url;
+      $("apkVersionInput").value = ver;
+
       try {
-        await rtdbSetVal("settings/appRelease", {
-          latestApkUrl: check.url,
-          appVersion: ver,
-          updatedAt: Date.now()
+        await rtdbUpdateVal("settings", {
+          payment: paymentPayload,
+          appRelease: releasePayload
         });
-        $("apkUrlInput").value = check.url;
-        showBanner(
-          "settingsNotice",
-          check.url
-            ? `✅ Live APK link published (${ver})! Players will now download directly from this link.`
-            : "✅ Custom APK link cleared (players will use the built-in APK)."
-        );
+        showBanner("settingsNotice", `✅ Settings Saved Successfully — Payment & App Info updated (${ver})!`);
       } catch (e) {
-        showBanner("settingsNotice", formatPermissionError(e, "Failed to publish APK link."), true);
+        showBanner("settingsNotice", formatPermissionError(e, "Saved to LocalStorage, but Firebase RTDB sync failed."), true);
       }
+    }
+
+    $("savePaymentAppBtn").onclick = savePaymentAndAppInfoHandler;
+    $("saveApkBtn").onclick = savePaymentAndAppInfoHandler;
+
+    function refreshAdminSecurityDisplay() {
+      const currentAdmin = getActiveAdminUsername();
+      if ($("currentAdminUsernameBadge")) {
+        $("currentAdminUsernameBadge").textContent = `Current Username: ${currentAdmin}`;
+      }
+      if ($("newAdminIdInput") && document.activeElement !== $("newAdminIdInput")) {
+        $("newAdminIdInput").value = currentAdmin;
+      }
+    }
+
+    function hydrateSettingsFromLocalStorage() {
+      const stored = loadAdminSettingsLocal();
+      if ($("rtdbBaseUrlInput")) {
+        $("rtdbBaseUrlInput").value = getSavedRtdbBaseUrl();
+      }
+      if ($("rtdbAuthSecretInput")) {
+        $("rtdbAuthSecretInput").value = getSavedRtdbToken();
+      }
+      if ($("upiIdInput") && stored.upiId !== undefined && document.activeElement !== $("upiIdInput")) {
+        $("upiIdInput").value = String(stored.upiId || "");
+      }
+      if ($("qrCodeUrlInput") && stored.qrCodeUrl !== undefined && document.activeElement !== $("qrCodeUrlInput")) {
+        $("qrCodeUrlInput").value = String(stored.qrCodeUrl || "");
+      }
+      if ($("apkUrlInput") && stored.latestApkUrl !== undefined && document.activeElement !== $("apkUrlInput")) {
+        $("apkUrlInput").value = String(stored.latestApkUrl || "");
+      }
+      if ($("apkVersionInput") && stored.appVersion !== undefined && document.activeElement !== $("apkVersionInput")) {
+        $("apkVersionInput").value = String(stored.appVersion || "v3.0");
+      }
+      if ($("announcementInput") && stored.announcementText !== undefined && document.activeElement !== $("announcementInput")) {
+        $("announcementInput").value = String(stored.announcementText || "");
+      }
+      if (stored.gameEnabled !== undefined) {
+        $("gameEnabledCheckbox").checked = stored.gameEnabled !== false;
+      }
+      if (stored.maintenanceMode !== undefined) {
+        $("maintCheckbox").checked = Boolean(stored.maintenanceMode);
+      }
+      if (stored.maintenanceMessage !== undefined && document.activeElement !== $("maintMessageInput")) {
+        $("maintMessageInput").value = String(stored.maintenanceMessage || "");
+      }
+      if (stored.roundDurationSeconds !== undefined) {
+        $("roundDurationSelect").value = String(stored.roundDurationSeconds || 30);
+      }
+      refreshAdminSecurityDisplay();
+    }
+
+    hydrateSettingsFromLocalStorage();
+
+    $("toggleRtdbSecretBtn").onclick = () => {
+      const input = $("rtdbAuthSecretInput");
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      $("toggleRtdbSecretBtn").textContent = show ? "Hide" : "Show";
     };
 
-    $("rtdbAuthSecretInput").value = getSavedRtdbToken();
+    $("toggleNewAdminPassBtn").onclick = () => {
+      const input = $("newAdminPassInput");
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      $("toggleNewAdminPassBtn").textContent = show ? "Hide" : "Show";
+    };
 
     $("saveRtdbTokenBtn").onclick = async () => {
+      const rawUrl = $("rtdbBaseUrlInput").value.trim().replace(/\/+$/, "");
+      if (rawUrl && !/^https:\/\/[a-zA-Z0-9.-]+/.test(rawUrl)) {
+        return showBanner("settingsNotice", "Enter a valid Firebase Database URL starting with https://", true);
+      }
+      const finalUrl = rawUrl || DEFAULT_RTDB_BASE_URL;
       const token = $("rtdbAuthSecretInput").value.trim();
+      localStorage.setItem("lm_rtdb_base_url", finalUrl);
       if (token) {
         localStorage.setItem("lm_rtdb_auth_token", token);
-        showBanner("settingsNotice", "✅ RTDB Auth Token saved! Syncing via authenticated REST fallback…");
-        await refreshSnapshotViaRestToken();
       } else {
         localStorage.removeItem("lm_rtdb_auth_token");
-        showBanner("settingsNotice", "RTDB Auth Token cleared (using Firebase Web SDK session).");
+      }
+      saveAdminSettingsLocal({ firebaseDbUrl: finalUrl, hasRtdbSecret: Boolean(token) });
+      $("rtdbBaseUrlInput").value = finalUrl;
+
+      const badge = $("firebaseAuthStatusBadge");
+      if (badge && !auth.currentUser) {
+        badge.textContent = token ? "Using RTDB Secret (?auth=SECRET)" : "Not Signed In";
+      }
+
+      if (token) {
+        await refreshSnapshotViaRestToken();
+        showBanner("settingsNotice", "✅ Settings Saved Successfully — Firebase RTDB Config & Secret (?auth=SECRET) saved!");
+      } else {
+        showBanner("settingsNotice", "✅ Settings Saved Successfully — RTDB URL saved (Web SDK session mode).");
       }
     };
 
@@ -2050,8 +2337,8 @@
         if (outBtn) outBtn.classList.remove("hidden");
         showRtdbPermissionWarning(null);
       } else {
-        badge.className = "badge";
-        badge.textContent = getSavedRtdbToken() ? "Using RTDB Token (?auth=)" : "Not Signed In";
+        badge.className = getSavedRtdbToken() ? "badge live" : "badge";
+        badge.textContent = getSavedRtdbToken() ? "Using RTDB Secret (?auth=SECRET)" : "Not Signed In";
         if (outBtn) outBtn.classList.add("hidden");
       }
     });
@@ -2077,6 +2364,47 @@
       showBanner("settingsNotice", "Signed out of Firebase Auth.");
     };
 
+    function applyRemoteSettingsObject(settingsObj) {
+      if (!settingsObj || typeof settingsObj !== "object") return;
+      if (settingsObj.liveRound) {
+        adminState.liveRound = settingsObj.liveRound;
+        $("gameEnabledCheckbox").checked = adminState.liveRound.gameEnabled !== false;
+        $("maintCheckbox").checked = Boolean(adminState.liveRound.maintenanceMode);
+        if (document.activeElement !== $("maintMessageInput")) {
+          $("maintMessageInput").value = adminState.liveRound.maintenanceMessage || "";
+        }
+        $("roundDurationSelect").value = String(adminState.liveRound.roundDurationSeconds || 30);
+        saveAdminSettingsLocal({
+          gameEnabled: adminState.liveRound.gameEnabled !== false,
+          maintenanceMode: Boolean(adminState.liveRound.maintenanceMode),
+          maintenanceMessage: adminState.liveRound.maintenanceMessage || "",
+          roundDurationSeconds: toNum(adminState.liveRound.roundDurationSeconds || 30)
+        });
+      }
+      if (settingsObj.payment) {
+        const upi = String(settingsObj.payment.upiId || "");
+        const qr = String(settingsObj.payment.qrCodeUrl || "");
+        if (document.activeElement !== $("upiIdInput")) $("upiIdInput").value = upi;
+        if (document.activeElement !== $("qrCodeUrlInput")) $("qrCodeUrlInput").value = qr;
+        saveAdminSettingsLocal({ upiId: upi, qrCodeUrl: qr });
+      }
+      if (settingsObj.appRelease) {
+        const apk = String(settingsObj.appRelease.latestApkUrl || "");
+        const ver = String(settingsObj.appRelease.appVersion || "v3.0");
+        if (document.activeElement !== $("apkUrlInput")) $("apkUrlInput").value = apk;
+        if (document.activeElement !== $("apkVersionInput")) $("apkVersionInput").value = ver;
+        saveAdminSettingsLocal({ latestApkUrl: apk, appVersion: ver });
+      }
+      if (settingsObj.announcement !== undefined) {
+        const ann = settingsObj.announcement;
+        const text = typeof ann === "string" ? ann : (ann && (ann.message || ann.text)) || "";
+        if ($("announcementInput") && document.activeElement !== $("announcementInput")) {
+          $("announcementInput").value = String(text || "");
+        }
+        saveAdminSettingsLocal({ announcementText: String(text || "") });
+      }
+    }
+
     async function refreshSnapshotViaRestToken() {
       if (!getSavedRtdbToken()) return;
       try {
@@ -2087,12 +2415,8 @@
           adminState.roundBets = root.current_round_bets ? Object.values(root.current_round_bets) : [];
           adminState.activeSessionBets = root.active_session_bets || {};
           adminState.spins = root.spins ? Object.values(root.spins) : [];
-          if (root.settings?.liveRound) {
-            adminState.liveRound = root.settings.liveRound;
-            $("gameEnabledCheckbox").checked = adminState.liveRound.gameEnabled !== false;
-            $("maintCheckbox").checked = Boolean(adminState.liveRound.maintenanceMode);
-            $("maintMessageInput").value = adminState.liveRound.maintenanceMessage || "";
-            $("roundDurationSelect").value = String(adminState.liveRound.roundDurationSeconds || 30);
+          if (root.settings) {
+            applyRemoteSettingsObject(root.settings);
           }
           renderPlayers();
           renderActiveSessionHistory();
@@ -2108,15 +2432,30 @@
     $("saveAdminCredsBtn").onclick = async () => {
       const id = $("newAdminIdInput").value.trim();
       const pass = $("newAdminPassInput").value;
-      if (id.length < 2 || pass.length < 4) return showBanner("settingsNotice", "Admin ID (2+) & Password (4+) required.", true);
+      if (id.length < 2 || pass.length < 4) {
+        return showBanner("settingsNotice", "Admin Username (2+ chars) & Password (4+ chars) required.", true);
+      }
       const salt = crypto.randomUUID();
       const hash = await sha256Hex(`${salt}:${pass}`);
       localStorage.setItem("lm_admin_custom_set", "1");
       localStorage.setItem("lm_admin_id", id);
       localStorage.setItem("lm_admin_salt", salt);
       localStorage.setItem("lm_admin_hash", hash);
+      saveAdminSettingsLocal({ adminUsername: id });
       $("newAdminPassInput").value = "";
-      showBanner("settingsNotice", "✅ Admin credentials updated!");
+      refreshAdminSecurityDisplay();
+
+      try {
+        await rtdbUpdateVal("settings/adminSecurity", {
+          adminUsername: id,
+          passwordSalt: salt,
+          passwordHash: hash,
+          updatedAt: Date.now()
+        });
+        showBanner("settingsNotice", `✅ Settings Saved Successfully — Admin Username '${id}' & Password updated!`);
+      } catch (err) {
+        showBanner("settingsNotice", `✅ Saved locally for '${id}', but RTDB sync failed: ${formatPermissionError(err)}`, true);
+      }
     };
 
     document.querySelectorAll(".filter-btn").forEach((b) => {
@@ -2145,9 +2484,10 @@
       if (!db) return;
       const msg = $("announcementInput").value.trim().slice(0, 220);
       if (!msg) return showBanner("settingsNotice", "Enter an announcement message first.", true);
+      saveAdminSettingsLocal({ announcementText: msg });
       try {
-        await rtdbSetVal("settings/announcement", { message: msg, updatedAt: Date.now() });
-        showBanner("settingsNotice", "📢 Live announcement published to all users!");
+        await rtdbSetVal("settings/announcement", { message: msg, text: msg, updatedAt: Date.now() });
+        showBanner("settingsNotice", "✅ Settings Saved Successfully — Live announcement published!");
       } catch (err) {
         showBanner("settingsNotice", formatPermissionError(err), true);
       }
@@ -2156,9 +2496,10 @@
     $("clearAnnouncementBtn").onclick = async () => {
       if (!db) return;
       $("announcementInput").value = "";
+      saveAdminSettingsLocal({ announcementText: "" });
       try {
         await rtdbSetVal("settings/announcement", null);
-        showBanner("settingsNotice", "Announcement notice cleared.");
+        showBanner("settingsNotice", "✅ Settings Saved Successfully — Announcement cleared.");
       } catch (err) {
         showBanner("settingsNotice", formatPermissionError(err), true);
       }
@@ -2174,7 +2515,7 @@
       }
     }
 
-      if (db) {
+    if (db) {
       onValue(ref(db, "players"), (snap) => {
         showRtdbPermissionWarning(null);
         adminState.players = snap.exists() ? Object.entries(snap.val()).map(([id, v]) => ({ id, ...v })) : [];
@@ -2198,26 +2539,22 @@
       }, handleListenerError);
       onValue(ref(db, "settings/liveRound"), (snap) => {
         if (snap.exists()) {
-          adminState.liveRound = snap.val();
-          $("gameEnabledCheckbox").checked = adminState.liveRound.gameEnabled !== false;
-          $("maintCheckbox").checked = Boolean(adminState.liveRound.maintenanceMode);
-          $("maintMessageInput").value = adminState.liveRound.maintenanceMessage || "";
-          $("roundDurationSelect").value = String(adminState.liveRound.roundDurationSeconds || 30);
+          applyRemoteSettingsObject({ liveRound: snap.val() });
           renderMonitor();
           renderDashboardAnalytics();
         }
       }, handleListenerError);
       onValue(ref(db, "settings/announcement"), (snap) => {
-        const val = snap.val();
-        const text = typeof val === "string" ? val : (val && (val.message || val.text)) || "";
-        if ($("announcementInput") && document.activeElement !== $("announcementInput")) {
-          $("announcementInput").value = String(text || "");
-        }
+        applyRemoteSettingsObject({ announcement: snap.val() });
       }, handleListenerError);
       onValue(ref(db, "settings/appRelease"), (snap) => {
         if (snap.exists()) {
-          $("apkUrlInput").value = snap.val().latestApkUrl || "";
-          $("apkVersionInput").value = snap.val().appVersion || "v3.0";
+          applyRemoteSettingsObject({ appRelease: snap.val() });
+        }
+      }, handleListenerError);
+      onValue(ref(db, "settings/payment"), (snap) => {
+        if (snap.exists()) {
+          applyRemoteSettingsObject({ payment: snap.val() });
         }
       }, handleListenerError);
     }

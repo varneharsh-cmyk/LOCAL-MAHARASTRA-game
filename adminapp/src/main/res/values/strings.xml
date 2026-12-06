@@ -4,4 +4,5 @@
     <string name="cd_toggle_password">Toggle password visibility</string>
     <string name="cd_dismiss_notice">Dismiss notice</string>
     <string name="cd_sync_now">Sync now with Firebase</string>
+    <string name="cd_open_settings">Open Settings tab</string>
 </resources>

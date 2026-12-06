@@ -15,16 +15,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,11 +47,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.admin.R
 import com.example.admin.data.AdminAppRelease
 import com.example.admin.data.AdminGameSettings
+import com.example.admin.data.AdminPaymentInfo
 import com.example.admin.ui.adminFieldColors
 import com.example.admin.ui.theme.CreamText
 import com.example.admin.ui.theme.CrimsonBright
@@ -72,16 +79,27 @@ fun AdminSettingsTab(
   isCloudConnected: Boolean,
   settings: AdminGameSettings,
   appRelease: AdminAppRelease,
+  paymentInfo: AdminPaymentInfo,
   currentAdminId: String,
   onSaveFirebaseConfig: (dbUrl: String, token: String) -> Unit,
   onSaveGameSettings: (gameEnabled: Boolean, maintenanceMode: Boolean, maintenanceMessage: String, roundDurationSeconds: Int) -> Unit,
   onPublishAnnouncement: (String) -> Unit,
   onClearAnnouncement: () -> Unit,
-  onSaveAppRelease: (apkUrl: String, version: String) -> Unit,
+  onSavePaymentAndAppInfo: (upiId: String, qrCodeUrl: String, apkUrl: String, version: String) -> Unit,
   onUpdateAdminCreds: (newId: String, newPassword: String) -> Unit,
 ) {
   var dbUrlInput by remember { mutableStateOf(firebaseDbUrl) }
   var tokenInput by remember { mutableStateOf(firebaseAuthToken) }
+  var showSecretToken by remember { mutableStateOf(false) }
+
+  var newAdminId by remember { mutableStateOf(currentAdminId) }
+  var newAdminPass by remember { mutableStateOf("") }
+  var showNewAdminPass by remember { mutableStateOf(false) }
+
+  var upiIdInput by remember { mutableStateOf(paymentInfo.upiId) }
+  var qrCodeUrlInput by remember { mutableStateOf(paymentInfo.qrCodeUrl) }
+  var apkUrlInput by remember { mutableStateOf(appRelease.latestApkUrl) }
+  var appVersionInput by remember { mutableStateOf(appRelease.appVersion) }
 
   var gameEnabled by remember { mutableStateOf(settings.gameEnabled) }
   var maintenanceMode by remember { mutableStateOf(settings.maintenanceMode) }
@@ -89,15 +107,20 @@ fun AdminSettingsTab(
   var roundDuration by remember { mutableIntStateOf(settings.roundDurationSeconds) }
   var announcementInput by remember { mutableStateOf(settings.announcementText) }
 
-  var apkUrlInput by remember { mutableStateOf(appRelease.latestApkUrl) }
-  var appVersionInput by remember { mutableStateOf(appRelease.appVersion) }
-
-  var newAdminId by remember { mutableStateOf(currentAdminId) }
-  var newAdminPass by remember { mutableStateOf("") }
-
   LaunchedEffect(firebaseDbUrl, firebaseAuthToken) {
     dbUrlInput = firebaseDbUrl
     tokenInput = firebaseAuthToken
+  }
+  LaunchedEffect(currentAdminId) {
+    newAdminId = currentAdminId
+  }
+  LaunchedEffect(paymentInfo) {
+    upiIdInput = paymentInfo.upiId
+    qrCodeUrlInput = paymentInfo.qrCodeUrl
+  }
+  LaunchedEffect(appRelease) {
+    apkUrlInput = appRelease.latestApkUrl
+    appVersionInput = appRelease.appVersion
   }
   LaunchedEffect(settings) {
     gameEnabled = settings.gameEnabled
@@ -106,16 +129,9 @@ fun AdminSettingsTab(
     roundDuration = settings.roundDurationSeconds
     announcementInput = settings.announcementText
   }
-  LaunchedEffect(appRelease) {
-    apkUrlInput = appRelease.latestApkUrl
-    appVersionInput = appRelease.appVersion
-  }
-  LaunchedEffect(currentAdminId) {
-    newAdminId = currentAdminId
-  }
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-    // 1. Firebase Realtime Database Live Sync Config
+    // 1. Permissions & Firebase Config
     Surface(
       shape = RoundedCornerShape(16.dp),
       color = VelvetCard,
@@ -136,21 +152,21 @@ fun AdminSettingsTab(
           )
           Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = "Firebase Realtime Database Sync",
+            text = "1. Permissions & Firebase Config",
             style = MaterialTheme.typography.titleSmall,
             color = GoldBright,
           )
         }
         Text(
           text =
-            "Paste your Firebase Realtime Database URL (from Firebase Console) to sync Game ON/OFF, Maintenance Mode, Players, and Results live with the User App.",
+            "Save your Firebase RTDB Database Secret so Admin REST requests append ?auth=SECRET and never fail with 401/403 Permission Denied.",
           style = MaterialTheme.typography.bodySmall,
           color = MutedGoldText,
         )
         OutlinedTextField(
           value = dbUrlInput,
           onValueChange = { dbUrlInput = it },
-          label = { Text("Database URL (https://...-default-rtdb.firebaseio.com)") },
+          label = { Text("Firebase RTDB URL (https://...-default-rtdb.firebaseio.com)") },
           singleLine = true,
           colors = adminFieldColors(),
           shape = RoundedCornerShape(12.dp),
@@ -159,9 +175,21 @@ fun AdminSettingsTab(
         OutlinedTextField(
           value = tokenInput,
           onValueChange = { tokenInput = it },
-          label = { Text("RTDB Database Secret or Auth Token (Fixes 401/403)") },
+          label = { Text("Firebase RTDB Database Secret (?auth=SECRET)") },
           singleLine = true,
-          visualTransformation = PasswordVisualTransformation(),
+          visualTransformation = if (showSecretToken) VisualTransformation.None else PasswordVisualTransformation(),
+          trailingIcon = {
+            IconButton(
+              onClick = { showSecretToken = !showSecretToken },
+              modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+              Icon(
+                imageVector = if (showSecretToken) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = stringResource(R.string.cd_toggle_password),
+                tint = MutedGoldText,
+              )
+            }
+          },
           colors = adminFieldColors(),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier.fillMaxWidth().testTag("admin_rtdb_token_input"),
@@ -184,7 +212,7 @@ fun AdminSettingsTab(
                 .height(48.dp)
                 .testTag("admin_save_rtdb_button"),
           ) {
-            Text("Connect & Sync", fontWeight = FontWeight.ExtraBold)
+            Text("Save Config & Secret", fontWeight = FontWeight.ExtraBold)
           }
           if (firebaseDbUrl.isNotBlank()) {
             OutlinedButton(
@@ -203,7 +231,190 @@ fun AdminSettingsTab(
       }
     }
 
-    // 2. Game ON/OFF, Maintenance Mode & Round Timer
+    // 2. Admin Security (View & Update Username & Password)
+    Surface(
+      shape = RoundedCornerShape(16.dp),
+      color = VelvetCard,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.dp, RoyalGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(
+            imageVector = Icons.Filled.Key,
+            contentDescription = null,
+            tint = GoldBright,
+            modifier = Modifier.size(20.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "2. Admin Security",
+            style = MaterialTheme.typography.titleSmall,
+            color = GoldBright,
+          )
+        }
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = VelvetElevated,
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(1.dp, EmeraldBright.copy(alpha = 0.4f), RoundedCornerShape(10.dp)),
+        ) {
+          Text(
+            text = "Current Admin Username: $currentAdminId",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+            color = EmeraldBright,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+          )
+        }
+        OutlinedTextField(
+          value = newAdminId,
+          onValueChange = { if (it.length <= 64) newAdminId = it },
+          label = { Text("Admin Username / ID (2+ chars)") },
+          singleLine = true,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_security_username_input"),
+        )
+        OutlinedTextField(
+          value = newAdminPass,
+          onValueChange = { if (it.length <= 64) newAdminPass = it },
+          label = { Text("New Admin Password (4+ chars)") },
+          singleLine = true,
+          visualTransformation = if (showNewAdminPass) VisualTransformation.None else PasswordVisualTransformation(),
+          trailingIcon = {
+            IconButton(
+              onClick = { showNewAdminPass = !showNewAdminPass },
+              modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+              Icon(
+                imageVector = if (showNewAdminPass) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = stringResource(R.string.cd_toggle_password),
+                tint = MutedGoldText,
+              )
+            }
+          },
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_security_password_input"),
+        )
+        Button(
+          onClick = {
+            onUpdateAdminCreds(newAdminId, newAdminPass)
+            if (newAdminId.trim().length >= 2 && newAdminPass.length >= 4) {
+              newAdminPass = ""
+            }
+          },
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = RoyalGold,
+              contentColor = RoyalVelvetBlack,
+            ),
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .height(48.dp)
+              .testTag("admin_save_security_button"),
+        ) {
+          Text("Update Admin Security", fontWeight = FontWeight.ExtraBold)
+        }
+      }
+    }
+
+    // 3. Payment & App Info
+    Surface(
+      shape = RoundedCornerShape(16.dp),
+      color = VelvetCard,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.dp, RoyalGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Icon(
+            imageVector = Icons.Filled.AccountBalanceWallet,
+            contentDescription = null,
+            tint = GoldBright,
+            modifier = Modifier.size(20.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "3. Payment & App Info",
+            style = MaterialTheme.typography.titleSmall,
+            color = GoldBright,
+          )
+        }
+        Text(
+          text = "Update UPI ID, Payment QR Code link, and Latest APK download link (saved to Firebase RTDB settings node & local storage).",
+          style = MaterialTheme.typography.bodySmall,
+          color = MutedGoldText,
+        )
+        OutlinedTextField(
+          value = upiIdInput,
+          onValueChange = { if (it.length <= 100) upiIdInput = it },
+          label = { Text("UPI ID (e.g. merchant@upi)") },
+          singleLine = true,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_upi_id_input"),
+        )
+        OutlinedTextField(
+          value = qrCodeUrlInput,
+          onValueChange = { if (it.length <= 512) qrCodeUrlInput = it },
+          label = { Text("QR Code Link (https://...)") },
+          singleLine = true,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_qr_code_input"),
+        )
+        OutlinedTextField(
+          value = apkUrlInput,
+          onValueChange = { if (it.length <= 512) apkUrlInput = it },
+          label = { Text("App APK Download Link (https://...)") },
+          singleLine = true,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_apk_url_input"),
+        )
+        OutlinedTextField(
+          value = appVersionInput,
+          onValueChange = { if (it.length <= 32) appVersionInput = it },
+          label = { Text("App Version (e.g. v3.0)") },
+          singleLine = true,
+          colors = adminFieldColors(),
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().testTag("admin_app_version_input"),
+        )
+        Button(
+          onClick = { onSavePaymentAndAppInfo(upiIdInput, qrCodeUrlInput, apkUrlInput, appVersionInput) },
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = EmeraldFelt,
+              contentColor = CreamText,
+            ),
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier.fillMaxWidth()
+              .minimumInteractiveComponentSize()
+              .height(48.dp)
+              .testTag("admin_save_payment_app_button"),
+        ) {
+          Icon(Icons.Filled.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+          Spacer(modifier = Modifier.width(8.dp))
+          Text("Save Payment & App Info", fontWeight = FontWeight.ExtraBold)
+        }
+      }
+    }
+
+    // 4. Game ON/OFF, Maintenance Mode & Round Timer
     Surface(
       shape = RoundedCornerShape(16.dp),
       color = VelvetCard,
@@ -224,13 +435,12 @@ fun AdminSettingsTab(
           )
           Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = "Game ON/OFF & Maintenance Controls",
+            text = "4. Game ON/OFF & Maintenance Controls",
             style = MaterialTheme.typography.titleSmall,
             color = GoldBright,
           )
         }
 
-        // Game ON / OFF row
         Row(
           modifier =
             Modifier.fillMaxWidth()
@@ -279,7 +489,6 @@ fun AdminSettingsTab(
           )
         }
 
-        // Maintenance Mode row
         Row(
           modifier =
             Modifier.fillMaxWidth()
@@ -382,7 +591,7 @@ fun AdminSettingsTab(
       }
     }
 
-    // 2.5 Live Scrolling Announcement / Notice Banner Control
+    // 5. Live Scrolling Announcement / Notice Banner Control
     Surface(
       shape = RoundedCornerShape(16.dp),
       color = VelvetCard,
@@ -456,130 +665,6 @@ fun AdminSettingsTab(
           ) {
             Text("Clear Notice", color = MutedGoldText, fontWeight = FontWeight.Bold)
           }
-        }
-      }
-    }
-
-    // 3. APK Release Link Settings
-    Surface(
-      shape = RoundedCornerShape(16.dp),
-      color = VelvetCard,
-      modifier =
-        Modifier.fillMaxWidth()
-          .border(1.dp, RoyalGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
-    ) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(
-            imageVector = Icons.Filled.Download,
-            contentDescription = null,
-            tint = GoldBright,
-            modifier = Modifier.size(20.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "Latest User APK Download Link",
-            style = MaterialTheme.typography.titleSmall,
-            color = GoldBright,
-          )
-        }
-        OutlinedTextField(
-          value = apkUrlInput,
-          onValueChange = { if (it.length <= 512) apkUrlInput = it },
-          label = { Text("Latest APK URL (https://...)") },
-          singleLine = true,
-          colors = adminFieldColors(),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-          value = appVersionInput,
-          onValueChange = { if (it.length <= 32) appVersionInput = it },
-          label = { Text("App Version (e.g. v3.1)") },
-          singleLine = true,
-          colors = adminFieldColors(),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Button(
-          onClick = { onSaveAppRelease(apkUrlInput, appVersionInput) },
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor = EmeraldFelt,
-              contentColor = CreamText,
-            ),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().height(48.dp),
-        ) {
-          Text("Save APK Release Link", fontWeight = FontWeight.ExtraBold)
-        }
-      }
-    }
-
-    // 4. Update Admin Credentials
-    Surface(
-      shape = RoundedCornerShape(16.dp),
-      color = VelvetCard,
-      modifier =
-        Modifier.fillMaxWidth()
-          .border(1.dp, RoyalGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp)),
-    ) {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-      ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Icon(
-            imageVector = Icons.Filled.Key,
-            contentDescription = null,
-            tint = GoldBright,
-            modifier = Modifier.size(20.dp),
-          )
-          Spacer(modifier = Modifier.width(8.dp))
-          Text(
-            text = "Change Admin Login Credentials",
-            style = MaterialTheme.typography.titleSmall,
-            color = GoldBright,
-          )
-        }
-        OutlinedTextField(
-          value = newAdminId,
-          onValueChange = { if (it.length <= 64) newAdminId = it },
-          label = { Text("New Admin ID (2+ chars)") },
-          singleLine = true,
-          colors = adminFieldColors(),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-          value = newAdminPass,
-          onValueChange = { if (it.length <= 64) newAdminPass = it },
-          label = { Text("New Admin Password (4+ chars)") },
-          singleLine = true,
-          visualTransformation = PasswordVisualTransformation(),
-          colors = adminFieldColors(),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth(),
-        )
-        Button(
-          onClick = {
-            onUpdateAdminCreds(newAdminId, newAdminPass)
-            if (newAdminId.trim().length >= 2 && newAdminPass.length >= 4) {
-              newAdminPass = ""
-            }
-          },
-          colors =
-            ButtonDefaults.buttonColors(
-              containerColor = RoyalGold,
-              contentColor = RoyalVelvetBlack,
-            ),
-          shape = RoundedCornerShape(12.dp),
-          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().height(48.dp),
-        ) {
-          Text("Update Admin Login", fontWeight = FontWeight.ExtraBold)
         }
       }
     }

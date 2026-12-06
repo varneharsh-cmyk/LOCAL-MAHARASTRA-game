@@ -316,4 +316,23 @@ class AdminDomainRulesTest {
     assertEquals(3500L, summary.totalCollectedTodayCoins)
     assertEquals(2300L, summary.netProfitLossTodayCoins)
   }
+
+  @Test
+  fun validateUpiIdAndNormalizeUrls_acceptValidInputsAndRejectInvalid() {
+    assertEquals("merchant@okaxis", AdminDomainRules.validateUpiId("  merchant@okaxis  "))
+    assertEquals("", AdminDomainRules.validateUpiId("   "))
+    assertEquals(null, AdminDomainRules.validateUpiId("not-a-upi-id"))
+    assertEquals(null, AdminDomainRules.validateUpiId("bad upi@okicici"))
+
+    assertEquals(
+      "https://example.com/qr.png",
+      AdminDomainRules.normalizeWebOrApkUrl("example.com/qr.png", allowRelativeApk = false),
+    )
+    assertEquals(
+      "https://drive.usercontent.google.com/download?id=abc123&export=download&confirm=t",
+      AdminDomainRules.normalizeWebOrApkUrl("https://drive.google.com/file/d/abc123/view", allowRelativeApk = true),
+    )
+    assertEquals(null, AdminDomainRules.normalizeWebOrApkUrl("javascript:alert(1)", allowRelativeApk = false))
+    assertEquals(null, AdminDomainRules.normalizeWebOrApkUrl("https://bad host/qr.png", allowRelativeApk = false))
+  }
 }
