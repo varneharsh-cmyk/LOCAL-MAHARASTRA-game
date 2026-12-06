@@ -66,6 +66,9 @@ data class AdminUiState(
   val passwordResetPlayer: AdminPlayer? = null,
   val isResettingPassword: Boolean = false,
   val passwordResetError: String? = null,
+  val deleteConfirmPlayer: AdminPlayer? = null,
+  val isDeletingUser: Boolean = false,
+  val deleteUserError: String? = null,
 )
 
 class AdminViewModel(
@@ -582,6 +585,67 @@ class AdminViewModel(
     }
   }
 
+  fun requestDeletePlayer(player: AdminPlayer) {
+    _uiState.update {
+      it.copy(deleteConfirmPlayer = player, deleteUserError = null)
+    }
+  }
+
+  fun dismissDeletePlayerDialog() {
+    if (_uiState.value.isDeletingUser) return
+    _uiState.update {
+      it.copy(deleteConfirmPlayer = null, deleteUserError = null)
+    }
+  }
+
+  fun confirmDeletePlayer() {
+    val target = _uiState.value.deleteConfirmPlayer ?: return
+    if (_uiState.value.isDeletingUser) return
+    _uiState.update { it.copy(isDeletingUser = true, deleteUserError = null) }
+
+    viewModelScope.launch {
+      val state = _uiState.value
+      val remoteRes =
+        if (state.firebaseDbUrl.isNotBlank()) {
+          repository.deletePlayer(
+            dbUrl = state.firebaseDbUrl,
+            authToken = state.firebaseAuthToken,
+            playerId = target.id,
+            currentSessionId = target.currentSessionId,
+          )
+        } else {
+          Result.success(Unit)
+        }
+
+      remoteRes
+        .onSuccess {
+          val updatedPlayers = AdminDomainRules.removePlayerById(_uiState.value.players, target.id)
+          val updatedSessionBets =
+            if (target.currentSessionId.isNotBlank()) {
+              _uiState.value.sessionBets.filterNot { it.sessionId == target.currentSessionId }
+            } else {
+              _uiState.value.sessionBets
+            }
+          persistSnapshot(players = updatedPlayers, sessionBets = updatedSessionBets)
+          _uiState.update {
+            it.copy(
+              isDeletingUser = false,
+              deleteConfirmPlayer = null,
+              deleteUserError = null,
+            )
+          }
+          showNotice("User Deleted Successfully — '${target.username}' removed.")
+        }
+        .onFailure { err ->
+          val msg = "Failed to delete user: ${err.message ?: "Permission or network error"}"
+          _uiState.update {
+            it.copy(isDeletingUser = false, deleteUserError = msg)
+          }
+          showNotice(msg, isError = true)
+        }
+    }
+  }
+
   fun publishAnnouncement(rawText: String) {
     val clean = rawText.trim().take(240)
     if (clean.isEmpty()) {
@@ -814,6 +878,7 @@ class AdminViewModel(
     appRelease: AdminAppRelease = _uiState.value.appRelease,
     paymentInfo: AdminPaymentInfo = _uiState.value.paymentInfo,
     players: List<AdminPlayer> = _uiState.value.players,
+    sessionBets: List<AdminSessionBet> = _uiState.value.sessionBets,
   ) {
     val snapshot =
       AdminSnapshot(
@@ -822,7 +887,7 @@ class AdminViewModel(
         paymentInfo = paymentInfo,
         players = players,
         roundBets = _uiState.value.roundBets,
-        sessionBets = _uiState.value.sessionBets,
+        sessionBets = sessionBets,
         recentSpins = _uiState.value.recentSpins,
       )
     applySnapshot(snapshot)

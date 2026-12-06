@@ -335,4 +335,16 @@ class AdminDomainRulesTest {
     assertEquals(null, AdminDomainRules.normalizeWebOrApkUrl("javascript:alert(1)", allowRelativeApk = false))
     assertEquals(null, AdminDomainRules.normalizeWebOrApkUrl("https://bad host/qr.png", allowRelativeApk = false))
   }
+
+  @Test
+  fun removePlayerById_deletesOnlyMatchingUser() {
+    val players =
+      listOf(
+        com.example.admin.data.AdminPlayer(id = "rahul_99", username = "Rahul99"),
+        com.example.admin.data.AdminPlayer(id = "amit_01", username = "Amit01"),
+      )
+    val remaining = AdminDomainRules.removePlayerById(players, "rahul_99")
+    assertEquals(1, remaining.size)
+    assertEquals("amit_01", remaining.first().id)
+  }
 }

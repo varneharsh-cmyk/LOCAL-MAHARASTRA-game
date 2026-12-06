@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.LockReset
 import androidx.compose.material.icons.filled.Logout
@@ -96,6 +97,9 @@ fun AdminPlayersTab(
   passwordResetPlayer: AdminPlayer?,
   isResettingPassword: Boolean,
   passwordResetError: String?,
+  deleteConfirmPlayer: AdminPlayer?,
+  isDeletingUser: Boolean,
+  deleteUserError: String?,
   onSelectFilter: (PlayerStatusFilter) -> Unit,
   onSearchQueryChange: (String) -> Unit,
   onOpenCreateUserDialog: () -> Unit,
@@ -106,6 +110,9 @@ fun AdminPlayersTab(
   onDismissResetPassword: () -> Unit,
   onConfirmResetPassword: (playerId: String, newPassword: String) -> Unit,
   onForceLogoutUser: (playerId: String) -> Unit,
+  onRequestDeletePlayer: (AdminPlayer) -> Unit,
+  onDismissDeletePlayer: () -> Unit,
+  onConfirmDeletePlayer: () -> Unit,
   onDeposit: (playerId: String, amount: String) -> Unit,
   onWithdraw: (playerId: String, amount: String) -> Unit,
   onSettleToZero: (playerId: String) -> Unit,
@@ -144,6 +151,16 @@ fun AdminPlayersTab(
       errorMessage = passwordResetError,
       onDismiss = onDismissResetPassword,
       onSubmit = { newPass -> onConfirmResetPassword(passwordResetPlayer.id, newPass) },
+    )
+  }
+
+  if (deleteConfirmPlayer != null) {
+    DeleteUserConfirmationDialog(
+      player = deleteConfirmPlayer,
+      isBusy = isDeletingUser,
+      errorMessage = deleteUserError,
+      onDismiss = onDismissDeletePlayer,
+      onConfirm = onConfirmDeletePlayer,
     )
   }
 
@@ -773,6 +790,165 @@ fun AdminPlayersTab(
                   maxLines = 1,
                 )
               }
+            }
+
+            Button(
+              onClick = { onRequestDeletePlayer(player) },
+              colors =
+                ButtonDefaults.buttonColors(
+                  containerColor = CrimsonTile,
+                  contentColor = CreamText,
+                ),
+              shape = RoundedCornerShape(10.dp),
+              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+              modifier =
+                Modifier.fillMaxWidth()
+                  .minimumInteractiveComponentSize()
+                  .height(44.dp)
+                  .testTag("admin_delete_user_${player.id}"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Delete,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Delete",
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                maxLines = 1,
+              )
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun DeleteUserConfirmationDialog(
+  player: AdminPlayer,
+  isBusy: Boolean,
+  errorMessage: String?,
+  onDismiss: () -> Unit,
+  onConfirm: () -> Unit,
+) {
+  Dialog(onDismissRequest = { if (!isBusy) onDismiss() }) {
+    Surface(
+      shape = RoundedCornerShape(20.dp),
+      color = VelvetCard,
+      modifier =
+        Modifier.fillMaxWidth()
+          .border(1.5.dp, CrimsonBright, RoundedCornerShape(20.dp))
+          .testTag("admin_delete_user_dialog"),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Delete User",
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = CrimsonBright,
+          )
+          IconButton(
+            onClick = onDismiss,
+            enabled = !isBusy,
+            modifier = Modifier.minimumInteractiveComponentSize(),
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Close,
+              contentDescription = "Close dialog",
+              tint = MutedGoldText,
+            )
+          }
+        }
+
+        Text(
+          text = "Are you sure you want to delete this user?",
+          style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+          color = CreamText,
+        )
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(VelvetElevated)
+              .border(1.dp, SlateBorder, RoundedCornerShape(10.dp))
+              .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+          Text(
+            text =
+              "${player.name.ifBlank { player.username }} • User ID: ${player.userId.ifBlank { player.id }}\nLive Points: ${AdminDomainRules.formatRupees(player.liveBalance)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MutedGoldText,
+          )
+        }
+
+        if (!errorMessage.isNullOrBlank()) {
+          Box(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(CrimsonTileDark)
+                .border(1.dp, CrimsonBright, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+          ) {
+            Text(
+              text = errorMessage,
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+              color = CreamText,
+            )
+          }
+        }
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          OutlinedButton(
+            onClick = onDismiss,
+            enabled = !isBusy,
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.weight(1f)
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .testTag("admin_cancel_delete_user_button"),
+          ) {
+            Text("Cancel", color = CreamText, fontWeight = FontWeight.Bold)
+          }
+          Button(
+            onClick = onConfirm,
+            enabled = !isBusy,
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = CrimsonTile,
+                contentColor = CreamText,
+              ),
+            shape = RoundedCornerShape(12.dp),
+            modifier =
+              Modifier.weight(1.2f)
+                .minimumInteractiveComponentSize()
+                .height(48.dp)
+                .testTag("admin_confirm_delete_user_button"),
+          ) {
+            if (isBusy) {
+              CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = CreamText,
+                strokeWidth = 2.dp,
+              )
+            } else {
+              Icon(Icons.Filled.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Delete", fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }
           }
         }

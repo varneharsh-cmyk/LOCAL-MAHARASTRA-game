@@ -428,6 +428,9 @@ object AdminDomainRules {
     }
   }
 
+  fun removePlayerById(players: List<AdminPlayer>, playerId: String): List<AdminPlayer> =
+    players.filterNot { it.id == playerId }
+
   private val UPI_REGEX = Regex("^[a-zA-Z0-9._-]{2,64}@[a-zA-Z0-9.-]{2,32}$")
 
   fun validateUpiId(raw: String): String? {
@@ -700,6 +703,43 @@ class AdminRealtimeRepository(
           buildEndpoint(dbUrl, "players/$playerId", authToken),
           payload.toString(),
         )
+        Unit
+      }
+    }
+
+  suspend fun deletePlayer(
+    dbUrl: String,
+    authToken: String,
+    playerId: String,
+    currentSessionId: String,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank() || playerId.isBlank()) return@runCatching
+        httpRequest(
+          "DELETE",
+          buildEndpoint(dbUrl, "players/$playerId", authToken),
+          null,
+        )
+        runCatching {
+          httpRequest("DELETE", buildEndpoint(dbUrl, "users/$playerId", authToken), null)
+        }
+        runCatching {
+          httpRequest(
+            "DELETE",
+            buildEndpoint(dbUrl, "wallet_transactions/$playerId", authToken),
+            null,
+          )
+        }
+        if (currentSessionId.isNotBlank()) {
+          runCatching {
+            httpRequest(
+              "DELETE",
+              buildEndpoint(dbUrl, "active_session_bets/$currentSessionId", authToken),
+              null,
+            )
+          }
+        }
         Unit
       }
     }
