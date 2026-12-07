@@ -48,11 +48,19 @@
       ".read": true,
       ".write": true
     },
+    "liveBets": {
+      ".read": true,
+      ".write": true
+    },
     "active_session_bets": {
       ".read": true,
       ".write": true
     },
     "bet_history": {
+      ".read": true,
+      ".write": true
+    },
+    "betHistory": {
       ".read": true,
       ".write": true
     },

@@ -31,7 +31,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +38,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,10 +46,15 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.data.AdminAuthStore
 import com.example.data.CasinoFirestoreRepository
+import com.example.data.PlayerSession
+import com.example.data.PlayerSessionStore
 import com.example.model.RouletteRules
 import com.example.ui.components.AnnouncementTickerBanner
-import com.example.ui.components.CasinoTopHeader
 import com.example.ui.components.ChipSelectorSection
+import com.example.ui.components.CompactBettingPanel
+import com.example.ui.components.CompactLiveResultAndTimerCard
+import com.example.ui.components.CompactPlayerTopBar
+import com.example.ui.components.CompactResultAnnouncementPopup
 import com.example.ui.components.ConfettiOverlay
 import com.example.ui.components.InviteFriendsCard
 import com.example.ui.components.InviteShareDispatcher
@@ -60,12 +63,11 @@ import com.example.ui.components.MaintenanceModeOverlay
 import com.example.ui.components.MyHistoryTransactionsDialog
 import com.example.ui.components.NumberBettingBoard
 import com.example.ui.components.PayoutCalculatorAndSpinFooter
+import com.example.ui.components.PlayerSettingsModalDialog
 import com.example.ui.components.ReconnectStatusBanner
 import com.example.ui.components.RouletteWheelSection
-import com.example.ui.components.StickyApkDownloadBanner
 import com.example.ui.components.TopLast10ResultsStrip
 import com.example.ui.components.WalletAndHistorySection
-import com.example.ui.components.triggerAntiCacheApkDownload
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.EmeraldFeltDark
 import com.example.ui.theme.RoyalGold
@@ -78,15 +80,15 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 @Composable
 fun LocalMaharashtraScreen(
-  currentUserId: String,
+  playerSession: PlayerSession,
+  sessionStore: PlayerSessionStore,
+  onSessionInvalidated: (String?) -> Unit,
 ) {
   val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val credentialManager = remember(context) { CredentialManager.create(context) }
 
   val viewModel: RouletteViewModel =
     viewModel(
-      key = currentUserId,
+      key = "${playerSession.playerId}_${playerSession.sessionId}",
       factory =
         viewModelFactory {
           initializer {
@@ -98,8 +100,17 @@ fun LocalMaharashtraScreen(
             val db = FirebaseFirestore.getInstance(databaseId)
             RouletteViewModel(
               repository = CasinoFirestoreRepository(db),
-              currentUserId = currentUserId,
+              currentUserId = playerSession.playerId,
               adminAuthRepository = AdminAuthStore(app.applicationContext),
+              playerSessionStore = sessionStore,
+              initialPlayerName = playerSession.username,
+              initialSessionId = playerSession.sessionId,
+              initialLoginTimestampMs = playerSession.loginTimestampMs,
+              initialLiveBalance = playerSession.initialBalance,
+              initialTotalAdded = playerSession.initialAdded,
+              initialTotalWithdrawn = playerSession.initialWithdrawn,
+              initialReferralCode = playerSession.referralCode,
+              onSessionInvalidated = onSessionInvalidated,
             )
           }
         },
@@ -108,6 +119,8 @@ fun LocalMaharashtraScreen(
   val state by viewModel.uiState.collectAsStateWithLifecycle()
   val snackbarHostState = remember { SnackbarHostState() }
   var showMyHistoryDialog by remember { mutableStateOf(false) }
+  var showSettingsDialog by remember { mutableStateOf(false) }
+  var dismissedResultSpinId by remember { mutableStateOf<Long?>(null) }
 
   val connectivityMonitor = remember(context) { NetworkConnectivityMonitor(context) }
   val isOnline by connectivityMonitor.isOnline.collectAsStateWithLifecycle()
@@ -154,10 +167,10 @@ fun LocalMaharashtraScreen(
   val winningHighlight = if (!state.isSpinning) state.lastOutcome?.winningNumber else null
   val handleSignOut: () -> Unit = {
     viewModel.logoutActivePlayerSession()
-    signOutUser(credentialManager = credentialManager, scope = scope)
+    onSessionInvalidated(null)
   }
 
-  Box(
+  BoxWithConstraints(
     modifier =
       Modifier.fillMaxSize()
         .background(
@@ -166,34 +179,11 @@ fun LocalMaharashtraScreen(
           )
         )
   ) {
+    val isWideScreen = maxWidth >= 760.dp
+
     Scaffold(
       containerColor = Color.Transparent,
       contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-      topBar = {
-        Box(
-          modifier =
-            Modifier.fillMaxWidth()
-              .windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-              )
-              .padding(horizontal = 12.dp, vertical = 6.dp),
-          contentAlignment = Alignment.Center,
-        ) {
-          StickyApkDownloadBanner(
-            appRelease = state.appRelease,
-            strings = state.strings,
-            onDownloadClick = {
-              triggerAntiCacheApkDownload(
-                context = context,
-                appRelease = state.appRelease,
-                strings = state.strings,
-                onFeedback = viewModel::notifyApkStatus,
-              )
-            },
-            modifier = Modifier.widthIn(max = 1140.dp),
-          )
-        }
-      },
       snackbarHost = {
         SnackbarHost(hostState = snackbarHostState) { data ->
           Snackbar(
@@ -216,16 +206,20 @@ fun LocalMaharashtraScreen(
           isInsufficientBalance = state.isInsufficientBalance,
           insufficientBalanceMessage = state.insufficientBalanceMessage,
           strings = state.strings,
+          isConfirmed = state.isCurrentRoundBetConfirmed,
+          compactMode = !isWideScreen,
+          onConfirmBet = viewModel::confirmCurrentBets,
         )
       },
     ) { innerPadding ->
-      BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().padding(innerPadding),
-        contentAlignment = Alignment.TopCenter,
-      ) {
-        val isWideScreen = maxWidth >= 760.dp
-
-        if (isWideScreen) {
+      if (isWideScreen) {
+        Box(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(innerPadding)
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+          contentAlignment = Alignment.TopCenter,
+        ) {
           Row(
             modifier =
               Modifier.fillMaxSize()
@@ -240,13 +234,11 @@ fun LocalMaharashtraScreen(
                   .verticalScroll(rememberScrollState()),
               verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-              CasinoTopHeader(
-                language = state.language,
-                isMuted = state.isMuted,
+              CompactPlayerTopBar(
+                walletBalance = state.walletBalance,
+                liveBalance = state.cloudWalletBalance,
                 strings = state.strings,
-                onSelectLanguage = viewModel::setLanguage,
-                onToggleMute = viewModel::toggleMute,
-                onSignOut = handleSignOut,
+                onOpenSettings = { showSettingsDialog = true },
               )
               ReconnectStatusBanner(
                 isOffline = state.isOffline,
@@ -278,7 +270,7 @@ fun LocalMaharashtraScreen(
                 liveBalance = state.cloudWalletBalance,
                 totalAddedBalance = state.totalAddedWalletBalance,
                 totalWithdrawn = state.totalWithdrawnWalletBalance,
-                activePlayerName = state.activePlayer?.username,
+                activePlayerName = state.effectivePlayerName,
                 history = state.history,
                 pastResultsStats = state.pastResultsStats,
                 currentRoundNumber = state.currentRoundNumber,
@@ -395,172 +387,104 @@ fun LocalMaharashtraScreen(
               Spacer(modifier = Modifier.height(8.dp))
             }
           }
-        } else {
-          Column(
-            modifier =
-              Modifier.fillMaxWidth()
-                .widthIn(max = 600.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-          ) {
-            CasinoTopHeader(
-              language = state.language,
-              isMuted = state.isMuted,
-              strings = state.strings,
-              onSelectLanguage = viewModel::setLanguage,
-              onToggleMute = viewModel::toggleMute,
-              onSignOut = handleSignOut,
-            )
+        }
+      } else {
+        // Single-Viewport Portrait Mobile Layout (100vh / Zero Vertical Scroll Required)
+        Column(
+          modifier =
+            Modifier.fillMaxSize()
+              .padding(innerPadding)
+              .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+              .padding(horizontal = 8.dp, vertical = 4.dp),
+          verticalArrangement = Arrangement.spacedBy(5.dp),
+          horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+          ReconnectStatusBanner(
+            isOffline = state.isOffline,
+            strings = state.strings,
+            onRetrySync = { viewModel.refreshLiveSyncNow(showRestoredToast = true) },
+          )
 
-            ReconnectStatusBanner(
-              isOffline = state.isOffline,
-              strings = state.strings,
-              onRetrySync = { viewModel.refreshLiveSyncNow(showRestoredToast = true) },
-            )
+          AnnouncementTickerBanner(
+            announcementText = state.announcementText,
+            strings = state.strings,
+          )
 
-            AnnouncementTickerBanner(
-              announcementText = state.announcementText,
-              strings = state.strings,
-            )
+          // 1. Slim Top Bar (Wallet Balance Left + Settings ⚙️ Right)
+          CompactPlayerTopBar(
+            walletBalance = state.walletBalance,
+            liveBalance = state.cloudWalletBalance,
+            strings = state.strings,
+            onOpenSettings = { showSettingsDialog = true },
+            modifier = Modifier.widthIn(max = 540.dp),
+          )
 
-            TopLast10ResultsStrip(
-              history = state.history,
-              strings = state.strings,
-            )
+          // 3. Upper-Middle Section: Live Wheel / Result & 30s Countdown Timer
+          CompactLiveResultAndTimerCard(
+            currentRoundNumber = state.currentRoundNumber,
+            roundSecondsRemaining = state.roundSecondsRemaining,
+            roundDurationSeconds = roundDurationSeconds,
+            resultHoldSecondsRemaining = state.resultHoldSecondsRemaining,
+            pendingWinningNumber = state.pendingWinningNumber,
+            isSpinning = state.isSpinning,
+            isLast5SecondsLocked = state.isLast5SecondsLocked,
+            lastOutcome = state.lastOutcome,
+            history = state.history,
+            strings = state.strings,
+            onPocketTick = viewModel::onWheelPocketTick,
+            onSpinFinished = viewModel::completeSpin,
+            modifier = Modifier.widthIn(max = 540.dp),
+          )
 
-            LiveRoundCountdownBanner(
-              currentRoundNumber = state.currentRoundNumber,
-              roundSecondsRemaining = state.roundSecondsRemaining,
-              roundDurationSeconds = roundDurationSeconds,
-              resultHoldSecondsRemaining = state.resultHoldSecondsRemaining,
-              isSpinning = state.isSpinning,
-              isLast5SecondsLocked = state.isLast5SecondsLocked,
-              isLockedOverride = state.isLockedOverrideActive,
-              forcedWinningNumber = state.liveRoundSettings?.forcedWinningNumber,
-              lastWinningNumber = state.lastOutcome?.winningNumber,
-              strings = state.strings,
-            )
-
-            WalletAndHistorySection(
-              walletBalance = state.walletBalance,
-              liveBalance = state.cloudWalletBalance,
-              totalAddedBalance = state.totalAddedWalletBalance,
-              totalWithdrawn = state.totalWithdrawnWalletBalance,
-              activePlayerName = state.activePlayer?.username,
-              history = state.history,
-              pastResultsStats = state.pastResultsStats,
-              currentRoundNumber = state.currentRoundNumber,
-              roundSecondsRemaining = state.roundSecondsRemaining,
-              isLockedOverride = state.isLockedOverrideActive,
-              forcedWinningNumber = state.liveRoundSettings?.forcedWinningNumber,
-              strings = state.strings,
-              onOpenHistory = { showMyHistoryDialog = true },
-            )
-
-            RouletteWheelSection(
-              pendingWinningNumber = state.pendingWinningNumber,
-              isSpinning = state.isSpinning,
-              lastOutcome = state.lastOutcome,
-              strings = state.strings,
-              onPocketTick = viewModel::onWheelPocketTick,
-              onSpinFinished = viewModel::completeSpin,
-            )
-
-            ChipSelectorSection(
-              selectedChip = state.selectedChip,
-              customChipInput = state.customChipInput,
-              isBettingLocked = state.isBettingLocked,
-              strings = state.strings,
-              onSelectChip = viewModel::selectChip,
-              onCustomInputChanged = viewModel::onCustomChipInputChanged,
-              onApplyCustomChip = viewModel::applyCustomChip,
-            )
-
-            NumberBettingBoard(
-              numberBets = state.numberBets,
-              evenBet = state.evenBet,
-              oddBet = state.oddBet,
-              redBet = state.redBet,
-              blackBet = state.blackBet,
-              rangeBets = state.rangeBets,
-              winningNumberHighlight = winningHighlight,
-              canUndo = state.betStack.isNotEmpty(),
-              hasAnyBet = state.totalBet > 0L,
-              canRepeatLastBet = state.lastCompletedBetSnapshot?.isNotEmpty == true,
-              isBettingLocked = state.isBettingLocked,
-              strings = state.strings,
-              onPlaceNumberBet = viewModel::placeNumberBet,
-              onPlaceEvenBet = viewModel::placeEvenBet,
-              onPlaceOddBet = viewModel::placeOddBet,
-              onPlaceRedBet = viewModel::placeRedBet,
-              onPlaceBlackBet = viewModel::placeBlackBet,
-              onPlaceRangeBet = viewModel::placeRangeBet,
-              onUndo = viewModel::undoLastBet,
-              onClearBets = viewModel::clearAllBets,
-              onRepeatLastBet = viewModel::repeatLastBet,
-            )
-
-            InviteFriendsCard(
-              payload = state.inviteSharePayload,
-              strings = state.strings,
-              isRefreshing = state.isInviteRefreshing,
-              onRefreshClick = { viewModel.refreshInviteDetails(silent = false) },
-              onShareWhatsApp = {
-                InviteShareDispatcher.shareOnWhatsApp(
-                  context = context,
-                  payload = state.inviteSharePayload,
-                  chooserTitle = state.strings.shareChooserTitle,
-                  onFeedback = viewModel::notifyApkStatus,
-                )
-              },
-              onShareTelegram = {
-                InviteShareDispatcher.shareOnTelegram(
-                  context = context,
-                  payload = state.inviteSharePayload,
-                  chooserTitle = state.strings.shareChooserTitle,
-                  onFeedback = viewModel::notifyApkStatus,
-                )
-              },
-              onShareFacebook = {
-                InviteShareDispatcher.shareOnFacebook(
-                  context = context,
-                  payload = state.inviteSharePayload,
-                  chooserTitle = state.strings.shareChooserTitle,
-                  onFeedback = viewModel::notifyApkStatus,
-                )
-              },
-              onShareInstagram = {
-                InviteShareDispatcher.shareOnInstagram(
-                  context = context,
-                  payload = state.inviteSharePayload,
-                  instagramToastMessage = state.strings.instagramCopiedToast,
-                  chooserTitle = state.strings.shareChooserTitle,
-                  onFeedback = viewModel::notifyApkStatus,
-                )
-              },
-              onCopyLink = {
-                InviteShareDispatcher.copyInviteLinkAndMessage(
-                  context = context,
-                  payload = state.inviteSharePayload,
-                  copiedMessage = state.strings.inviteCopiedToast,
-                  onFeedback = viewModel::notifyApkStatus,
-                )
-              },
-              onSystemShare = {
-                InviteShareDispatcher.openSystemShareChooser(
-                  context = context,
-                  message = state.inviteSharePayload.message,
-                  chooserTitle = state.strings.shareChooserTitle,
-                  onFeedback = viewModel::notifyApkStatus,
-                )
-              },
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-          }
+          // 4. Lower-Middle Section: Compact Betting Panel (Chips + 0 + 6x6 Grid + Outside Bets)
+          CompactBettingPanel(
+            selectedChip = state.selectedChip,
+            customChipInput = state.customChipInput,
+            numberBets = state.numberBets,
+            evenBet = state.evenBet,
+            oddBet = state.oddBet,
+            redBet = state.redBet,
+            blackBet = state.blackBet,
+            rangeBets = state.rangeBets,
+            winningNumberHighlight = winningHighlight,
+            canUndo = state.betStack.isNotEmpty(),
+            hasAnyBet = state.totalBet > 0L,
+            canRepeatLastBet = state.lastCompletedBetSnapshot?.isNotEmpty == true,
+            isBettingLocked = state.isBettingLocked,
+            strings = state.strings,
+            onSelectChip = viewModel::selectChip,
+            onCustomInputChanged = viewModel::onCustomChipInputChanged,
+            onApplyCustomChip = viewModel::applyCustomChip,
+            onPlaceNumberBet = viewModel::placeNumberBet,
+            onPlaceEvenBet = viewModel::placeEvenBet,
+            onPlaceOddBet = viewModel::placeOddBet,
+            onPlaceRedBet = viewModel::placeRedBet,
+            onPlaceBlackBet = viewModel::placeBlackBet,
+            onPlaceRangeBet = viewModel::placeRangeBet,
+            onUndo = viewModel::undoLastBet,
+            onClearBets = viewModel::clearAllBets,
+            onRepeatLastBet = viewModel::repeatLastBet,
+            modifier = Modifier.weight(1f).widthIn(max = 540.dp),
+          )
         }
       }
+    }
+
+    if (!isWideScreen) {
+      val latestSpinId = state.lastOutcome?.spinId
+      val showResultPopup =
+        state.resultHoldSecondsRemaining > 0 &&
+          !state.isSpinning &&
+          state.lastOutcome != null &&
+          latestSpinId != null &&
+          dismissedResultSpinId != latestSpinId
+      CompactResultAnnouncementPopup(
+        visible = showResultPopup,
+        roundNumber = state.currentRoundNumber,
+        outcome = state.lastOutcome,
+        strings = state.strings,
+        onDismiss = { dismissedResultSpinId = latestSpinId },
+      )
     }
 
     ConfettiOverlay(burstId = state.confettiBurstId)
@@ -569,6 +493,40 @@ fun LocalMaharashtraScreen(
       MaintenanceModeOverlay(
         customMessage = state.liveRoundSettings?.maintenanceMessage.orEmpty(),
         strings = state.strings,
+      )
+    }
+
+    if (showSettingsDialog) {
+      PlayerSettingsModalDialog(
+        playerName = state.effectivePlayerName,
+        liveBalance = state.cloudWalletBalance,
+        totalAddedBalance = state.totalAddedWalletBalance,
+        totalWithdrawn = state.totalWithdrawnWalletBalance,
+        language = state.language,
+        isMuted = state.isMuted,
+        invitePayload = state.inviteSharePayload,
+        strings = state.strings,
+        onSelectLanguage = viewModel::setLanguage,
+        onToggleMute = viewModel::toggleMute,
+        onOpenHistory = { showMyHistoryDialog = true },
+        onCopyReferralLink = {
+          InviteShareDispatcher.copyInviteLinkAndMessage(
+            context = context,
+            payload = state.inviteSharePayload,
+            copiedMessage = state.strings.inviteCopiedToast,
+            onFeedback = viewModel::notifyApkStatus,
+          )
+        },
+        onShareReferral = {
+          InviteShareDispatcher.openSystemShareChooser(
+            context = context,
+            message = state.inviteSharePayload.message,
+            chooserTitle = state.strings.shareChooserTitle,
+            onFeedback = viewModel::notifyApkStatus,
+          )
+        },
+        onLogout = handleSignOut,
+        onDismiss = { showSettingsDialog = false },
       )
     }
 

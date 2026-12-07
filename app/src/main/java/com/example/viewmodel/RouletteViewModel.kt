@@ -7,31 +7,40 @@ import com.example.audio.CasinoSoundEngine
 import com.example.data.AdminAuthRepository
 import com.example.data.CasinoFirestoreRepository
 import com.example.data.LiveRoundSettings
+import com.example.data.PlayerAuthRules
+import com.example.data.PlayerSessionStore
+import com.example.data.SpinRecord
 import com.example.model.ApkReleaseHelper
 import com.example.model.AppLanguage
 import com.example.model.AppReleaseInfo
 import com.example.model.BetValidationRejection
 import com.example.model.LastRoundBetSnapshot
+import com.example.model.PendingRtdbWrite
 import com.example.model.RangeGroup
 import com.example.model.ReferralInviteHelper
 import com.example.model.RouletteRules
+import com.example.model.SelfHealingPolicy
 import com.example.model.SessionBetRecord
 import com.example.model.SessionBetStatus
 import com.example.model.WalletTransactionRecord
 import com.example.model.WalletTxType
+import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
-import java.util.Date
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import java.util.Date
 import java.util.Locale
-import org.json.JSONArray
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,19 +49,49 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 class RouletteViewModel(
   private val repository: CasinoFirestoreRepository,
   private val currentUserId: String,
   private val adminAuthRepository: AdminAuthRepository? = null,
+  private val playerSessionStore: PlayerSessionStore? = null,
+  initialPlayerName: String = currentUserId,
+  initialSessionId: String = "",
+  initialLoginTimestampMs: Long = 0L,
+  initialLiveBalance: Long? = null,
+  initialTotalAdded: Long? = null,
+  initialTotalWithdrawn: Long? = null,
+  initialReferralCode: String = "",
+  private val onSessionInvalidated: (String?) -> Unit = {},
 ) : ViewModel() {
 
   private val soundEngine = CasinoSoundEngine()
   private val random = SecureRandom()
+  private val hasFirestoreAuth: Boolean
+    get() = runCatching { Firebase.auth.currentUser != null }.getOrElse { false }
 
-  private val _uiState = MutableStateFlow(RouletteUiState(currentUserId = currentUserId))
+  private val _uiState =
+    MutableStateFlow(
+      RouletteUiState(
+        currentUserId = currentUserId,
+        activePlayerId = currentUserId.takeIf { it.isNotBlank() },
+        activePlayerName = initialPlayerName.ifBlank { currentUserId },
+        currentSessionId = initialSessionId,
+        loginTimestampMs = initialLoginTimestampMs,
+        rtdbSyncedLiveBalance = initialLiveBalance,
+        rtdbSyncedTotalAdded = initialTotalAdded,
+        rtdbSyncedTotalWithdrawn = initialTotalWithdrawn,
+        backendReferralCode = initialReferralCode.takeIf { it.isNotBlank() },
+        isCloudSyncing = false,
+      )
+    )
   val uiState: StateFlow<RouletteUiState> = _uiState.asStateFlow()
 
   private var activeSpinBetTotal: Long = 0L
@@ -64,7 +103,7 @@ class RouletteViewModel(
   private var activeSpinRangeBets: Map<RangeGroup, Long> = emptyMap()
   private var activeSpinBaseBalance: Long = 0L
   private var activeSpinPlayerId: String? = null
-  private var activeSpinPlayerName: String = "Main Wallet"
+  private var activeSpinPlayerName: String = initialPlayerName.ifBlank { currentUserId.ifBlank { "Player" } }
   private var activeSpinRoundNumber: Long = 1L
   private var activeSpinSessionId: String = ""
 
@@ -74,39 +113,94 @@ class RouletteViewModel(
   private var spinStartedAtMs: Long = 0L
   private var rtdbPreselectedWinner: Pair<Long, Int>? = null
   private var lastBetTapMonotonicMs: Long = 0L
-  private var betSyncJob: kotlinx.coroutines.Job? = null
-  private var sessionBetSyncJob: kotlinx.coroutines.Job? = null
+  private var betSyncJob: Job? = null
+  private var sessionBetSyncJob: Job? = null
+  private var liveBetSyncJob: Job? = null
+  private var reconnectJob: Job? = null
   private val currentRoundPlacedAtTimes = mutableMapOf<String, Long>()
+  private val activeLiveBetKeysByRound = mutableMapOf<Long, MutableSet<String>>()
+  private val pendingRtdbQueue = mutableListOf<PendingRtdbWrite>()
+  private val queueMutex = Mutex()
+  private val busyFlagStartedAtMs = mutableMapOf<String, Long>()
 
-  init {
-    viewModelScope.launch {
-      repository.ensureUserProfileExists(currentUserId).onFailure { error ->
-        Log.w(TAG, "Profile initialization failed", error)
-        showToast(error.localizedMessage ?: "Failed to sync cloud wallet")
-      }
-      repository.ensureLiveRoundSettingsExists(currentUserId).onFailure { error ->
-        Log.w(TAG, "Live round initialization failed", error)
-      }
-      repository.ensureAppReleaseSettingsExists(currentUserId).onFailure { error ->
-        Log.w(TAG, "App release initialization failed", error)
+  @Volatile private var serverTimeOffsetMs: Long = 0L
+  @Volatile private var lastCountdownHeartbeatMs: Long = System.currentTimeMillis()
+  @Volatile private var lastRtdbSyncSuccessMs: Long = System.currentTimeMillis()
+  @Volatile private var reconnectAttempt: Int = 0
+
+  private val selfHealingExceptionHandler =
+    CoroutineExceptionHandler { _, throwable ->
+      if (throwable is CancellationException) return@CoroutineExceptionHandler
+      Log.w(TAG, "Self-healing caught background error; recovering cleanly", throwable)
+      spinStartedAtMs = 0L
+      _uiState.update { cur ->
+        cur.copy(
+          isSpinning = false,
+          isCloudSyncing = false,
+          isGameSettingsBusy = false,
+          isMonitorBusy = false,
+          isApkSettingsBusy = false,
+          isInviteRefreshing = false,
+        )
       }
     }
 
-    observeUserAndLedgerStreams()
-    observeLiveRoundStreams()
+  private fun safeLaunch(
+    context: CoroutineContext = EmptyCoroutineContext,
+    block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit,
+  ): Job = viewModelScope.launch(context + selfHealingExceptionHandler, block = block)
+
+  private fun getServerNowMs(): Long = System.currentTimeMillis() + serverTimeOffsetMs
+
+  init {
+    if (hasFirestoreAuth) {
+      safeLaunch {
+        repository.ensureUserProfileExists(currentUserId).onFailure { error ->
+          Log.w(TAG, "Profile initialization failed", error)
+          showToast(error.localizedMessage ?: "Failed to sync cloud wallet")
+        }
+        repository.ensureLiveRoundSettingsExists(currentUserId).onFailure { error ->
+          Log.w(TAG, "Live round initialization failed", error)
+        }
+        repository.ensureAppReleaseSettingsExists(currentUserId).onFailure { error ->
+          Log.w(TAG, "App release initialization failed", error)
+        }
+      }
+      observeUserAndLedgerStreams()
+      observeLiveRoundStreams()
+    } else {
+      observeLocalPlayerPrefs()
+    }
+
     observeAdminSessionStream()
     observeAppReleaseStreams()
     refreshInviteDetails(silent = true)
     startRoundCountdownTicker()
+    startSpinAndTimerWatchdogLoop()
+    startSelfHealingHealthCheckLoop()
     startLiveStatusEvaluatorLoop()
     startActivePlayerHeartbeatLoop()
     startRtdbControlSyncLoop()
   }
 
+  private fun observeLocalPlayerPrefs() {
+    val store = playerSessionStore ?: return
+    safeLaunch {
+      store.preferencesFlow.collect { prefs ->
+        val lang = AppLanguage.fromCode(prefs.languageCode)
+        soundEngine.isMuted = prefs.muted
+        _uiState.update { state ->
+          state.copy(language = lang, isMuted = prefs.muted)
+        }
+      }
+    }
+  }
+
   private fun startRtdbControlSyncLoop() {
-    viewModelScope.launch {
+    safeLaunch {
       while (isActive) {
-        syncRtdbControlsAndPlayerSecurity()
+        runCatching { syncRtdbControlsAndPlayerSecurity() }
+          .onFailure { Log.w(TAG, "RTDB control sync recovered", it) }
         delay(4_500L)
       }
     }
@@ -116,13 +210,26 @@ class RouletteViewModel(
     val prevOffline = _uiState.value.isOffline
     if (prevOffline == !isOnline) return
     _uiState.update { it.copy(isOffline = !isOnline) }
-    if (isOnline && prevOffline) {
-      refreshLiveSyncNow(showRestoredToast = true)
+    if (isOnline) {
+      reconnectAttempt = 0
+      reconnectJob?.cancel()
+      reconnectJob = null
+      safeLaunch(Dispatchers.IO) {
+        syncServerTimestampProbe()
+        flushPendingRtdbQueue()
+      }
+      if (prevOffline) {
+        refreshLiveSyncNow(showRestoredToast = true)
+      }
+    } else {
+      scheduleRtdbReconnectBackoff()
     }
   }
 
   fun refreshLiveSyncNow(showRestoredToast: Boolean = false) {
-    viewModelScope.launch {
+    safeLaunch {
+      syncServerTimestampProbe()
+      flushPendingRtdbQueue()
       syncRtdbControlsAndPlayerSecurity()
       refreshInviteDetails(silent = true)
       if (showRestoredToast) {
@@ -131,12 +238,131 @@ class RouletteViewModel(
     }
   }
 
+  private suspend fun syncServerTimestampProbe() {
+    if (_uiState.value.isOffline) return
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val safeId = sanitizeRtdbKey(_uiState.value.effectivePlayerId.ifBlank { "anon" })
+        val url = "${ReferralInviteHelper.RTDB_BASE_URL}/healthProbes/$safeId.json"
+        httpWriteJsonStrict("PUT", url, """{"ts":{".sv":"timestamp"}}""")
+        val raw = httpGetJson(url)
+        if (raw.trim().startsWith("{")) {
+          val srv = JSONObject(raw).optLong("ts", 0L)
+          if (srv > 0L) {
+            serverTimeOffsetMs = srv - System.currentTimeMillis()
+          }
+        }
+      }
+    }
+  }
+
+  private suspend fun httpWriteJsonQueued(
+    method: String,
+    urlString: String,
+    jsonBody: String? = null,
+  ) {
+    if (_uiState.value.isOffline) {
+      enqueuePendingRtdbWrite(method, urlString, jsonBody)
+      scheduleRtdbReconnectBackoff()
+      return
+    }
+    try {
+      httpWriteJsonStrict(method, urlString, jsonBody)
+      lastRtdbSyncSuccessMs = System.currentTimeMillis()
+    } catch (err: IOException) {
+      Log.w(TAG, "Queued RTDB write after transient failure ($method $urlString)", err)
+      enqueuePendingRtdbWrite(method, urlString, jsonBody)
+      scheduleRtdbReconnectBackoff()
+    } catch (err: Exception) {
+      Log.w(TAG, "Non-retriable RTDB write notice ($method $urlString)", err)
+    }
+  }
+
+  private suspend fun enqueuePendingRtdbWrite(
+    method: String,
+    urlString: String,
+    jsonBody: String?,
+  ) {
+    queueMutex.withLock {
+      val now = System.currentTimeMillis()
+      val write =
+        PendingRtdbWrite(
+          id = "${now}_${random.nextInt(10000)}",
+          method = method,
+          urlString = urlString,
+          jsonBody = jsonBody,
+          enqueuedAtMs = now,
+        )
+      SelfHealingPolicy.enqueueWriteDeduplicated(pendingRtdbQueue, write)
+    }
+  }
+
+  private suspend fun flushPendingRtdbQueue() {
+    if (_uiState.value.isOffline) return
+    val snapshotList =
+      queueMutex.withLock {
+        if (pendingRtdbQueue.isEmpty()) return
+        val copy = pendingRtdbQueue.toList()
+        pendingRtdbQueue.clear()
+        copy
+      }
+    val remaining = mutableListOf<PendingRtdbWrite>()
+    var stop = false
+    for (item in snapshotList) {
+      if (stop) {
+        remaining.add(item)
+        continue
+      }
+      try {
+        httpWriteJsonStrict(item.method, item.urlString, item.jsonBody)
+        lastRtdbSyncSuccessMs = System.currentTimeMillis()
+      } catch (_: IOException) {
+        remaining.add(item)
+        stop = true
+      } catch (_: Exception) {
+        // Non-IO error (e.g. rules mismatch) — drop so queue doesn't stall subsequent items
+      }
+    }
+    if (remaining.isNotEmpty()) {
+      queueMutex.withLock {
+        val merged = (remaining + pendingRtdbQueue).takeLast(SelfHealingPolicy.MAX_QUEUE_SIZE)
+        pendingRtdbQueue.clear()
+        pendingRtdbQueue.addAll(merged)
+      }
+      scheduleRtdbReconnectBackoff()
+    } else {
+      reconnectAttempt = 0
+    }
+  }
+
+  private fun scheduleRtdbReconnectBackoff() {
+    if (reconnectJob?.isActive == true) return
+    val delayMs = SelfHealingPolicy.computeBackoffDelayMs(reconnectAttempt)
+    reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(8)
+    reconnectJob =
+      safeLaunch(Dispatchers.IO) {
+        delay(delayMs)
+        reconnectJob = null
+        if (_uiState.value.isOffline) {
+          scheduleRtdbReconnectBackoff()
+          return@safeLaunch
+        }
+        syncServerTimestampProbe()
+        flushPendingRtdbQueue()
+        val hasMore = queueMutex.withLock { pendingRtdbQueue.isNotEmpty() }
+        if (hasMore && !_uiState.value.isOffline) {
+          scheduleRtdbReconnectBackoff()
+        }
+      }
+  }
+
   private suspend fun syncRtdbControlsAndPlayerSecurity() {
     val announcement = fetchRtdbAnnouncement()
     val rtdbControl = fetchRtdbGameAndSettingsControl()
     val rtdbHistory = fetchRtdbResultsHistory()
 
     if (rtdbControl != null) {
+      lastRtdbSyncSuccessMs = System.currentTimeMillis()
       val preWinner = rtdbControl.winningNumber
       val preWinnerRound = rtdbControl.winningRoundNumber
       if (preWinner != null && preWinner in 0..36 && preWinnerRound > 0L) {
@@ -193,8 +419,8 @@ class RouletteViewModel(
     }
 
     val snapshot = _uiState.value
-    val activePid = snapshot.activePlayerId
-    if (!activePid.isNullOrBlank()) {
+    val activePid = snapshot.effectivePlayerId
+    if (activePid.isNotBlank()) {
       val securityState = fetchRtdbPlayerSecurityState(activePid)
       if (securityState != null) {
         if (securityState.isBlocked) {
@@ -210,12 +436,8 @@ class RouletteViewModel(
           return
         }
       }
-    }
 
-    val effectivePid =
-      activePid?.takeIf { it.isNotBlank() } ?: snapshot.currentUserId.takeIf { it.isNotBlank() }
-    if (!effectivePid.isNullOrBlank()) {
-      val syncedBalances = fetchRtdbPlayerBalances(effectivePid)
+      val syncedBalances = fetchRtdbPlayerBalances(activePid)
       if (syncedBalances != null && !_uiState.value.isSpinning) {
         _uiState.update {
           it.copy(
@@ -225,16 +447,22 @@ class RouletteViewModel(
           )
         }
       }
-      val txs = fetchRtdbWalletTransactions(effectivePid)
+      val txs = fetchRtdbWalletTransactions(activePid)
       if (txs != null) {
         _uiState.update { it.copy(myTransactions = txs) }
+      }
+      if (!hasFirestoreAuth) {
+        val spins = fetchRtdbRecentSpins()
+        if (spins != null) {
+          _uiState.update { it.copy(recentSpins = spins) }
+        }
       }
     }
   }
 
   private fun forceLogoutDueToAdmin(blocked: Boolean) {
     val state = _uiState.value
-    val prevPid = state.activePlayerId ?: state.currentUserId
+    val prevPid = state.effectivePlayerId
     val prevSid = state.currentSessionId
     val prevBets = state.sessionBets
     currentRoundPlacedAtTimes.clear()
@@ -244,6 +472,7 @@ class RouletteViewModel(
     _uiState.update {
       it.copy(
         activePlayerId = null,
+        activePlayerName = "",
         rtdbSyncedLiveBalance = null,
         rtdbSyncedTotalAdded = null,
         rtdbSyncedTotalWithdrawn = null,
@@ -262,10 +491,12 @@ class RouletteViewModel(
         toastId = System.nanoTime(),
       )
     }
-    if (prevSid.isNotBlank()) {
-      viewModelScope.launch {
+    viewModelScope.launch {
+      if (prevSid.isNotBlank()) {
         archiveAndClearRtdbSession(prevPid, prevSid, prevBets)
       }
+      playerSessionStore?.clearSession(msg)
+      onSessionInvalidated(msg)
     }
     syncCurrentNumberBetsToCloud()
   }
@@ -283,9 +514,11 @@ class RouletteViewModel(
     viewModelScope.launch {
       while (isActive) {
         val snapshot = _uiState.value
-        val playerId = snapshot.activePlayerId
-        if (!playerId.isNullOrBlank()) {
-          repository.touchPlayerHeartbeat(currentUserId, playerId)
+        val playerId = snapshot.effectivePlayerId
+        if (playerId.isNotBlank()) {
+          if (hasFirestoreAuth) {
+            repository.touchPlayerHeartbeat(currentUserId, playerId)
+          }
           if (snapshot.currentSessionId.isNotBlank()) {
             pushRtdbPlayerSessionHeartbeat(playerId, snapshot.currentSessionId)
           }
@@ -326,24 +559,26 @@ class RouletteViewModel(
       }
     }
 
-    viewModelScope.launch {
-      repository
-        .observeAppReleaseSettings(currentUserId)
-        .catch { error ->
-          val rootError = unwrapFirestoreError(error)
-          Log.w(TAG, "Error observing app release settings", rootError)
-        }
-        .collect { settings ->
-          if (settings != null) {
-            val info =
-              AppReleaseInfo(
-                latestApkUrl = settings.latestApkUrl,
-                appVersion = ApkReleaseHelper.normalizeVersion(settings.appVersion),
-              )
-            _uiState.update { it.copy(appRelease = info) }
-            adminAuthRepository?.cacheAppRelease(info.latestApkUrl, info.appVersion)
+    if (hasFirestoreAuth) {
+      viewModelScope.launch {
+        repository
+          .observeAppReleaseSettings(currentUserId)
+          .catch { error ->
+            val rootError = unwrapFirestoreError(error)
+            Log.w(TAG, "Error observing app release settings", rootError)
           }
-        }
+          .collect { settings ->
+            if (settings != null) {
+              val info =
+                AppReleaseInfo(
+                  latestApkUrl = settings.latestApkUrl,
+                  appVersion = ApkReleaseHelper.normalizeVersion(settings.appVersion),
+                )
+              _uiState.update { it.copy(appRelease = info) }
+              adminAuthRepository?.cacheAppRelease(info.latestApkUrl, info.appVersion)
+            }
+          }
+      }
     }
   }
 
@@ -457,67 +692,172 @@ class RouletteViewModel(
   }
 
   private fun startRoundCountdownTicker() {
-    viewModelScope.launch {
+    safeLaunch {
       while (isActive) {
-        val state = _uiState.value
-        val settings = state.liveRoundSettings
-        val durationSec =
-          (settings?.roundDurationSeconds ?: RouletteRules.DEFAULT_ROUND_DURATION_SECONDS)
-            .coerceIn(10, 300)
+        runCatching {
+          lastCountdownHeartbeatMs = System.currentTimeMillis()
+          val state = _uiState.value
+          val settings = state.liveRoundSettings
+          val durationSec =
+            (settings?.roundDurationSeconds ?: RouletteRules.DEFAULT_ROUND_DURATION_SECONDS)
+              .coerceIn(10, 300)
 
-        if (state.isMaintenanceActive) {
-          delay(1000L)
-          continue
-        }
-
-        // Safety watchdog: ensure the 24/7 loop never stays stuck if UI composition pauses during spin
-        if (state.isSpinning && spinStartedAtMs > 0L && (System.currentTimeMillis() - spinStartedAtMs) >= 8_500L) {
-          completeSpin(state.pendingWinningNumber ?: 0)
-          delay(1000L)
-          continue
-        }
-
-        if (state.resultHoldSecondsRemaining > 0 && !state.isSpinning) {
-          val nextHold = (state.resultHoldSecondsRemaining - 1).coerceAtLeast(0)
-          if (nextHold == 0) {
-            roundAnchorEpochMs = System.currentTimeMillis()
-            _uiState.update {
-              it.copy(
-                resultHoldSecondsRemaining = 0,
-                roundSecondsRemaining = durationSec,
-              )
-            }
-          } else {
-            _uiState.update { it.copy(resultHoldSecondsRemaining = nextHold) }
-          }
-        } else if (!state.isSpinning) {
-          val roundNum = (settings?.roundNumber ?: 1L).coerceAtLeast(1L)
-          val elapsedSec =
-            ((System.currentTimeMillis() - roundAnchorEpochMs) / 1000L).coerceAtLeast(0L)
-          val remaining = (durationSec - elapsedSec.toInt()).coerceIn(0, durationSec)
-
-          if (state.roundSecondsRemaining != remaining) {
-            val isUrgentCountdownTick =
-              remaining in 1..RouletteRules.BETTING_LOCK_THRESHOLD_SECONDS
-            if (isUrgentCountdownTick) {
-              soundEngine.playTimerTick()
-            }
-            _uiState.update {
-              it.copy(
-                roundSecondsRemaining = remaining,
-                hapticTickToken =
-                  if (isUrgentCountdownTick) System.nanoTime() else it.hapticTickToken,
-              )
-            }
+          if (state.isMaintenanceActive) {
+            return@runCatching
           }
 
-          if (remaining == 0 && lastExpiredRoundHandled != roundNum) {
-            lastExpiredRoundHandled = roundNum
-            triggerAutoRoundSpin()
+          // Watchdog check inside ticker too: ensure spin recovers <= 5s post-spin end
+          if (SelfHealingPolicy.isSpinWatchdogTriggered(state.isSpinning, spinStartedAtMs, System.currentTimeMillis())) {
+            val resolvedWinner =
+              state.pendingWinningNumber?.takeIf { it in 0..36 }
+                ?: RouletteRules.pickAutoWinningNumber(
+                  pendingNumberExposures = emptyMap(),
+                  forcedWinningNumber = null,
+                  randomIndex = { bound -> random.nextInt(bound) },
+                )
+            completeSpin(resolvedWinner)
+            return@runCatching
           }
+
+          if (state.resultHoldSecondsRemaining > 0 && !state.isSpinning) {
+            val nextHold = (state.resultHoldSecondsRemaining - 1).coerceAtLeast(0)
+            if (nextHold == 0) {
+              roundAnchorEpochMs = getServerNowMs()
+              _uiState.update {
+                it.copy(
+                  resultHoldSecondsRemaining = 0,
+                  roundSecondsRemaining = durationSec,
+                )
+              }
+            } else {
+              _uiState.update { it.copy(resultHoldSecondsRemaining = nextHold) }
+            }
+          } else if (!state.isSpinning) {
+            val roundNum = (settings?.roundNumber ?: 1L).coerceAtLeast(1L)
+            val elapsedSec =
+              ((getServerNowMs() - roundAnchorEpochMs) / 1000L).coerceAtLeast(0L)
+            val remaining = (durationSec - elapsedSec.toInt()).coerceIn(0, durationSec)
+
+            if (state.roundSecondsRemaining != remaining) {
+              val isUrgentCountdownTick =
+                remaining in 1..RouletteRules.BETTING_LOCK_THRESHOLD_SECONDS
+              if (isUrgentCountdownTick) {
+                soundEngine.playTimerTick()
+              }
+              _uiState.update {
+                it.copy(
+                  roundSecondsRemaining = remaining,
+                  hapticTickToken =
+                    if (isUrgentCountdownTick) System.nanoTime() else it.hapticTickToken,
+                )
+              }
+            }
+
+            if (remaining == 0 && lastExpiredRoundHandled != roundNum) {
+              lastExpiredRoundHandled = roundNum
+              triggerAutoRoundSpin()
+            }
+          }
+        }.onFailure { err ->
+          Log.w(TAG, "Countdown tick recovered cleanly", err)
         }
 
         delay(1000L)
+      }
+    }
+  }
+
+  private fun startSpinAndTimerWatchdogLoop() {
+    safeLaunch {
+      while (isActive) {
+        delay(1_000L)
+        runCatching {
+          val now = System.currentTimeMillis()
+          val state = _uiState.value
+          if (SelfHealingPolicy.isSpinWatchdogTriggered(state.isSpinning, spinStartedAtMs, now)) {
+            Log.w(TAG, "Watchdog: spin exceeded 5s post-spin limit; forcing server sync & result declaration.")
+            syncServerTimestampProbe()
+            val winner =
+              state.pendingWinningNumber?.takeIf { it in 0..36 }
+                ?: rtdbPreselectedWinner?.takeIf { it.first == state.currentRoundNumber }?.second
+                ?: RouletteRules.pickAutoWinningNumber(
+                  pendingNumberExposures = emptyMap(),
+                  forcedWinningNumber = null,
+                  randomIndex = { bound -> random.nextInt(bound) },
+                )
+            completeSpin(winner)
+          } else if (
+            SelfHealingPolicy.isCountdownStalled(
+              lastHeartbeatMs = lastCountdownHeartbeatMs,
+              nowMs = now,
+              isSpinning = state.isSpinning,
+              isMaintenanceActive = state.isMaintenanceActive,
+            )
+          ) {
+            Log.w(TAG, "Watchdog: countdown heartbeat stalled; syncing server timestamp & resetting timer.")
+            lastCountdownHeartbeatMs = now
+            syncServerTimestampProbe()
+            val settings = state.liveRoundSettings
+            val durationSec =
+              (settings?.roundDurationSeconds ?: RouletteRules.DEFAULT_ROUND_DURATION_SECONDS).coerceIn(10, 300)
+            val elapsedSec = ((getServerNowMs() - roundAnchorEpochMs) / 1000L).coerceAtLeast(0L)
+            val remaining = (durationSec - elapsedSec.toInt()).coerceIn(0, durationSec)
+            _uiState.update { it.copy(roundSecondsRemaining = remaining) }
+          }
+        }.onFailure { err ->
+          Log.w(TAG, "Watchdog cycle recovered", err)
+        }
+      }
+    }
+  }
+
+  private fun startSelfHealingHealthCheckLoop() {
+    safeLaunch {
+      while (isActive) {
+        delay(SelfHealingPolicy.HEALTH_CHECK_INTERVAL_MS)
+        runCatching {
+          val now = System.currentTimeMillis()
+          val cur = _uiState.value
+
+          // Track & auto-release stuck busy UI flags > 15s so buttons stay responsive
+          fun checkBusyFlag(key: String, isBusy: Boolean): Boolean {
+            if (!isBusy) {
+              busyFlagStartedAtMs.remove(key)
+              return false
+            }
+            val start = busyFlagStartedAtMs.getOrPut(key) { now }
+            return (now - start) >= 15_000L
+          }
+          val clearGameBusy = checkBusyFlag("gameSettings", cur.isGameSettingsBusy)
+          val clearMonitorBusy = checkBusyFlag("monitor", cur.isMonitorBusy)
+          val clearApkBusy = checkBusyFlag("apkSettings", cur.isApkSettingsBusy)
+          val clearInviteBusy = checkBusyFlag("invite", cur.isInviteRefreshing)
+          if (clearGameBusy || clearMonitorBusy || clearApkBusy || clearInviteBusy) {
+            _uiState.update {
+              it.copy(
+                isGameSettingsBusy = if (clearGameBusy) false else it.isGameSettingsBusy,
+                isMonitorBusy = if (clearMonitorBusy) false else it.isMonitorBusy,
+                isApkSettingsBusy = if (clearApkBusy) false else it.isApkSettingsBusy,
+                isInviteRefreshing = if (clearInviteBusy) false else it.isInviteRefreshing,
+              )
+            }
+          }
+
+          if (!cur.isSpinning && spinStartedAtMs > 0L) {
+            spinStartedAtMs = 0L
+          }
+
+          // Re-sync wallet, security & pending offline queue if online
+          if (!cur.isOffline) {
+            withContext(Dispatchers.IO) { flushPendingRtdbQueue() }
+            if ((now - lastRtdbSyncSuccessMs) >= 15_000L) {
+              syncServerTimestampProbe()
+              syncRtdbControlsAndPlayerSecurity()
+            }
+          }
+        }.onFailure { err ->
+          Log.w(TAG, "10s Health Check recovered cleanly", err)
+        }
       }
     }
   }
@@ -631,8 +971,8 @@ class RouletteViewModel(
         }
       }
       val activeSessId = ensureOrCreateLocalSessionId(current, nowMs)
-      val activePid = current.activePlayer?.id ?: current.currentUserId.ifBlank { "main_wallet" }
-      val activePname = current.activePlayer?.username ?: "Main Wallet"
+      val activePid = current.effectivePlayerId
+      val activePname = current.effectivePlayerName
       val roundNum = current.currentRoundNumber
       val pendingForRound =
         RouletteRules.buildPendingSessionBetsForRound(
@@ -664,6 +1004,7 @@ class RouletteViewModel(
         rangeBets = updatedRanges,
         betStack = current.betStack + BetEntry(target, stake),
         sessionBets = pendingForRound + pastRoundBets,
+        confirmedRoundNumber = 0L,
         hapticChipToken = System.nanoTime(),
         toastMessage = null,
       )
@@ -673,6 +1014,7 @@ class RouletteViewModel(
       syncCurrentNumberBetsToCloud()
     }
     syncActiveSessionBetsToRtdb()
+    syncLiveBetsToRtdb()
   }
 
   fun repeatLastBet() {
@@ -740,8 +1082,8 @@ class RouletteViewModel(
       }
 
       val activeSessId = ensureOrCreateLocalSessionId(current, nowMs)
-      val activePid = current.activePlayer?.id ?: current.currentUserId.ifBlank { "main_wallet" }
-      val activePname = current.activePlayer?.username ?: "Main Wallet"
+      val activePid = current.effectivePlayerId
+      val activePname = current.effectivePlayerName
       val roundNum = current.currentRoundNumber
       val pendingForRound =
         RouletteRules.buildPendingSessionBetsForRound(
@@ -773,6 +1115,7 @@ class RouletteViewModel(
         rangeBets = updatedRanges,
         betStack = current.betStack + addedEntries,
         sessionBets = pendingForRound + pastRoundBets,
+        confirmedRoundNumber = 0L,
         hapticChipToken = System.nanoTime(),
         toastMessage = current.strings.repeatedLastBetToast,
         toastId = System.nanoTime(),
@@ -783,6 +1126,7 @@ class RouletteViewModel(
       syncCurrentNumberBetsToCloud()
     }
     syncActiveSessionBetsToRtdb()
+    syncLiveBetsToRtdb()
   }
 
   fun undoLastBet() {
@@ -822,8 +1166,8 @@ class RouletteViewModel(
       }
       val roundNum = current.currentRoundNumber
       val activeSessId = current.currentSessionId
-      val activePid = current.activePlayer?.id ?: current.currentUserId.ifBlank { "main_wallet" }
-      val activePname = current.activePlayer?.username ?: "Main Wallet"
+      val activePid = current.effectivePlayerId
+      val activePname = current.effectivePlayerName
       val pendingForRound =
         RouletteRules.buildPendingSessionBetsForRound(
           sessionId = activeSessId,
@@ -852,6 +1196,7 @@ class RouletteViewModel(
         rangeBets = updatedRanges,
         betStack = current.betStack.dropLast(1),
         sessionBets = pendingForRound + pastRoundBets,
+        confirmedRoundNumber = 0L,
         toastMessage = null,
       )
     }
@@ -860,6 +1205,7 @@ class RouletteViewModel(
       syncCurrentNumberBetsToCloud()
     }
     syncActiveSessionBetsToRtdb()
+    syncLiveBetsToRtdb()
   }
 
   fun clearAllBets() {
@@ -883,6 +1229,7 @@ class RouletteViewModel(
         rangeBets = emptyMap(),
         betStack = emptyList(),
         sessionBets = remainingSessionBets,
+        confirmedRoundNumber = 0L,
         toastMessage = null,
       )
     }
@@ -890,17 +1237,53 @@ class RouletteViewModel(
       syncCurrentNumberBetsToCloud()
     }
     syncActiveSessionBetsToRtdb()
+    syncLiveBetsToRtdb()
+  }
+
+  fun confirmCurrentBets() {
+    val state = _uiState.value
+    if (state.isMaintenanceActive) {
+      showToast(state.strings.maintenanceActiveToast)
+      return
+    }
+    if (state.isBettingLocked) return
+    if (state.totalBet <= 0L) {
+      showToast(state.strings.placeBetFirst)
+      return
+    }
+    if (state.totalBet > state.cloudWalletBalance) {
+      showToast(state.insufficientBalanceMessage)
+      return
+    }
+    soundEngine.playChipClick()
+    val roundNum = state.currentRoundNumber
+    val formattedBet = RouletteRules.formatRupees(state.totalBet)
+    val confirmedMsg = String.format(Locale.US, state.strings.betConfirmedToastTemplate, roundNum, formattedBet)
+    _uiState.update {
+      it.copy(
+        confirmedRoundNumber = roundNum,
+        hapticChipToken = System.nanoTime(),
+        toastMessage = confirmedMsg,
+        toastId = System.nanoTime(),
+      )
+    }
+    if (state.numberBets.isNotEmpty()) {
+      syncCurrentNumberBetsToCloud()
+    }
+    syncActiveSessionBetsToRtdb()
+    syncLiveBetsToRtdb()
   }
 
   private fun syncCurrentNumberBetsToCloud() {
+    if (!hasFirestoreAuth) return
     val snapshot = _uiState.value
     betSyncJob?.cancel()
     betSyncJob =
       viewModelScope.launch {
         repository.syncCurrentRoundNumberBets(
           userId = currentUserId,
-          playerId = snapshot.activePlayer?.id,
-          playerName = snapshot.activePlayer?.username ?: "Main Wallet",
+          playerId = snapshot.effectivePlayerId,
+          playerName = snapshot.effectivePlayerName,
           roundNumber = snapshot.currentRoundNumber,
           numberBets = snapshot.numberBets,
         )
@@ -912,7 +1295,10 @@ class RouletteViewModel(
     val muted = _uiState.value.isMuted
     _uiState.update { it.copy(language = language, toastMessage = null) }
     viewModelScope.launch {
-      repository.updatePreferences(currentUserId, language, muted)
+      playerSessionStore?.savePreferences(language, muted)
+      if (hasFirestoreAuth) {
+        repository.updatePreferences(currentUserId, language, muted)
+      }
     }
   }
 
@@ -925,7 +1311,10 @@ class RouletteViewModel(
     }
     _uiState.update { it.copy(isMuted = nextMuted) }
     viewModelScope.launch {
-      repository.updatePreferences(currentUserId, lang, nextMuted)
+      playerSessionStore?.savePreferences(lang, nextMuted)
+      if (hasFirestoreAuth) {
+        repository.updatePreferences(currentUserId, lang, nextMuted)
+      }
     }
   }
 
@@ -985,8 +1374,8 @@ class RouletteViewModel(
       activeSpinRangeBets = emptyMap()
     }
     activeSpinBaseBalance = state.cloudWalletBalance
-    activeSpinPlayerId = state.activePlayer?.id
-    activeSpinPlayerName = state.activePlayer?.username ?: "Main Wallet"
+    activeSpinPlayerId = state.effectivePlayerId
+    activeSpinPlayerName = state.effectivePlayerName
     activeSpinRoundNumber = state.currentRoundNumber
     activeSpinSessionId = state.currentSessionId
     spinStartedAtMs = System.currentTimeMillis()
@@ -1164,6 +1553,7 @@ class RouletteViewModel(
         blackBet = 0L,
         rangeBets = emptyMap(),
         betStack = emptyList(),
+        confirmedRoundNumber = 0L,
         sessionBets = settledSessionBets,
         myTransactions = (newLocalTxs + current.myTransactions).take(50),
         isSpinning = false,
@@ -1187,6 +1577,7 @@ class RouletteViewModel(
         ?: RouletteRules.DEFAULT_ROUND_DURATION_SECONDS)
         .coerceIn(10, 300)
     val hadBetStake = activeSpinBetTotal > 0L
+    val settledThisRoundBets = _uiState.value.sessionBets.filter { it.roundNumber == spunRoundNumber }
 
     syncActiveSessionBetsToRtdb(archiveSession = true)
     viewModelScope.launch(Dispatchers.IO) {
@@ -1226,32 +1617,35 @@ class RouletteViewModel(
         newBalance = newBalance,
         betSummary = betSummary,
         settledAtMs = settledAtMs,
+        settledBetsForRound = settledThisRoundBets,
       )
     }
 
-    viewModelScope.launch {
-      repository
-        .recordSpinResult(
-          userId = currentUserId,
-          activePlayerId = spunPlayerId,
-          playerName = spunPlayerName,
-          newBalance = newBalance,
-          winningNumber = winningNumber,
-          parity = parity,
-          winningRange = winningRange,
-          totalBet = activeSpinBetTotal,
-          payoutWon = payout,
-          numberWin = breakdown.numberWin,
-          parityWin = breakdown.parityWin,
-          rangeWin = breakdown.rangeWin,
-          colorWin = breakdown.colorWin,
-          currentRoundNumber = spunRoundNumber,
-          betSummary = betSummary,
-          nextRoundNumber = nextRound,
-        )
-        .onFailure { error ->
-          showToast(error.localizedMessage ?: "Failed to sync spin to Firestore")
-        }
+    if (hasFirestoreAuth) {
+      viewModelScope.launch {
+        repository
+          .recordSpinResult(
+            userId = currentUserId,
+            activePlayerId = spunPlayerId,
+            playerName = spunPlayerName,
+            newBalance = newBalance,
+            winningNumber = winningNumber,
+            parity = parity,
+            winningRange = winningRange,
+            totalBet = activeSpinBetTotal,
+            payoutWon = payout,
+            numberWin = breakdown.numberWin,
+            parityWin = breakdown.parityWin,
+            rangeWin = breakdown.rangeWin,
+            colorWin = breakdown.colorWin,
+            currentRoundNumber = spunRoundNumber,
+            betSummary = betSummary,
+            nextRoundNumber = nextRound,
+          )
+          .onFailure { error ->
+            showToast(error.localizedMessage ?: "Failed to sync spin to Firestore")
+          }
+      }
     }
   }
 
@@ -1643,7 +2037,7 @@ class RouletteViewModel(
       }.getOrElse { emptyList() }
     }
 
-  private fun pushRtdbRoundSettlement(
+  private suspend fun pushRtdbRoundSettlement(
     spunRoundNumber: Long,
     nextRoundNumber: Long,
     nextRoundStartMs: Long,
@@ -1657,6 +2051,7 @@ class RouletteViewModel(
     newBalance: Long,
     betSummary: String,
     settledAtMs: Long,
+    settledBetsForRound: List<SessionBetRecord> = emptyList(),
   ) {
     runCatching {
       val resultJson =
@@ -1666,7 +2061,7 @@ class RouletteViewModel(
           put("color", colorLabel)
           put("createdAt", settledAtMs)
         }
-      httpWriteJson(
+      httpWriteJsonQueued(
         method = "PUT",
         urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/resultsHistory/round_$spunRoundNumber.json",
         jsonBody = resultJson.toString(),
@@ -1679,7 +2074,7 @@ class RouletteViewModel(
           put("payoutWon", payout)
           put("betSummary", betSummary)
         }
-      httpWriteJson(
+      httpWriteJsonQueued(
         method = "PUT",
         urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/spins/round_$spunRoundNumber.json",
         jsonBody = spinJson.toString(),
@@ -1695,7 +2090,7 @@ class RouletteViewModel(
           put("roundStartedAt", nextRoundStartMs)
           put("updatedAt", settledAtMs)
         }
-      httpWriteJson(
+      httpWriteJsonQueued(
         method = "PATCH",
         urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/settings/liveRound.json",
         jsonBody = nextLivePatch.toString(),
@@ -1715,7 +2110,7 @@ class RouletteViewModel(
           put("admin_forced_number", JSONObject.NULL)
           put("updatedAt", settledAtMs)
         }
-      httpWriteJson(
+      httpWriteJsonQueued(
         method = "PATCH",
         urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/gameState/currentRound.json",
         jsonBody = nextGamePatch.toString(),
@@ -1723,30 +2118,93 @@ class RouletteViewModel(
       val targetPid = spunPlayerId?.takeIf { it.isNotBlank() } ?: currentUserId.takeIf { it.isNotBlank() }
       if (!targetPid.isNullOrBlank() && (totalBet > 0L || payout > 0L)) {
         val safePid = sanitizeRtdbKey(targetPid)
+        val pObj =
+          runCatching {
+            val raw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json")
+            if (raw.trim().startsWith("{")) JSONObject(raw) else null
+          }.getOrNull()
+        val uObj =
+          runCatching {
+            val raw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json")
+            if (raw.trim().startsWith("{")) JSONObject(raw) else null
+          }.getOrNull()
+        val prevTotalBet =
+          maxOf(
+            pObj?.optLong("totalCoinsBet", 0L)?.coerceAtLeast(0L) ?: 0L,
+            uObj?.optLong("totalCoinsBet", 0L)?.coerceAtLeast(0L) ?: 0L,
+          )
+        val prevTotalWin =
+          maxOf(
+            pObj?.optLong("totalWinningCoins", 0L)?.coerceAtLeast(0L) ?: 0L,
+            uObj?.optLong("totalWinningCoins", 0L)?.coerceAtLeast(0L) ?: 0L,
+          )
         val balPatch =
           JSONObject().apply {
             put("livePoints", newBalance)
             put("liveBalance", newBalance)
             put("balance", newBalance)
             put("coins", newBalance)
+            put("totalCoinsBet", prevTotalBet + totalBet)
+            put("totalWinningCoins", prevTotalWin + payout)
+            put("lastSpinWinningCoins", payout)
+            put("lastSpinStake", totalBet)
+            put("lastSpinRoundId", spunRoundNumber)
             put("updatedAt", settledAtMs)
           }
-        runCatching {
-          httpWriteJson(
+        httpWriteJsonQueued(
+          method = "PATCH",
+          urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json",
+          jsonBody = balPatch.toString(),
+        )
+        httpWriteJsonQueued(
+          method = "PATCH",
+          urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json",
+          jsonBody = balPatch.toString(),
+        )
+
+        if (settledBetsForRound.isNotEmpty()) {
+          val flatHistoryPatch = JSONObject()
+          val liveBetsPatch = JSONObject()
+          settledBetsForRound.forEach { b ->
+            val suffix =
+              if (b.selectedNumber != null) "num_${b.selectedNumber}"
+              else "out_${b.betType}"
+            val liveBetId = "${safePid}_$suffix"
+            val targetStr = b.selectedNumber?.toString() ?: b.selectedLabel
+            val stLabel = if (b.winAmount > 0L) "WON" else "LOST"
+            val rowObj =
+              JSONObject().apply {
+                put("betId", liveBetId)
+                put("userId", safePid)
+                put("username", spunPlayerName)
+                put("roundId", spunRoundNumber)
+                put("target", targetStr)
+                put("targetType", if (b.selectedNumber != null) "NUM" else b.betType)
+                put("selectedNumber", b.selectedNumber ?: JSONObject.NULL)
+                put("amount", b.betAmount)
+                put("winAmount", b.winAmount)
+                put("status", stLabel)
+                put("winningNumber", winningNumber)
+                put("timestamp", b.placedAtMs)
+                put("settledAt", settledAtMs)
+              }
+            flatHistoryPatch.put("r${spunRoundNumber}_$suffix", rowObj)
+            liveBetsPatch.put(liveBetId, rowObj)
+          }
+          httpWriteJsonQueued(
             method = "PATCH",
-            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json",
-            jsonBody = balPatch.toString(),
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/betHistory/$safePid.json",
+            jsonBody = flatHistoryPatch.toString(),
           )
-        }
-        runCatching {
-          httpWriteJson(
+          httpWriteJsonQueued(
             method = "PATCH",
-            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json",
-            jsonBody = balPatch.toString(),
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/liveBets/$spunRoundNumber.json",
+            jsonBody = liveBetsPatch.toString(),
           )
         }
       }
-      httpWriteJson(
+      activeLiveBetKeysByRound.remove(spunRoundNumber)
+      httpWriteJsonQueued(
         method = "DELETE",
         urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/current_round_bets.json",
         jsonBody = null,
@@ -1769,19 +2227,68 @@ class RouletteViewModel(
       }.getOrElse { "" }
     }
 
+  private suspend fun fetchRtdbRecentSpins(): List<SpinRecord>? =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val raw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/spins.json")
+        if (raw.isBlank() || raw.trim() == "null" || !raw.trim().startsWith("{")) {
+          return@runCatching emptyList()
+        }
+        val obj = JSONObject(raw)
+        val rows = mutableListOf<Pair<Long, SpinRecord>>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+          val k = keys.next()
+          val sp = obj.optJSONObject(k) ?: continue
+          val wNum = sp.optInt("winningNumber", -1)
+          if (wNum !in 0..36) continue
+          val rNum = sp.optLong("roundNumber", 1L).coerceAtLeast(1L)
+          val createdMs = sp.optLong("createdAt", 0L)
+          val parity = RouletteRules.parityFor(wNum)
+          val range = RouletteRules.rangeGroupFor(wNum)
+          rows.add(
+            createdMs to
+              SpinRecord(
+                id = k,
+                userId = sp.optString("playerId", ""),
+                winningNumber = wNum,
+                parity = parity.name,
+                winningRange = range?.name ?: "NONE",
+                totalBet = sp.optLong("totalBet", 0L).coerceAtLeast(0L),
+                payoutWon = sp.optLong("payoutWon", 0L).coerceAtLeast(0L),
+                roundNumber = rNum,
+                playerName = sp.optString("playerName", "Auto Spin").ifBlank { "Auto Spin" },
+                betSummary = sp.optString("betSummary", "No Bets").ifBlank { "No Bets" },
+              )
+          )
+        }
+        rows
+          .sortedWith(
+            compareByDescending<Pair<Long, SpinRecord>> { it.second.roundNumber }
+              .thenByDescending { it.first }
+          )
+          .take(RouletteRules.MAX_HISTORY_SIZE)
+          .map { it.second }
+      }.getOrNull()
+    }
+
   private suspend fun fetchRtdbPlayerSecurityState(playerId: String): RtdbPlayerSecurityState? =
     withContext(Dispatchers.IO) {
       val safeId = sanitizeRtdbKey(playerId)
       runCatching {
-        val raw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/players/$safeId.json")
-        if (raw.isBlank() || raw.trim() == "null") return@runCatching null
-        val obj = JSONObject(raw)
-        val activeCamel = if (obj.has("isActive")) obj.optBoolean("isActive", true) else true
-        val activeSnake = if (obj.has("is_active")) obj.optBoolean("is_active", true) else true
-        val blockedFlag = obj.optBoolean("isBlocked", false)
+        val pRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/players/$safeId.json")
+        val uRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/users/$safeId.json")
+        if (pRaw.isBlank() && uRaw.isBlank()) return@runCatching null
+        val pObj = if (pRaw.trim().startsWith("{")) JSONObject(pRaw) else null
+        val uObj = if (uRaw.trim().startsWith("{")) JSONObject(uRaw) else null
+        val obj = PlayerAuthRules.mergePlayerNodes(pObj, uObj)
+        if (obj == null) {
+          // Account was deleted from RTDB by Admin
+          return@runCatching RtdbPlayerSecurityState(isBlocked = true, forceLogoutAtMs = Long.MAX_VALUE)
+        }
         val forceLogoutAt = obj.optLong("forceLogoutAt", 0L)
         RtdbPlayerSecurityState(
-          isBlocked = !activeCamel || !activeSnake || blockedFlag,
+          isBlocked = PlayerAuthRules.isRecordBlocked(obj),
           forceLogoutAtMs = forceLogoutAt,
         )
       }.getOrNull()
@@ -1893,7 +2400,7 @@ class RouletteViewModel(
       }.getOrNull()
     }
 
-  private fun pushRtdbWalletTransaction(
+  private suspend fun pushRtdbWalletTransaction(
     playerId: String,
     type: WalletTxType,
     amount: Long,
@@ -1904,24 +2411,20 @@ class RouletteViewModel(
     if (playerId.isBlank() || amount <= 0L) return
     val safePid = sanitizeRtdbKey(playerId)
     val txId = "tx_${tsMs}_${type.name.lowercase(Locale.US)}_${random.nextInt(900) + 100}"
-    runCatching {
-      val body =
-        JSONObject().apply {
-          put("txId", txId)
-          put("type", type.name)
-          put("amount", amount)
-          put("balanceAfter", balanceAfter)
-          put("note", note.take(180))
-          put("timestamp", tsMs)
-        }.toString()
-      httpWriteJson(
-        method = "PUT",
-        urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/wallet_transactions/$safePid/$txId.json",
-        jsonBody = body,
-      )
-    }.onFailure { err ->
-      Log.w(TAG, "Failed writing wallet transaction", err)
-    }
+    val body =
+      JSONObject().apply {
+        put("txId", txId)
+        put("type", type.name)
+        put("amount", amount)
+        put("balanceAfter", balanceAfter)
+        put("note", note.take(180))
+        put("timestamp", tsMs)
+      }.toString()
+    httpWriteJsonQueued(
+      method = "PUT",
+      urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/wallet_transactions/$safePid/$txId.json",
+      jsonBody = body,
+    )
   }
 
   private fun httpGetJson(urlString: String): String {
@@ -1937,7 +2440,7 @@ class RouletteViewModel(
     }
   }
 
-  private fun httpWriteJson(method: String, urlString: String, jsonBody: String? = null) {
+  private fun httpWriteJsonStrict(method: String, urlString: String, jsonBody: String? = null) {
     val conn = (URL(urlString).openConnection() as HttpURLConnection)
     try {
       conn.connectTimeout = 5000
@@ -1956,10 +2459,17 @@ class RouletteViewModel(
           writer.flush()
         }
       }
-      conn.responseCode
+      val code = conn.responseCode
+      if (code >= 500 || code == 408 || code == 429) {
+        throw IOException("Transient HTTP $code")
+      }
     } finally {
       conn.disconnect()
     }
+  }
+
+  private fun httpWriteJson(method: String, urlString: String, jsonBody: String? = null) {
+    httpWriteJsonStrict(method, urlString, jsonBody)
   }
 
   private fun sanitizeRtdbKey(raw: String): String =
@@ -2011,7 +2521,7 @@ class RouletteViewModel(
     val snapshot = _uiState.value
     val sessionId = snapshot.currentSessionId
     if (sessionId.isBlank()) return
-    val playerId = snapshot.activePlayer?.id ?: return
+    val playerId = snapshot.effectivePlayerId.ifBlank { return }
     val safePid = sanitizeRtdbKey(playerId)
     val safeSid = sanitizeRtdbKey(sessionId)
     val nowMs = System.currentTimeMillis()
@@ -2019,22 +2529,155 @@ class RouletteViewModel(
 
     sessionBetSyncJob?.cancel()
     sessionBetSyncJob =
-      viewModelScope.launch(Dispatchers.IO) {
-        runCatching {
-          httpWriteJson(
-            method = "PUT",
-            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/active_session_bets/$safeSid.json",
+      safeLaunch(Dispatchers.IO) {
+        httpWriteJsonQueued(
+          method = "PUT",
+          urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/active_session_bets/$safeSid.json",
+          jsonBody = payloadJson,
+        )
+        if (archiveSession && snapshot.sessionBets.isNotEmpty()) {
+          httpWriteJsonQueued(
+            method = "PATCH",
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/bet_history/$safePid/$safeSid.json",
             jsonBody = payloadJson,
           )
-          if (archiveSession && snapshot.sessionBets.isNotEmpty()) {
-            httpWriteJson(
-              method = "PATCH",
-              urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/bet_history/$safePid/$safeSid.json",
-              jsonBody = payloadJson,
-            )
-          }
-        }.onFailure { err ->
-          Log.w(TAG, "Session bet RTDB sync failed", err)
+        }
+      }
+  }
+
+  private fun syncLiveBetsToRtdb() {
+    val snapshot = _uiState.value
+    val playerId = snapshot.effectivePlayerId.ifBlank { return }
+    val safePid = sanitizeRtdbKey(playerId)
+    val playerName = snapshot.effectivePlayerName
+    val roundNum = snapshot.currentRoundNumber
+    val nowMs = System.currentTimeMillis()
+
+    data class LiveBetPayload(
+      val betId: String,
+      val target: String,
+      val targetType: String,
+      val selectedNumber: Int?,
+      val amount: Long,
+      val timestamp: Long,
+    )
+
+    val desired = mutableListOf<LiveBetPayload>()
+    snapshot.numberBets.forEach { (num, amt) ->
+      if (num in 0..36 && amt > 0L) {
+        val ts = currentRoundPlacedAtTimes["r${roundNum}_num_$num"] ?: nowMs
+        desired.add(
+          LiveBetPayload(
+            betId = "${safePid}_num_$num",
+            target = num.toString(),
+            targetType = "NUM",
+            selectedNumber = num,
+            amount = amt,
+            timestamp = ts,
+          )
+        )
+      }
+    }
+    if (snapshot.evenBet > 0L) {
+      desired.add(
+        LiveBetPayload(
+          betId = "${safePid}_out_EVEN",
+          target = "EVEN",
+          targetType = "EVEN",
+          selectedNumber = null,
+          amount = snapshot.evenBet,
+          timestamp = currentRoundPlacedAtTimes["r${roundNum}_out_EVEN"] ?: nowMs,
+        )
+      )
+    }
+    if (snapshot.oddBet > 0L) {
+      desired.add(
+        LiveBetPayload(
+          betId = "${safePid}_out_ODD",
+          target = "ODD",
+          targetType = "ODD",
+          selectedNumber = null,
+          amount = snapshot.oddBet,
+          timestamp = currentRoundPlacedAtTimes["r${roundNum}_out_ODD"] ?: nowMs,
+        )
+      )
+    }
+    if (snapshot.redBet > 0L) {
+      desired.add(
+        LiveBetPayload(
+          betId = "${safePid}_out_RED",
+          target = "RED",
+          targetType = "RED",
+          selectedNumber = null,
+          amount = snapshot.redBet,
+          timestamp = currentRoundPlacedAtTimes["r${roundNum}_out_RED"] ?: nowMs,
+        )
+      )
+    }
+    if (snapshot.blackBet > 0L) {
+      desired.add(
+        LiveBetPayload(
+          betId = "${safePid}_out_BLACK",
+          target = "BLACK",
+          targetType = "BLACK",
+          selectedNumber = null,
+          amount = snapshot.blackBet,
+          timestamp = currentRoundPlacedAtTimes["r${roundNum}_out_BLACK"] ?: nowMs,
+        )
+      )
+    }
+    snapshot.rangeBets.forEach { (grp, amt) ->
+      if (amt > 0L) {
+        desired.add(
+          LiveBetPayload(
+            betId = "${safePid}_out_${grp.name}",
+            target = "${grp.min}-${grp.max}",
+            targetType = grp.name,
+            selectedNumber = null,
+            amount = amt,
+            timestamp = currentRoundPlacedAtTimes["r${roundNum}_out_${grp.name}"] ?: nowMs,
+          )
+        )
+      }
+    }
+
+    val desiredIds = desired.map { it.betId }.toSet()
+    val tracked = activeLiveBetKeysByRound.getOrPut(roundNum) { mutableSetOf() }
+    val staleIds = tracked.filter { it !in desiredIds }
+    tracked.clear()
+    tracked.addAll(desiredIds)
+
+    liveBetSyncJob?.cancel()
+    liveBetSyncJob =
+      safeLaunch(Dispatchers.IO) {
+        desired.forEach { item ->
+          val payload =
+            JSONObject().apply {
+              put("betId", item.betId)
+              put("userId", safePid)
+              put("username", playerName)
+              put("target", item.target)
+              put("targetType", item.targetType)
+              put("selectedNumber", item.selectedNumber ?: JSONObject.NULL)
+              put("amount", item.amount)
+              put("roundId", roundNum)
+              put("timestamp", item.timestamp)
+              put("updatedAt", nowMs)
+              put("status", "PENDING")
+              put("winAmount", 0L)
+            }.toString()
+          httpWriteJsonQueued(
+            method = "PUT",
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/liveBets/$roundNum/${item.betId}.json",
+            jsonBody = payload,
+          )
+        }
+        staleIds.forEach { oldId ->
+          httpWriteJsonQueued(
+            method = "DELETE",
+            urlString = "${ReferralInviteHelper.RTDB_BASE_URL}/liveBets/$roundNum/$oldId.json",
+            jsonBody = null,
+          )
         }
       }
   }
@@ -2267,8 +2910,7 @@ class RouletteViewModel(
 
   fun logoutActivePlayerSession() {
     val state = _uiState.value
-    if (state.isSpinning) return
-    val prevPlayerId = state.activePlayerId ?: state.currentUserId
+    val prevPlayerId = state.effectivePlayerId
     val prevSessionId = state.currentSessionId
     val prevBets = state.sessionBets
     currentRoundPlacedAtTimes.clear()
@@ -2276,11 +2918,14 @@ class RouletteViewModel(
     _uiState.update {
       it.copy(
         activePlayerId = null,
+        activePlayerName = "",
         rtdbSyncedLiveBalance = null,
         rtdbSyncedTotalAdded = null,
         rtdbSyncedTotalWithdrawn = null,
         currentSessionId = "",
         loginTimestampMs = 0L,
+        isSpinning = false,
+        pendingWinningNumber = null,
         sessionBets = emptyList(),
         numberBets = emptyMap(),
         evenBet = 0L,
@@ -2292,10 +2937,12 @@ class RouletteViewModel(
         adminMonitorNotice = "Logged out active session and archived history.",
       )
     }
-    if (prevSessionId.isNotBlank()) {
-      viewModelScope.launch {
+    viewModelScope.launch {
+      if (prevSessionId.isNotBlank() || prevPlayerId.isNotBlank()) {
         archiveAndClearRtdbSession(prevPlayerId, prevSessionId, prevBets)
       }
+      playerSessionStore?.clearSession(null)
+      onSessionInvalidated(null)
     }
     syncCurrentNumberBetsToCloud()
   }

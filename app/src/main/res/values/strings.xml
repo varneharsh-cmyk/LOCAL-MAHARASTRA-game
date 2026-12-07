@@ -5,7 +5,7 @@
     <string name="cd_roulette_wheel">Royal Maharashtra Roulette Wheel</string>
     <string name="cd_clear_bets">Clear all placed bets</string>
     <string name="cd_undo_bet">Undo last bet</string>
-    <string name="cd_sign_out">Sign out of Google account</string>
+    <string name="cd_sign_out">Log out of player account</string>
     <string name="cd_open_ledger">Open admin player ledger</string>
     <string name="cd_lock_admin">Lock and log out of admin panel</string>
     <string name="cd_toggle_password_visibility">Toggle password visibility</string>
@@ -14,4 +14,5 @@
     <string name="cd_bet_history">Open my bet history and wallet transactions</string>
     <string name="cd_reconnect_banner">Connection offline status banner</string>
     <string name="cd_announcement_ticker">Live admin announcement notice</string>
+    <string name="cd_open_settings">Open player settings</string>
 </resources>

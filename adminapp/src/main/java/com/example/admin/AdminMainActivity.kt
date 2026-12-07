@@ -21,6 +21,7 @@ import com.example.admin.viewmodel.AdminViewModel
 class AdminMainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    installSelfHealingThreadGuard()
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -60,6 +61,18 @@ class AdminMainActivity : ComponentActivity() {
             viewModel = viewModel,
           )
         }
+      }
+    }
+  }
+
+  private fun installSelfHealingThreadGuard() {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    val mainThread = android.os.Looper.getMainLooper().thread
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+      if (thread != mainThread) {
+        android.util.Log.e("AdminMainActivity", "Recovered background thread exception on ${thread.name}", throwable)
+      } else {
+        previous?.uncaughtException(thread, throwable)
       }
     }
   }

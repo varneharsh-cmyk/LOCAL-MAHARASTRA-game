@@ -255,8 +255,8 @@ fun AdminDashboardScreen(
               modifier = Modifier.weight(1f).testTag("kpi_online_users"),
             )
             KpiCounterCard(
-              label = "Round Collected",
-              value = AdminDomainRules.formatRupees(state.analyticsSummary.currentRoundCollectedCoins),
+              label = "🪙 Total Coins Bet (Current Round)",
+              value = AdminDomainRules.formatPts(state.analyticsSummary.currentRoundCollectedCoins),
               valueColor = GoldBright,
               borderColor = RoyalGold.copy(alpha = 0.55f),
               modifier = Modifier.weight(1f).testTag("kpi_round_collected"),
@@ -267,21 +267,28 @@ fun AdminDashboardScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             KpiCounterCard(
+              label = "📊 Total Coins Bet (All-Time)",
+              value = AdminDomainRules.formatPts(state.analyticsSummary.allTimeTotalCoinsBet),
+              valueColor = GoldBright,
+              borderColor = RoyalGold.copy(alpha = 0.45f),
+              modifier = Modifier.weight(1f).testTag("kpi_all_time_bet"),
+            )
+            KpiCounterCard(
               label = "Paid Out Today",
               value = AdminDomainRules.formatRupees(state.analyticsSummary.totalPaidOutTodayCoins),
               valueColor = CrimsonBright,
               borderColor = CrimsonBright.copy(alpha = 0.45f),
               modifier = Modifier.weight(1f).testTag("kpi_paid_out_today"),
             )
-            val netToday = state.analyticsSummary.netProfitLossTodayCoins
-            KpiCounterCard(
-              label = "Net Admin P/L Today",
-              value = AdminDomainRules.formatRupees(netToday),
-              valueColor = if (netToday >= 0L) EmeraldBright else CrimsonBright,
-              borderColor = (if (netToday >= 0L) EmeraldBright else CrimsonBright).copy(alpha = 0.5f),
-              modifier = Modifier.weight(1f).testTag("kpi_net_pl_today"),
-            )
           }
+          val netToday = state.analyticsSummary.netProfitLossTodayCoins
+          KpiCounterCard(
+            label = "Net Admin P/L Today",
+            value = AdminDomainRules.formatRupees(netToday),
+            valueColor = if (netToday >= 0L) EmeraldBright else CrimsonBright,
+            borderColor = (if (netToday >= 0L) EmeraldBright else CrimsonBright).copy(alpha = 0.5f),
+            modifier = Modifier.fillMaxWidth().testTag("kpi_net_pl_today"),
+          )
 
           // 3-Tab Switcher
           Row(

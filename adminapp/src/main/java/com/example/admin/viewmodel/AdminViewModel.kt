@@ -9,10 +9,13 @@ import com.example.admin.data.AdminCredentialDefaults
 import com.example.admin.data.AdminCredentialStore
 import com.example.admin.data.AdminDomainRules
 import com.example.admin.data.AdminGameSettings
+import android.util.Log
+import com.example.admin.data.AdminLiveBet
 import com.example.admin.data.AdminPaymentInfo
 import com.example.admin.data.AdminPlayer
 import com.example.admin.data.AdminRealtimeRepository
 import com.example.admin.data.AdminRoundBet
+import com.example.admin.data.AdminSelfHealingPolicy
 import com.example.admin.data.AdminSessionBet
 import com.example.admin.data.AdminSnapshot
 import com.example.admin.data.AdminSpinRecord
@@ -20,6 +23,13 @@ import com.example.admin.data.NumberBetSummary
 import com.example.admin.data.PlayerStatusFilter
 import com.example.admin.data.StandalonePasswordHasher
 import com.example.admin.data.UserStatusCounts
+import java.security.SecureRandom
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +37,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class AdminUiState(
   val isUnlocked: Boolean = false,
@@ -47,6 +59,8 @@ data class AdminUiState(
   val paymentInfo: AdminPaymentInfo = AdminPaymentInfo(),
   val players: List<AdminPlayer> = emptyList(),
   val roundBets: List<AdminRoundBet> = emptyList(),
+  val liveBets: List<AdminLiveBet> = emptyList(),
+  val betHistoryEntries: List<AdminLiveBet> = emptyList(),
   val sessionBets: List<AdminSessionBet> = emptyList(),
   val activeSessionHistories: List<ActiveSessionSummary> = emptyList(),
   val selectedSessionPlayerId: String? = null,
@@ -81,14 +95,68 @@ class AdminViewModel(
   private val _uiState = MutableStateFlow(AdminUiState())
   val uiState: StateFlow<AdminUiState> = _uiState.asStateFlow()
 
+  @Volatile
+  private var isRemoteSyncInFlight = false
+  @Volatile
+  private var remoteSyncStartedAtMs: Long = 0L
+  @Volatile
+  private var lastRemoteSyncSuccessMs: Long = System.currentTimeMillis()
+  @Volatile
+  private var lastClockHeartbeatMs: Long = System.currentTimeMillis()
+  @Volatile
+  private var serverTimeOffsetMs: Long = 0L
+  @Volatile
+  private var lastSettledByAdminRound: Long = 0L
+  @Volatile
+  private var isWatchdogSettleBusy: Boolean = false
+  @Volatile
+  private var reconnectAttempt: Int = 0
+  private var reconnectJob: Job? = null
+  private val watchdogRandom = SecureRandom()
+
+  private data class QueuedAdminAction(
+    val key: String,
+    val action: suspend () -> Result<Unit>,
+  )
+
+  private val pendingActionQueue = mutableListOf<QueuedAdminAction>()
+  private val queueMutex = Mutex()
+  private val busyFlagStartedAtMs = mutableMapOf<String, Long>()
+
+  private val selfHealingExceptionHandler =
+    CoroutineExceptionHandler { _, throwable ->
+      if (throwable is CancellationException) return@CoroutineExceptionHandler
+      Log.w("AdminViewModel", "Self-healing recovered from coroutine exception", throwable)
+      isRemoteSyncInFlight = false
+      remoteSyncStartedAtMs = 0L
+      isWatchdogSettleBusy = false
+      _uiState.update {
+        it.copy(
+          isSyncing = false,
+          isBusy = false,
+          isAuthBusy = false,
+          isCreatingUser = false,
+          isResettingPassword = false,
+          isDeletingUser = false,
+        )
+      }
+    }
+
+  private fun safeLaunch(
+    context: CoroutineContext = EmptyCoroutineContext,
+    block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit,
+  ): Job = viewModelScope.launch(context + selfHealingExceptionHandler, block = block)
+
+  private fun getServerNowMs(): Long = System.currentTimeMillis() + serverTimeOffsetMs
+
   init {
-    viewModelScope.launch {
+    safeLaunch {
       credentialStore.ensureInitialized()
       val local = repository.loadLocalSnapshot()
       applySnapshot(local)
     }
 
-    viewModelScope.launch {
+    safeLaunch {
       credentialStore.sessionFlow.collect { session ->
         _uiState.update {
           it.copy(
@@ -105,76 +173,312 @@ class AdminViewModel(
       }
     }
 
-    // Countdown + 5-second live-online refresh + 4-second remote sync loop
-    viewModelScope.launch {
-      var tick = 0
+    // Continuous 1-second countdown + live analytics + guarded remote sync + Phase-2 watchdog
+    safeLaunch {
       while (isActive) {
         delay(1_000L)
-        tick++
-        val now = System.currentTimeMillis()
-        val current = _uiState.value
-        val dur = current.settings.roundDurationSeconds.coerceIn(10, 300)
-        val phase2Sec = 8
-        val cycleSec = dur + phase2Sec
-        val rawDiffMs = now - current.settings.roundStartedAtMs
-        val isPreNextCycle = rawDiffMs < 0L && -rawDiffMs <= phase2Sec * 1000L
-        val elapsedSec = (rawDiffMs.coerceAtLeast(0L) / 1000L).toInt()
-        val cyclesPassed = if (isPreNextCycle) 0 else elapsedSec / cycleSec
-        val posInCycle = if (isPreNextCycle) dur else (elapsedSec % cycleSec)
-        val effectiveRound = (current.settings.roundNumber + cyclesPassed).coerceAtLeast(1L)
-        val isPhase2 = isPreNextCycle || posInCycle >= dur
-        val remaining =
-          if (isPhase2) 0
-          else (dur - posInCycle).coerceIn(1, dur)
+        runCatching {
+          val now = System.currentTimeMillis()
+          lastClockHeartbeatMs = now
+          val serverNow = getServerNowMs()
+          val current = _uiState.value
+          val dur = current.settings.roundDurationSeconds.coerceIn(10, 300)
+          val phase2Sec = 8
+          val cycleSec = dur + phase2Sec
+          val rawDiffMs = serverNow - current.settings.roundStartedAtMs
+          val isPreNextCycle = rawDiffMs < 0L && -rawDiffMs <= phase2Sec * 1000L
+          val elapsedSec = (rawDiffMs.coerceAtLeast(0L) / 1000L).toInt()
+          val cyclesPassed = if (isPreNextCycle) 0 else elapsedSec / cycleSec
+          val posInCycle = if (isPreNextCycle) dur else (elapsedSec % cycleSec)
+          val effectiveRound = (current.settings.roundNumber + cyclesPassed).coerceAtLeast(1L)
+          val isPhase2 = isPreNextCycle || posInCycle >= dur
+          val remaining =
+            if (isPhase2) 0
+            else (dur - posInCycle).coerceIn(1, dur)
 
-        if (tick % 5 == 0) {
-          val counts = computeCounts(current.players, now)
+          val enrichedPlayers =
+            AdminDomainRules.enrichPlayersWithBetAnalytics(
+              players = current.players,
+              liveBets = current.liveBets,
+              betHistoryEntries = current.betHistoryEntries,
+              currentRoundNumber = effectiveRound,
+            )
+          val counts = computeCounts(enrichedPlayers, serverNow)
+          val topBets =
+            AdminDomainRules.computeTopBetNumbers(
+              bets = current.roundBets,
+              currentRoundNumber = effectiveRound,
+              liveBets = current.liveBets,
+            )
+          val excludedNums =
+            AdminDomainRules.computeAutoExcludedNumbers(
+              bets = current.roundBets,
+              currentRoundNumber = effectiveRound,
+              liveBets = current.liveBets,
+            )
           val activeHistories =
             AdminDomainRules.computeActiveSessionHistories(
-              players = current.players,
+              players = enrichedPlayers,
               sessionBets = current.sessionBets,
-              nowMs = now,
+              nowMs = serverNow,
             )
           val analytics =
             AdminDomainRules.computeDashboardAnalytics(
-              players = current.players,
+              players = enrichedPlayers,
               roundBets = current.roundBets,
               sessionBets = current.sessionBets,
               recentSpins = current.recentSpins,
               currentRoundNumber = effectiveRound,
-              nowMs = now,
+              nowMs = serverNow,
+              liveBets = current.liveBets,
             )
           val validFilter =
             current.selectedSessionPlayerId?.takeIf { id ->
               activeHistories.any { it.playerId == id }
             }
+
           _uiState.update {
             it.copy(
+              players = enrichedPlayers,
               roundSecondsRemaining = remaining,
               displayedRoundNumber = effectiveRound,
               isPhase2SpinningOrResult = isPhase2,
-              evaluationEpochMs = now,
+              evaluationEpochMs = serverNow,
               userStatusCounts = counts,
+              topBetNumbers = topBets,
+              excludedBetNumbers = excludedNums,
               analyticsSummary = analytics,
               activeSessionHistories = activeHistories,
               selectedSessionPlayerId = validFilter,
             )
           }
-        } else {
-          _uiState.update {
-            it.copy(
-              roundSecondsRemaining = remaining,
-              displayedRoundNumber = effectiveRound,
-              isPhase2SpinningOrResult = isPhase2,
-            )
-          }
-        }
 
-        if (tick % 2 == 0 && current.isUnlocked && current.firebaseDbUrl.isNotBlank()) {
-          syncFromRemote(silent = true)
+          // Unstick remote sync flag if a network call hung > 8s
+          if (AdminSelfHealingPolicy.isFlagStuck(isRemoteSyncInFlight, remoteSyncStartedAtMs, now, AdminSelfHealingPolicy.STUCK_SYNC_TIMEOUT_MS)) {
+            isRemoteSyncInFlight = false
+            remoteSyncStartedAtMs = 0L
+            _uiState.update { it.copy(isSyncing = false) }
+          }
+
+          // Strict 5-second post-spin watchdog safeguard for 24/7 continuous loop
+          if (current.isUnlocked && current.firebaseDbUrl.isNotBlank()) {
+            val posInCycleMs = if (isPreNextCycle) dur * 1000L else (rawDiffMs.coerceAtLeast(0L) % (cycleSec * 1000L))
+            if (
+              current.settings.gameEnabled &&
+                !current.settings.maintenanceMode &&
+                !isWatchdogSettleBusy &&
+                AdminSelfHealingPolicy.isPhase2SpinWatchdogTriggered(
+                  posInCycleMs = posInCycleMs,
+                  betDurationMs = dur * 1000L,
+                  effectiveRound = effectiveRound,
+                  lastSettledRound = maxOf(lastSettledByAdminRound, current.settings.lastWinningRoundNumber),
+                )
+            ) {
+              runAdminWatchdogRoundRecovery(effectiveRound, current)
+            }
+            syncFromRemote(silent = true)
+          }
+        }.onFailure { err ->
+          Log.w("AdminViewModel", "1s loop recovered cleanly", err)
         }
       }
     }
+
+    startAdminToolHealthCheckLoop()
+  }
+
+  private fun startAdminToolHealthCheckLoop() {
+    safeLaunch {
+      while (isActive) {
+        delay(AdminSelfHealingPolicy.HEALTH_CHECK_INTERVAL_MS)
+        runCatching {
+          val now = System.currentTimeMillis()
+          val cur = _uiState.value
+
+          fun isStuck(key: String, active: Boolean): Boolean {
+            if (!active) {
+              busyFlagStartedAtMs.remove(key)
+              return false
+            }
+            val since = busyFlagStartedAtMs.getOrPut(key) { now }
+            return (now - since) >= AdminSelfHealingPolicy.STUCK_BUSY_TIMEOUT_MS
+          }
+
+          val resetCreating = isStuck("createUser", cur.isCreatingUser)
+          val resetPass = isStuck("resetPass", cur.isResettingPassword)
+          val resetDeleting = isStuck("deleteUser", cur.isDeletingUser)
+          val resetBusy = isStuck("busy", cur.isBusy)
+          val resetAuth = isStuck("authBusy", cur.isAuthBusy)
+          if (resetCreating || resetPass || resetDeleting || resetBusy || resetAuth) {
+            _uiState.update {
+              it.copy(
+                isCreatingUser = if (resetCreating) false else it.isCreatingUser,
+                isResettingPassword = if (resetPass) false else it.isResettingPassword,
+                isDeletingUser = if (resetDeleting) false else it.isDeletingUser,
+                isBusy = if (resetBusy) false else it.isBusy,
+                isAuthBusy = if (resetAuth) false else it.isAuthBusy,
+              )
+            }
+          }
+
+          if (cur.isUnlocked && cur.firebaseDbUrl.isNotBlank()) {
+            val offset = repository.probeServerTimeOffsetMs(cur.firebaseDbUrl, cur.firebaseAuthToken)
+            if (offset != null) serverTimeOffsetMs = offset
+            flushPendingAdminActions()
+            if ((now - lastRemoteSyncSuccessMs) >= 12_000L) {
+              syncFromRemote(silent = true)
+            }
+          }
+        }.onFailure { err ->
+          Log.w("AdminViewModel", "10s admin health check recovered cleanly", err)
+        }
+      }
+    }
+  }
+
+  private fun runAdminWatchdogRoundRecovery(effectiveRound: Long, state: AdminUiState) {
+    if (isWatchdogSettleBusy) return
+    isWatchdogSettleBusy = true
+    safeLaunch(Dispatchers.IO) {
+      try {
+        val offset = repository.probeServerTimeOffsetMs(state.firebaseDbUrl, state.firebaseAuthToken)
+        if (offset != null) serverTimeOffsetMs = offset
+        val dur = state.settings.roundDurationSeconds.coerceIn(10, 300)
+        val cycleMs = (dur + 8) * 1000L
+        val nowServer = getServerNowMs()
+        val forced = state.settings.forcedWinningNumber?.takeIf { it in 0..36 && state.settings.mode == "LOCKED" }
+        val excluded = AdminDomainRules.computeAutoExcludedNumbers(state.roundBets, effectiveRound, state.liveBets).toSet()
+        val unfollowed = (0..36).filterNot { it in excluded }
+        val winner =
+          forced
+            ?: if (unfollowed.isNotEmpty()) unfollowed[watchdogRandom.nextInt(unfollowed.size)]
+            else watchdogRandom.nextInt(37)
+        val nextRound = effectiveRound + 1L
+        val nextStart = nowServer + 2_000L
+        repository.pushWatchdogRoundSettlement(
+          dbUrl = state.firebaseDbUrl,
+          authToken = state.firebaseAuthToken,
+          settledRoundNumber = effectiveRound,
+          nextRoundNumber = nextRound,
+          nextRoundStartMs = nextStart,
+          durationSec = dur,
+          winningNumber = winner,
+          nowServerMs = nowServer,
+        ).onSuccess {
+          lastSettledByAdminRound = effectiveRound
+          updateSettings { cur ->
+            cur.copy(
+              mode = "AUTO",
+              forcedWinningNumber = null,
+              roundNumber = nextRound,
+              roundStartedAtMs = nextStart,
+              lastWinningNumber = winner,
+              lastWinningRoundNumber = effectiveRound,
+            )
+          }
+          Log.w("AdminViewModel", "Watchdog recovered & settled round #$effectiveRound -> #$winner ($cycleMs ms)")
+        }
+      } finally {
+        isWatchdogSettleBusy = false
+      }
+    }
+  }
+
+  private suspend fun enqueuePendingAdminAction(
+    key: String,
+    action: suspend () -> Result<Unit>,
+  ) {
+    queueMutex.withLock {
+      pendingActionQueue.removeAll { it.key == key }
+      pendingActionQueue.add(QueuedAdminAction(key, action))
+      while (pendingActionQueue.size > AdminSelfHealingPolicy.MAX_QUEUE_SIZE) {
+        pendingActionQueue.removeAt(0)
+      }
+    }
+    scheduleAdminReconnectBackoff()
+  }
+
+  private suspend fun flushPendingAdminActions() {
+    val snapshotList =
+      queueMutex.withLock {
+        if (pendingActionQueue.isEmpty()) return
+        val copy = pendingActionQueue.toList()
+        pendingActionQueue.clear()
+        copy
+      }
+    val remaining = mutableListOf<QueuedAdminAction>()
+    var stop = false
+    for (item in snapshotList) {
+      if (stop) {
+        remaining.add(item)
+        continue
+      }
+      val res = runCatching { item.action() }.getOrElse { Result.failure(it) }
+      if (res.isFailure) {
+        val msg = res.exceptionOrNull()?.message.orEmpty()
+        if (!msg.contains("Permission Denied", ignoreCase = true) && !msg.contains("401") && !msg.contains("403")) {
+          remaining.add(item)
+          stop = true
+        }
+      }
+    }
+    if (remaining.isNotEmpty()) {
+      queueMutex.withLock {
+        val merged = (remaining + pendingActionQueue).takeLast(AdminSelfHealingPolicy.MAX_QUEUE_SIZE)
+        pendingActionQueue.clear()
+        pendingActionQueue.addAll(merged)
+      }
+      scheduleAdminReconnectBackoff()
+    } else {
+      reconnectAttempt = 0
+    }
+  }
+
+  private fun isPermissionFailure(err: Throwable?): Boolean {
+    val msg = err?.message.orEmpty()
+    return msg.contains("Permission Denied", ignoreCase = true) ||
+      msg.contains("401") ||
+      msg.contains("403")
+  }
+
+  private fun launchQueuedAdminAction(
+    queueKey: String,
+    successNotice: String,
+    queuedNotice: String,
+    action: suspend (dbUrl: String, authToken: String) -> Result<Unit>,
+  ) {
+    safeLaunch {
+      val runAction: suspend () -> Result<Unit> = {
+        val latest = _uiState.value
+        if (latest.firebaseDbUrl.isBlank()) Result.success(Unit)
+        else action(latest.firebaseDbUrl, latest.firebaseAuthToken)
+      }
+      runAction()
+        .onSuccess { showNotice(successNotice) }
+        .onFailure { err ->
+          if (isPermissionFailure(err)) {
+            showNotice("Permission Denied: Open Settings and save your RTDB Database Secret.", isError = true)
+          } else {
+            enqueuePendingAdminAction(queueKey, runAction)
+            showNotice(queuedNotice)
+          }
+        }
+    }
+  }
+
+  private fun scheduleAdminReconnectBackoff() {
+    if (reconnectJob?.isActive == true) return
+    val delayMs = AdminSelfHealingPolicy.computeBackoffDelayMs(reconnectAttempt)
+    reconnectAttempt = (reconnectAttempt + 1).coerceAtMost(8)
+    reconnectJob =
+      safeLaunch(Dispatchers.IO) {
+        delay(delayMs)
+        reconnectJob = null
+        val cur = _uiState.value
+        if (cur.firebaseDbUrl.isBlank()) return@safeLaunch
+        flushPendingAdminActions()
+        syncFromRemote(silent = true)
+      }
   }
 
   fun unlock(enteredId: String, enteredPass: String) {
@@ -245,34 +549,51 @@ class AdminViewModel(
       }
       return
     }
-    viewModelScope.launch {
-      _uiState.update { it.copy(isSyncing = true) }
-      val res = repository.fetchRemoteSnapshot(dbUrl, token)
-      res
-        .onSuccess { snapshot ->
-          repository.saveLocalSnapshot(snapshot)
-          applySnapshot(snapshot)
-          _uiState.update {
-            it.copy(
-              isSyncing = false,
-              isCloudConnected = true,
-              syncErrorMessage = null,
-            )
-          }
-          if (!silent) showNotice("Synced with Firebase Realtime Database.")
+    if (silent && isRemoteSyncInFlight) return
+    isRemoteSyncInFlight = true
+    remoteSyncStartedAtMs = System.currentTimeMillis()
+    safeLaunch {
+      try {
+        if (!silent) {
+          _uiState.update { it.copy(isSyncing = true) }
         }
-        .onFailure { err ->
-          _uiState.update {
-            it.copy(
-              isSyncing = false,
-              isCloudConnected = false,
-              syncErrorMessage = err.message ?: "Sync failed",
-            )
+        val res = repository.fetchRemoteSnapshot(dbUrl, token)
+        res
+          .onSuccess { snapshot ->
+            lastRemoteSyncSuccessMs = System.currentTimeMillis()
+            reconnectAttempt = 0
+            repository.saveLocalSnapshot(snapshot)
+            applySnapshot(snapshot)
+            _uiState.update {
+              it.copy(
+                isSyncing = false,
+                isCloudConnected = true,
+                syncErrorMessage = null,
+              )
+            }
+            flushPendingAdminActions()
+            if (!silent) showNotice("Synced with Firebase Realtime Database.")
           }
-          if (!silent) {
-            showNotice("Firebase sync failed: ${err.message ?: "Check URL & rules"}", isError = true)
+          .onFailure { err ->
+            _uiState.update {
+              it.copy(
+                isSyncing = false,
+                isCloudConnected = false,
+                syncErrorMessage = err.message ?: "Sync failed",
+              )
+            }
+            val msg = err.message.orEmpty()
+            if (!msg.contains("Permission Denied", ignoreCase = true) && !msg.contains("401") && !msg.contains("403")) {
+              scheduleAdminReconnectBackoff()
+            }
+            if (!silent) {
+              showNotice("Firebase sync failed: ${err.message ?: "Check URL & rules"}", isError = true)
+            }
           }
-        }
+      } finally {
+        isRemoteSyncInFlight = false
+        remoteSyncStartedAtMs = 0L
+      }
     }
   }
 
@@ -307,14 +628,12 @@ class AdminViewModel(
     updateSettings { cur ->
       cur.copy(mode = "LOCKED", forcedWinningNumber = num)
     }
-    viewModelScope.launch {
-      val state = _uiState.value
-      repository
-        .pushForcedNumber(state.firebaseDbUrl, state.firebaseAuthToken, num)
-        .onSuccess {
-          showNotice("Locked #$num (bypasses exclusion filter for next round only, then resets to null).")
-        }
-        .onFailure { showNotice("Saved locally; remote push failed: ${it.message}", isError = true) }
+    launchQueuedAdminAction(
+      queueKey = "forced_number",
+      successNotice = "Locked #$num (bypasses exclusion filter for next round only, then resets to null).",
+      queuedNotice = "Locked #$num locally & queued for auto-sync when online.",
+    ) { dbUrl, authToken ->
+      repository.pushForcedNumber(dbUrl, authToken, num)
     }
   }
 
@@ -322,14 +641,12 @@ class AdminViewModel(
     updateSettings { cur ->
       cur.copy(mode = "AUTO", forcedWinningNumber = null)
     }
-    viewModelScope.launch {
-      val state = _uiState.value
-      repository
-        .pushForcedNumber(state.firebaseDbUrl, state.firebaseAuthToken, null)
-        .onSuccess {
-          showNotice("🔄 Restarted Regular Auto Mode! Overrides & temporary locks cleared without stopping timers or live users.")
-        }
-        .onFailure { showNotice("Saved locally; remote push failed: ${it.message}", isError = true) }
+    launchQueuedAdminAction(
+      queueKey = "forced_number",
+      successNotice = "🔄 Restarted Regular Auto Mode! Overrides & temporary locks cleared without stopping timers or live users.",
+      queuedNotice = "Switched to Auto Mode locally & queued for auto-sync when online.",
+    ) { dbUrl, authToken ->
+      repository.pushForcedNumber(dbUrl, authToken, null)
     }
   }
 
@@ -491,19 +808,15 @@ class AdminViewModel(
       }
     val updatedPlayers = _uiState.value.players.map { if (it.id == playerId) updated else it }
     persistSnapshot(players = updatedPlayers)
-    viewModelScope.launch {
-      val state = _uiState.value
-      repository
-        .updatePlayerStatus(state.firebaseDbUrl, state.firebaseAuthToken, playerId, nextActive)
-        .onSuccess {
-          val msg =
-            if (nextActive) "Unblocked & activated ${updated.username}."
-            else "Blocked ${updated.username} and ended any active session."
-          showNotice(msg)
-        }
-        .onFailure {
-          showNotice("Updated locally; remote push failed: ${it.message}", isError = true)
-        }
+    val okMsg =
+      if (nextActive) "Unblocked & activated ${updated.username}."
+      else "Blocked ${updated.username} and ended any active session."
+    launchQueuedAdminAction(
+      queueKey = "status_$playerId",
+      successNotice = okMsg,
+      queuedNotice = "Updated ${updated.username} locally & queued for auto-sync.",
+    ) { dbUrl, authToken ->
+      repository.updatePlayerStatus(dbUrl, authToken, playerId, nextActive)
     }
   }
 
@@ -673,23 +986,23 @@ class AdminViewModel(
       return
     }
     updateSettings { cur -> cur.copy(announcementText = clean) }
-    viewModelScope.launch {
-      val state = _uiState.value
-      repository
-        .pushAnnouncement(state.firebaseDbUrl, state.firebaseAuthToken, clean)
-        .onSuccess { showNotice("📢 Live announcement published to User App.") }
-        .onFailure { showNotice("Saved locally; remote push failed: ${it.message}", isError = true) }
+    launchQueuedAdminAction(
+      queueKey = "announcement",
+      successNotice = "📢 Live announcement published to User App.",
+      queuedNotice = "Announcement saved locally & queued for auto-sync.",
+    ) { dbUrl, authToken ->
+      repository.pushAnnouncement(dbUrl, authToken, clean)
     }
   }
 
   fun clearAnnouncement() {
     updateSettings { cur -> cur.copy(announcementText = "") }
-    viewModelScope.launch {
-      val state = _uiState.value
-      repository
-        .pushAnnouncement(state.firebaseDbUrl, state.firebaseAuthToken, "")
-        .onSuccess { showNotice("Live announcement cleared.") }
-        .onFailure { showNotice("Cleared locally; remote push failed: ${it.message}", isError = true) }
+    launchQueuedAdminAction(
+      queueKey = "announcement",
+      successNotice = "Live announcement cleared.",
+      queuedNotice = "Cleared locally & queued for auto-sync.",
+    ) { dbUrl, authToken ->
+      repository.pushAnnouncement(dbUrl, authToken, "")
     }
   }
 
@@ -729,16 +1042,17 @@ class AdminViewModel(
     val updatedPlayers = _uiState.value.players.map { if (it.id == playerId) updated else it }
     _uiState.update { it.copy(isBusy = true) }
     persistSnapshot(players = updatedPlayers)
-    viewModelScope.launch {
+    safeLaunch {
       val state = _uiState.value
-      repository
-        .pushPlayer(state.firebaseDbUrl, state.firebaseAuthToken, updated)
-        .onSuccess {
+      val pushAction: suspend () -> Result<Unit> = {
+        val latest = _uiState.value
+        val pushRes = repository.pushPlayer(latest.firebaseDbUrl, latest.firebaseAuthToken, updated)
+        if (pushRes.isSuccess) {
           val txType = if (isDeposit) "ADD" else "WITHDRAW"
           val txNote = if (isDeposit) "Admin + Add Points" else "Admin - Withdraw Points"
           repository.logAdminTransaction(
-            dbUrl = state.firebaseDbUrl,
-            authToken = state.firebaseAuthToken,
+            dbUrl = latest.firebaseDbUrl,
+            authToken = latest.firebaseAuthToken,
             playerId = playerId,
             username = updated.username,
             type = txType,
@@ -747,21 +1061,25 @@ class AdminViewModel(
             balanceAfter = updated.liveBalance,
             totalAddedBalance = updated.totalAddedBalance,
             totalWithdrawn = updated.totalWithdrawn,
-            adminId = state.adminId,
+            adminId = latest.adminId,
             note = txNote,
-          ).onFailure { txErr ->
-            showNotice("Balance updated, but adminTransactions log failed: ${txErr.message}", isError = true)
-          }
+          )
+        }
+        pushRes
+      }
+      pushAction()
+        .onSuccess {
           val action = if (isDeposit) "+ Added" else "- Withdrawn"
           showNotice("$action ${AdminDomainRules.formatRupees(amount)} for ${updated.username}.")
         }
         .onFailure {
           val errText = it.message.orEmpty()
-          val hint =
-            if (errText.contains("Permission Denied", ignoreCase = true) || errText.contains("401") || errText.contains("403")) {
-              " Open Settings and save your RTDB Database Secret."
-            } else ""
-          showNotice("Updated locally; remote push failed: $errText$hint", isError = true)
+          if (!errText.contains("Permission Denied", ignoreCase = true) && !errText.contains("401") && !errText.contains("403")) {
+            enqueuePendingAdminAction("balance_$playerId", pushAction)
+            showNotice("Offline/network drop — saved locally & queued for auto-sync.")
+          } else {
+            showNotice("Permission Denied: Open Settings and save your RTDB Database Secret.", isError = true)
+          }
         }
       _uiState.update { it.copy(isBusy = false) }
     }
@@ -786,14 +1104,14 @@ class AdminViewModel(
     val updatedPlayers = _uiState.value.players.map { if (it.id == playerId) updated else it }
     _uiState.update { it.copy(isBusy = true) }
     persistSnapshot(players = updatedPlayers)
-    viewModelScope.launch {
-      val state = _uiState.value
-      repository
-        .pushPlayer(state.firebaseDbUrl, state.firebaseAuthToken, updated)
-        .onSuccess {
+    safeLaunch {
+      val pushAction: suspend () -> Result<Unit> = {
+        val latest = _uiState.value
+        val pushRes = repository.pushPlayer(latest.firebaseDbUrl, latest.firebaseAuthToken, updated)
+        if (pushRes.isSuccess) {
           repository.logAdminTransaction(
-            dbUrl = state.firebaseDbUrl,
-            authToken = state.firebaseAuthToken,
+            dbUrl = latest.firebaseDbUrl,
+            authToken = latest.firebaseAuthToken,
             playerId = playerId,
             username = updated.username,
             type = "WITHDRAW",
@@ -802,12 +1120,22 @@ class AdminViewModel(
             balanceAfter = 0L,
             totalAddedBalance = updated.totalAddedBalance,
             totalWithdrawn = updated.totalWithdrawn,
-            adminId = state.adminId,
+            adminId = latest.adminId,
             note = "Admin Settled to ₹0",
           )
-          showNotice("Settled ${updated.username} balance to ₹0.")
         }
-        .onFailure { showNotice("Settled locally; remote push failed: ${it.message}", isError = true) }
+        pushRes
+      }
+      pushAction()
+        .onSuccess { showNotice("Settled ${updated.username} balance to ₹0.") }
+        .onFailure { err ->
+          if (isPermissionFailure(err)) {
+            showNotice("Permission Denied: Open Settings and save your RTDB Database Secret.", isError = true)
+          } else {
+            enqueuePendingAdminAction("balance_$playerId", pushAction)
+            showNotice("Settled locally & queued for auto-sync when online.")
+          }
+        }
       _uiState.update { it.copy(isBusy = false) }
     }
   }
@@ -828,19 +1156,19 @@ class AdminViewModel(
         roundDurationSeconds = safeDuration,
       )
     }
-    viewModelScope.launch {
-      val state = _uiState.value
-      repository
-        .pushGameControlSettings(
-          dbUrl = state.firebaseDbUrl,
-          authToken = state.firebaseAuthToken,
-          gameEnabled = gameEnabled,
-          maintenanceMode = maintenanceMode,
-          maintenanceMessage = safeMsg,
-          roundDurationSeconds = safeDuration,
-        )
-        .onSuccess { showNotice("Settings Saved Successfully — Game & Maintenance updated.") }
-        .onFailure { showNotice("Saved locally; remote push failed: ${it.message}", isError = true) }
+    launchQueuedAdminAction(
+      queueKey = "game_control_settings",
+      successNotice = "Settings Saved Successfully — Game & Maintenance updated.",
+      queuedNotice = "Game controls saved locally & queued for auto-sync.",
+    ) { dbUrl, authToken ->
+      repository.pushGameControlSettings(
+        dbUrl = dbUrl,
+        authToken = authToken,
+        gameEnabled = gameEnabled,
+        maintenanceMode = maintenanceMode,
+        maintenanceMessage = safeMsg,
+        roundDurationSeconds = safeDuration,
+      )
     }
   }
 
@@ -880,16 +1208,15 @@ class AdminViewModel(
     val updatedRelease = AdminAppRelease(latestApkUrl = cleanApkUrl.orEmpty(), appVersion = cleanVersion)
     persistSnapshot(appRelease = updatedRelease, paymentInfo = finalPayment)
 
-    viewModelScope.launch {
-      val state = _uiState.value
-      val payRes = repository.pushPaymentInfo(state.firebaseDbUrl, state.firebaseAuthToken, finalPayment)
-      val relRes = repository.pushAppRelease(state.firebaseDbUrl, state.firebaseAuthToken, updatedRelease)
+    launchQueuedAdminAction(
+      queueKey = "payment_and_app_info",
+      successNotice = "Settings Saved Successfully — Payment & App Info updated ($cleanVersion).",
+      queuedNotice = "Payment & App Info saved locally & queued for auto-sync.",
+    ) { dbUrl, authToken ->
+      val payRes = repository.pushPaymentInfo(dbUrl, authToken, finalPayment)
+      val relRes = repository.pushAppRelease(dbUrl, authToken, updatedRelease)
       val failure = payRes.exceptionOrNull() ?: relRes.exceptionOrNull()
-      if (failure == null) {
-        showNotice("Settings Saved Successfully — Payment & App Info updated ($cleanVersion).")
-      } else {
-        showNotice("Saved locally; remote push failed: ${failure.message}", isError = true)
-      }
+      if (failure == null) Result.success(Unit) else Result.failure(failure)
     }
   }
 
@@ -926,6 +1253,8 @@ class AdminViewModel(
         paymentInfo = paymentInfo,
         players = players,
         roundBets = _uiState.value.roundBets,
+        liveBets = _uiState.value.liveBets,
+        betHistoryEntries = _uiState.value.betHistoryEntries,
         sessionBets = sessionBets,
         recentSpins = _uiState.value.recentSpins,
       )
@@ -935,23 +1264,42 @@ class AdminViewModel(
 
   private fun applySnapshot(snapshot: AdminSnapshot) {
     val now = System.currentTimeMillis()
-    val counts = computeCounts(snapshot.players, now)
-    val topBets = AdminDomainRules.computeTopBetNumbers(snapshot.roundBets, snapshot.settings.roundNumber)
-    val excludedNums = AdminDomainRules.computeAutoExcludedNumbers(snapshot.roundBets, snapshot.settings.roundNumber)
+    val effectiveRound = AdminDomainRules.computeEffectiveRoundNumber(snapshot.settings, now)
+    val enrichedPlayers =
+      AdminDomainRules.enrichPlayersWithBetAnalytics(
+        players = snapshot.players,
+        liveBets = snapshot.liveBets,
+        betHistoryEntries = snapshot.betHistoryEntries,
+        currentRoundNumber = effectiveRound,
+      )
+    val counts = computeCounts(enrichedPlayers, now)
+    val topBets =
+      AdminDomainRules.computeTopBetNumbers(
+        bets = snapshot.roundBets,
+        currentRoundNumber = effectiveRound,
+        liveBets = snapshot.liveBets,
+      )
+    val excludedNums =
+      AdminDomainRules.computeAutoExcludedNumbers(
+        bets = snapshot.roundBets,
+        currentRoundNumber = effectiveRound,
+        liveBets = snapshot.liveBets,
+      )
     val activeHistories =
       AdminDomainRules.computeActiveSessionHistories(
-        players = snapshot.players,
+        players = enrichedPlayers,
         sessionBets = snapshot.sessionBets,
         nowMs = now,
       )
     val analytics =
       AdminDomainRules.computeDashboardAnalytics(
-        players = snapshot.players,
+        players = enrichedPlayers,
         roundBets = snapshot.roundBets,
         sessionBets = snapshot.sessionBets,
         recentSpins = snapshot.recentSpins,
-        currentRoundNumber = snapshot.settings.roundNumber,
+        currentRoundNumber = effectiveRound,
         nowMs = now,
+        liveBets = snapshot.liveBets,
       )
     _uiState.update { cur ->
       val validFilter =
@@ -962,8 +1310,10 @@ class AdminViewModel(
         settings = snapshot.settings,
         appRelease = snapshot.appRelease,
         paymentInfo = snapshot.paymentInfo,
-        players = snapshot.players,
+        players = enrichedPlayers,
         roundBets = snapshot.roundBets,
+        liveBets = snapshot.liveBets,
+        betHistoryEntries = snapshot.betHistoryEntries,
         sessionBets = snapshot.sessionBets,
         activeSessionHistories = activeHistories,
         selectedSessionPlayerId = validFilter,
@@ -972,6 +1322,7 @@ class AdminViewModel(
         excludedBetNumbers = excludedNums,
         userStatusCounts = counts,
         analyticsSummary = analytics,
+        displayedRoundNumber = effectiveRound,
         evaluationEpochMs = now,
       )
     }

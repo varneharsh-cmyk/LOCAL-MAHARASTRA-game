@@ -207,13 +207,13 @@ fun AdminMonitorTab(
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         Text(
-          text = "Top 5 Pending Bet Numbers (Current Round)",
+          text = "🔥 Live Top 5 Highest Bet Numbers (Current Round)",
           style = MaterialTheme.typography.titleSmall,
           color = GoldBright,
         )
         if (topBetNumbers.isEmpty()) {
           Text(
-            text = "No pending number bets recorded for Round #${settings.roundNumber} yet.",
+            text = "No pending number bets recorded for Round #$displayedRoundNumber yet.",
             style = MaterialTheme.typography.bodySmall,
             color = MutedGoldText,
           )
@@ -245,7 +245,7 @@ fun AdminMonitorTab(
                 }
               }
               Text(
-                text = AdminDomainRules.formatRupees(item.totalAmount),
+                text = AdminDomainRules.formatPts(item.totalAmount),
                 style =
                   MaterialTheme.typography.titleSmall.copy(
                     fontFamily = JetBrainsMonoFontFamily,
@@ -597,8 +597,8 @@ private fun LiveActiveSessionHistoryCard(
             val statusLabel =
               when {
                 isPending -> "LIVE / PENDING"
-                isWon -> "WON (+${AdminDomainRules.formatRupees(bet.winAmount)})"
-                else -> "LOST (₹0)"
+                isWon -> "+${AdminDomainRules.formatPts(bet.winAmount)} • WON"
+                else -> "0 Pts • LOST"
               }
             val statusBg =
               when {

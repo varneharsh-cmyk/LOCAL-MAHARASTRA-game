@@ -599,6 +599,44 @@ fun AdminPlayersTab(
               )
             }
 
+            // 3 Bet & Winning Metrics: Total Coins Bet | Winning Coins | All-Time Won
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              BalanceStatCell(
+                label = "Total Coins Bet",
+                value = AdminDomainRules.formatPts(player.totalCoinsBet),
+                valueColor = CreamText,
+                modifier = Modifier.weight(1f).testTag("player_total_bet_${player.id}"),
+              )
+              val lastWin = player.lastSpinWinningCoins
+              val winText =
+                when {
+                  lastWin != null && lastWin > 0L -> "+${AdminDomainRules.formatPts(lastWin)}"
+                  player.lastSpinRoundId > 0L || lastWin != null -> "0 Pts"
+                  else -> "0 Pts"
+                }
+              val winColor =
+                when {
+                  lastWin != null && lastWin > 0L -> EmeraldBright
+                  player.lastSpinRoundId > 0L -> CrimsonBright
+                  else -> MutedGoldText
+                }
+              BalanceStatCell(
+                label = "Winning Coins",
+                value = winText,
+                valueColor = winColor,
+                modifier = Modifier.weight(1f).testTag("player_winning_coins_${player.id}"),
+              )
+              BalanceStatCell(
+                label = "All-Time Won",
+                value = AdminDomainRules.formatPts(player.totalWinningCoins),
+                valueColor = if (player.totalWinningCoins > 0L) EmeraldBright else MutedGoldText,
+                modifier = Modifier.weight(1f).testTag("player_all_time_won_${player.id}"),
+              )
+            }
+
             // Quick Coin Presets (+100, +500, +1000)
             Row(
               modifier = Modifier.fillMaxWidth(),

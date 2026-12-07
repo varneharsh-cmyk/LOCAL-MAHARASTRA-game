@@ -34,11 +34,56 @@
       background: radial-gradient(circle at top, #103226 0%, var(--bg) 65%);
       color: var(--cream);
       min-height: 100vh;
-      padding-bottom: 120px;
+      min-height: 100dvh;
+      padding-bottom: 24px;
+    }
+    body.game-active {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+      padding-bottom: 0;
     }
     .container { max-width: 680px; margin: 0 auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+    body.game-active .container {
+      height: 100vh;
+      height: 100dvh;
+      max-width: 540px;
+      padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+      gap: 0;
+      overflow: hidden;
+    }
+    body.game-active #apkBanner,
+    body.game-active #pwaInstallCard,
+    body.installed-app #apkBanner,
+    body.installed-app #pwaInstallCard,
+    body.installed-app #welcomeApkModal,
+    body.installed-app #pwaGuideModal,
+    body.installed-app #apkDownloadBtn,
+    body.installed-app #pwaInstallBtn,
+    body.installed-app #welcomeDownloadBtn,
+    body.installed-app #welcomePwaInstallBtn,
+    body.installed-app #continueBrowserBtn,
+    body.non-mobile-browser #apkBanner,
+    body.non-mobile-browser #pwaInstallCard,
+    body.non-mobile-browser #welcomeApkModal,
+    body.non-mobile-browser #pwaGuideModal,
+    body.non-mobile-browser #apkDownloadBtn,
+    body.non-mobile-browser #pwaInstallBtn,
+    body.non-mobile-browser #welcomeDownloadBtn,
+    body.non-mobile-browser #welcomePwaInstallBtn,
+    body.non-mobile-browser #continueBrowserBtn {
+      display: none !important;
+    }
+    #gameView {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      overflow: hidden;
+    }
     .hidden { display: none !important; }
-    .card { background: var(--velvet); border: 1px solid var(--border); border-radius: 16px; padding: 14px; }
+    .card { background: var(--velvet); border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
     .apk-banner {
       background: linear-gradient(90deg, #0b3b27, #14532d, #0b3b27);
       border: 1.5px solid var(--gold); border-radius: 14px; padding: 10px 12px;
@@ -47,34 +92,167 @@
     .apk-banner-title { font-size: 13px; font-weight: 700; color: var(--gold-bright); }
     .apk-badge { font-size: 11px; color: #a7f3d0; margin-top: 2px; }
     .btn {
-      border: none; border-radius: 10px; padding: 10px 14px; font-weight: 800; cursor: pointer;
-      font-size: 13px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+      border: none; border-radius: 10px; padding: 8px 12px; font-weight: 800; cursor: pointer;
+      font-size: 13px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center;
       gap: 6px; text-decoration: none; transition: transform 0.1s ease, box-shadow 0.15s ease;
     }
-    .btn:active, .chip-btn:active, .num-tile:active, .outside-btn:active, .zero-tile:active { transform: scale(0.94); }
+    .btn:active, .chip-btn:active, .num-tile:active, .outside-btn:active, .zero-tile:active { transform: scale(0.95); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-gold { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #0b0e0d; }
     .btn-green { background: #16a34a; color: #fff; }
     .btn-dark { background: var(--elevated); color: var(--cream); border: 1px solid var(--border); }
-    .btn-danger { background: var(--red-dark); color: var(--cream); border: 1px solid #ef4444; }
+    .btn-danger { background: var(--red); color: #fff; border: 1px solid #f87171; }
     .input {
-      width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--elevated); color: var(--cream); padding: 10px 12px; font-size: 14px;
+      width: 100%; min-height: 40px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); padding: 8px 10px; font-size: 13px;
     }
-    .header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .brand h1 { font-size: 19px; color: var(--gold-bright); letter-spacing: 1px; }
-    .brand p { font-size: 12px; color: var(--muted); }
+
+    .login-brand-logo {
+      width: 86px;
+      height: 86px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2.5px solid var(--gold-bright);
+      box-shadow: 0 0 22px rgba(247, 215, 116, 0.45), 0 6px 14px rgba(0, 0, 0, 0.72);
+      margin: 0 auto 6px;
+      display: block;
+    }
+
+    /* 1. Slim Top Bar */
+    .top-bar-slim {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: linear-gradient(90deg, #0d2a1f 0%, var(--velvet) 70%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 5px 8px;
+    }
+    .header-left-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .header-brand-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 1.5px solid var(--gold-bright);
+      box-shadow: 0 0 10px rgba(247, 215, 116, 0.4);
+      flex-shrink: 0;
+    }
+    .wallet-slim-left { display: flex; flex-direction: column; min-width: 0; }
+    .header-brand-title {
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: var(--gold-bright);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.1;
+    }
+    .wallet-slim-label {
+      display: flex; align-items: center; gap: 5px; font-size: 9px; color: var(--muted); font-weight: 700;
+    }
+    .wallet-live-pill {
+      font-size: 9px; color: #86efac; background: rgba(21,128,61,0.22);
+      border: 1px solid rgba(34,197,94,0.4); border-radius: 999px; padding: 0px 5px; font-weight: 800;
+    }
+    .wallet-amount { font-family: monospace; font-size: 16px; font-weight: 900; color: var(--gold-bright); line-height: 1.12; }
+    .settings-icon-btn {
+      width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 10px;
+      font-size: 18px; flex-shrink: 0;
+    }
+
+    /* 3. Upper-Middle: 3D Spin Wheel / Live Result & 30s Timer */
+    .upper-middle-card {
+      flex-shrink: 0;
+      background: var(--velvet);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .wheel-compact-box {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.78), 0 0 14px rgba(212, 175, 55, 0.28);
+      transition: box-shadow 0.25s ease;
+    }
+    .wheel-compact-box.spinning {
+      box-shadow: 0 5px 18px rgba(0, 0, 0, 0.85), 0 0 22px rgba(247, 215, 116, 0.65), 0 0 12px rgba(74, 222, 128, 0.45);
+    }
+    canvas#wheelCanvas { width: 96px; height: 96px; display: block; border-radius: 50%; }
+    .wheel-center-logo {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--gold-bright);
+      box-shadow: 0 0 0 1.5px #3d2a06, 0 3px 8px rgba(0, 0, 0, 0.85);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .result-popup-logo {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      object-fit: cover;
+      border: 2px solid var(--gold-bright);
+      box-shadow: 0 0 14px rgba(247, 215, 116, 0.5), 0 3px 8px rgba(0, 0, 0, 0.75);
+      margin: 0 auto 2px;
+      display: block;
+    }
+    .result-popup-ball {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      border: 2.5px solid var(--gold-bright);
+      margin: 2px auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: monospace;
+      font-size: 20px;
+      font-weight: 900;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+    }
+    .result-popup-ball.red { background: radial-gradient(circle at 30% 30%, #ef4444, #7f1d1d); }
+    .result-popup-ball.black { background: radial-gradient(circle at 30% 30%, #374151, #111827); }
+    .result-popup-ball.green { background: radial-gradient(circle at 30% 30%, #22c55e, #14532d); }
+    .upper-right-col {
+      flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px;
+    }
     .timer-banner {
-      display: flex; flex-direction: column; gap: 8px;
-      padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--gold);
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 6px 8px; border-radius: 10px; border: 1.5px solid var(--gold);
       background: linear-gradient(90deg, var(--emerald), var(--velvet));
     }
     .timer-banner.locked { border-color: #ef4444; background: linear-gradient(90deg, #450a0a, var(--velvet)); }
-    .timer-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
-    .timer-digits { font-family: monospace; font-size: 28px; font-weight: 900; color: var(--gold-bright); }
+    .timer-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; }
+    .timer-digits { font-family: monospace; font-size: 20px; font-weight: 900; color: var(--gold-bright); line-height: 1; }
     .timer-banner.locked .timer-digits { color: #fca5a5; }
     .countdown-progress-track {
-      width: 100%; height: 7px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden;
+      width: 100%; height: 5px; border-radius: 999px; background: rgba(255,255,255,0.12); overflow: hidden;
     }
     .countdown-progress-fill {
       height: 100%; width: 100%; border-radius: 999px;
@@ -82,108 +260,220 @@
       transition: width 0.35s linear, background 0.2s ease;
     }
     .countdown-progress-fill.locked { background: linear-gradient(90deg, #ef4444, #f87171); }
-    .reconnect-banner {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 12px; border-radius: 12px; background: rgba(185, 28, 28, 0.3);
-      border: 1.5px solid #ef4444; color: #fee2e2; font-size: 12px; font-weight: 800;
+    .outcome-compact {
+      padding: 4px 8px; border-radius: 8px; font-size: 11px; font-weight: 800;
+      background: rgba(21, 128, 61, 0.28); border: 1px solid #22c55e; color: #bbf7d0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .announcement-ticker {
-      display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 12px;
-      background: linear-gradient(90deg, rgba(212,175,55,0.22), rgba(15,61,46,0.65));
-      border: 1px solid var(--gold); color: var(--gold-bright); font-size: 12px; font-weight: 800;
-      overflow: hidden;
+    .top10-inline {
+      display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 1px 0;
     }
-    .announcement-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
-    .top10-card {
-      background: var(--velvet); border: 1px solid var(--border); border-radius: 14px;
-      padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;
-    }
-    .wallet-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-    .wallet-amount { font-family: monospace; font-size: 24px; font-weight: 900; color: var(--gold-bright); }
-    .points-summary-grid {
-      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px;
-    }
-    .pts-pill {
-      background: var(--elevated); border: 1px solid var(--border); border-radius: 10px;
-      padding: 8px; text-align: center;
-    }
-    .pts-pill-label { font-size: 11px; color: var(--muted); }
-    .pts-pill-val { font-family: monospace; font-size: 14px; font-weight: 900; margin-top: 2px; }
-    .points-action-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
-    .history-strip { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
+    .top10-inline::-webkit-scrollbar { display: none; }
     .ball {
-      min-width: 32px; height: 32px; border-radius: 50%; display: inline-flex;
-      align-items: center; justify-content: center; font-weight: 800; font-size: 12px;
+      min-width: 22px; height: 22px; border-radius: 50%; display: inline-flex;
+      align-items: center; justify-content: center; font-weight: 800; font-size: 10px;
       border: 1px solid rgba(255,255,255,0.28); flex-shrink: 0;
     }
     .ball.red { background: var(--red); }
     .ball.black { background: var(--black-tile); }
     .ball.green { background: var(--green-tile); }
-    .stats-box { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); font-size: 12px; display: grid; gap: 6px; }
-    .wheel-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-    canvas#wheelCanvas { width: 250px; height: 250px; max-width: 100%; }
-    .chips-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-    .chip-btn {
-      min-height: 44px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer;
-      font-size: 12px; transition: transform 0.1s ease;
+
+    .reconnect-banner {
+      flex-shrink: 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 5px 8px; border-radius: 10px; background: rgba(185, 28, 28, 0.32);
+      border: 1px solid #ef4444; color: #fee2e2; font-size: 11px; font-weight: 800;
     }
-    .chip-btn.active { background: var(--gold-bright); color: #0b0e0d; border-color: #fff; box-shadow: 0 0 10px rgba(247,215,116,0.45); }
-    .custom-chip-row { display: flex; gap: 8px; margin-top: 8px; }
+    .announcement-ticker {
+      flex-shrink: 0;
+      display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 10px;
+      background: linear-gradient(90deg, rgba(212,175,55,0.22), rgba(15,61,46,0.65));
+      border: 1px solid var(--gold); color: var(--gold-bright); font-size: 11px; font-weight: 800;
+      overflow: hidden;
+    }
+    .announcement-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+
+    /* 4. Lower-Middle: Compact Betting Panel */
+    .betting-panel {
+      flex: 1;
+      min-height: 0;
+      background: var(--velvet);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      overflow: hidden;
+    }
+    .chips-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; flex-shrink: 0; }
+    .chip-btn {
+      height: 28px; min-height: 28px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer;
+      font-size: 11px; transition: transform 0.1s ease; padding: 0 2px;
+    }
+    .chip-btn.active { background: var(--gold-bright); color: #0b0e0d; border-color: #fff; box-shadow: 0 0 8px rgba(247,215,116,0.45); }
+    .board-tools-row {
+      display: flex; align-items: center; gap: 4px; flex-shrink: 0;
+    }
+    .custom-chip-input {
+      width: 78px; height: 28px; min-height: 28px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); padding: 2px 6px; font-size: 11px;
+    }
+    .tool-mini-btn {
+      height: 28px; min-height: 28px; padding: 0 8px; border-radius: 8px; font-size: 11px; font-weight: 800;
+    }
     .zero-tile {
-      width: 100%; min-height: 46px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.3);
-      background: var(--green-tile); color: #fff; font-weight: 900; font-size: 16px;
-      display: flex; align-items: center; justify-content: space-between; padding: 0 14px; cursor: pointer;
+      flex-shrink: 0;
+      width: 100%; height: 26px; min-height: 26px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.3);
+      background: var(--green-tile); color: #fff; font-weight: 900; font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 12px; cursor: pointer;
       transition: transform 0.1s ease;
     }
-    .board-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 6px; }
+    .board-grid {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      grid-template-rows: repeat(6, minmax(0, 1fr));
+      gap: 3px;
+    }
     .num-tile {
-      min-height: 50px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.22);
-      color: #fff; font-weight: 800; cursor: pointer; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; padding: 4px 2px; transition: transform 0.1s ease;
+      min-height: 0; height: 100%; border-radius: 7px; border: 1px solid rgba(255,255,255,0.22);
+      color: #fff; font-weight: 800; font-size: 12px; cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 1px; line-height: 1.05; transition: transform 0.1s ease;
     }
     .num-tile.red { background: var(--red); }
     .num-tile.black { background: var(--black-tile); }
-    .bet-tag { font-size: 10px; color: var(--gold-bright); font-family: monospace; margin-top: 2px; }
-    .outside-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px; }
-    .range-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+    .bet-tag { font-size: 9px; color: var(--gold-bright); font-family: monospace; line-height: 1; }
+    .range-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; flex-shrink: 0; }
+    .outside-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; flex-shrink: 0; }
     .outside-btn {
-      min-height: 50px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px;
-      transition: transform 0.1s ease;
+      height: 30px; min-height: 30px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); font-weight: 800; cursor: pointer; font-size: 11px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 2px;
+      line-height: 1.05; transition: transform 0.1s ease;
     }
     .outside-btn.red-btn { background: #7f1d1d; }
     .outside-btn.black-btn { background: #111827; }
+
+    /* 5. Bottom Action Bar */
     .footer-bar {
-      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-      background: rgba(12, 18, 16, 0.96); border-top: 1px solid var(--border); padding: 10px 14px;
+      flex-shrink: 0;
+      background: rgba(12, 18, 16, 0.98);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
     }
-    .footer-inner { max-width: 680px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px; }
-    .payout-row { display: flex; justify-content: space-between; font-size: 13px; font-weight: 800; }
+    .payout-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; }
+    .confirm-bet-btn {
+      width: 100%; min-height: 42px; font-size: 14px; font-weight: 900; border-radius: 10px;
+      letter-spacing: 0.4px;
+    }
+    .confirm-bet-btn.confirmed {
+      background: linear-gradient(90deg, #15803d, #22c55e);
+      color: #fff;
+      border: 1px solid #86efac;
+    }
+
+    /* Modals & Settings Drawer */
+    .points-summary-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    }
+    .pts-pill {
+      background: var(--elevated); border: 1px solid var(--border); border-radius: 10px;
+      padding: 7px 4px; text-align: center;
+    }
+    .pts-pill-label { font-size: 10px; color: var(--muted); }
+    .pts-pill-val { font-family: monospace; font-size: 13px; font-weight: 900; margin-top: 2px; }
+    .history-strip { display: flex; gap: 5px; overflow-x: auto; padding: 4px 0; }
+    .stats-box { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border); font-size: 12px; display: grid; gap: 4px; text-align: left; }
     .overlay {
-      position: fixed; inset: 0; z-index: 50; background: rgba(6, 9, 8, 0.94);
-      display: flex; align-items: center; justify-content: center; padding: 20px;
+      position: fixed; inset: 0; z-index: 50; background: rgba(6, 9, 8, 0.92);
+      display: flex; align-items: center; justify-content: center; padding: 14px;
     }
-    .modal-card { max-width: 460px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 12px; }
+    .modal-card { max-width: 440px; width: 100%; text-align: center; display: flex; flex-direction: column; gap: 10px; max-height: 90dvh; overflow-y: auto; }
     .history-tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .history-list { max-height: 52vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+    .history-list { max-height: 42vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; text-align: left; }
     .history-row {
       background: var(--elevated); border: 1px solid var(--border); border-radius: 10px;
-      padding: 9px 11px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
       font-size: 12px;
     }
     .notice {
-      padding: 10px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+      padding: 7px 10px; border-radius: 9px; font-size: 11px; font-weight: 700;
       background: rgba(185, 28, 28, 0.25); border: 1px solid #ef4444; color: #fecaca;
     }
     .notice.ok { background: rgba(21, 128, 61, 0.28); border-color: #22c55e; color: #bbf7d0; }
+    .invite-box {
+      background: linear-gradient(135deg, rgba(15,61,46,0.65), rgba(23,34,29,0.95));
+      border: 1px solid var(--gold); border-radius: 12px; padding: 10px; text-align: left;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    @media (min-height: 760px) {
+      canvas#wheelCanvas { width: 98px; height: 98px; }
+      .zero-tile { height: 28px; min-height: 28px; }
+      .outside-btn { height: 34px; min-height: 34px; }
+      .chip-btn { height: 32px; min-height: 32px; }
+    }
   </style>
 </head>
 <body>
+  <script>
+    (function precheckAppEnv() {
+      try {
+        var ua = navigator.userAgent || "";
+        var search = new URLSearchParams(window.location.search || "");
+        var flagParam = (search.get("apk") || search.get("app") || search.get("webview") || search.get("in_app") || "").toLowerCase();
+        if (flagParam === "0" || flagParam === "false") {
+          localStorage.removeItem("lm_installed_apk");
+        } else if (flagParam === "1" || flagParam === "true" || search.get("mode") === "apk") {
+          localStorage.setItem("lm_installed_apk", "1");
+        }
+        var isStandalone =
+          (window.matchMedia && (
+            window.matchMedia("(display-mode: standalone)").matches ||
+            window.matchMedia("(display-mode: fullscreen)").matches ||
+            window.matchMedia("(display-mode: minimal-ui)").matches ||
+            window.matchMedia("(display-mode: window-controls-overlay)").matches
+          )) ||
+          window.navigator.standalone === true;
+        var isWebView =
+          /;\s*wv\)/i.test(ua) ||
+          /\bwv\b/i.test(ua) ||
+          /Cordova|Capacitor|Crosswalk|LMAppAPK/i.test(ua) ||
+          (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/\d+|SamsungBrowser|Firefox|EdgA|OPR/i.test(ua));
+        var isNativeBridge = Boolean(
+          window.LM_IS_APK === true ||
+          window.IS_APK === true ||
+          window.__APK_WRAPPER__ === true ||
+          window.AndroidInterface ||
+          window.AndroidBridge ||
+          window.AndroidApp ||
+          window.ReactNativeWebView ||
+          window.flutter_inappwebview ||
+          window.cordova ||
+          (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== "function" || window.Capacitor.isNativePlatform())) ||
+          (document.referrer && document.referrer.indexOf("android-app://") === 0) ||
+          /^(file|capacitor|ionic|app):$/i.test(window.location.protocol || "") ||
+          localStorage.getItem("lm_installed_apk") === "1"
+        );
+        var installed = isStandalone || isWebView || isNativeBridge;
+        var isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(ua));
+        if (installed) {
+          document.body.classList.add("installed-app");
+        } else if (!isMobile) {
+          document.body.classList.add("non-mobile-browser");
+        }
+      } catch (_) {}
+    })();
+  </script>
   <div class="container">
-    <!-- Sticky Latest APK Download Banner (shown only when Admin sets a valid APK URL) -->
-    <div class="apk-banner hidden" id="apkBanner">
+    <!-- Sticky Latest APK Download Banner (shown only on regular mobile web browsers when Admin sets a valid APK URL) -->
+    <div class="apk-banner hidden" id="apkBanner" style="display:none;">
       <div>
         <div class="apk-banner-title">📲 Download Official LOCAL MAHARASHTRA App</div>
         <div class="apk-badge" id="apkVersionBadge">Version: v3.0 - Latest</div>
@@ -191,8 +481,8 @@
       <a id="apkDownloadBtn" class="btn btn-green" href="./Local_Maharashtra.apk" download="Local_Maharashtra_Latest.apk">DOWNLOAD APK NOW</a>
     </div>
 
-    <!-- Prominent Direct APK / App Download Card -->
-    <div class="card" id="pwaInstallCard" style="background:linear-gradient(135deg, #0b3b27, #17221d); border:2px solid var(--gold-bright); box-shadow:0 0 18px rgba(247, 215, 116, 0.22); display:flex; flex-direction:column; gap:8px;">
+    <!-- Prominent Direct APK / App Download Card (shown only on regular mobile web browsers) -->
+    <div class="card hidden" id="pwaInstallCard" style="background:linear-gradient(135deg, #0b3b27, #17221d); border:2px solid var(--gold-bright); box-shadow:0 0 18px rgba(247, 215, 116, 0.22); display:none; flex-direction:column; gap:8px;">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
         <div style="flex:1; min-width:190px;">
           <div style="font-size:15px; font-weight:900; color:var(--gold-bright);">📲 Download LOCAL MAHARASHTRA App</div>
@@ -205,28 +495,25 @@
       <div id="pwaInstallStatus" class="notice ok hidden"></div>
     </div>
 
-    <!-- Player ID & Password Only Login Screen (NO Sign-Up, NO Demo, NO Admin links) -->
+    <!-- Player User ID & Password Only Login Screen (NO Sign-Up, NO Google Sign-In, NO OTP) -->
     <div id="loginView" class="card" style="max-width:460px; margin:12px auto; width:100%; display:flex; flex-direction:column; gap:12px;">
       <div style="text-align:center;">
+        <img src="./icons/lm-logo.png" alt="Local Maharashtra Circular Logo" class="login-brand-logo" />
         <h1 style="color:var(--gold-bright); margin-bottom:4px;">LOCAL MAHARASHTRA</h1>
-        <p style="color:var(--muted); font-size:13px;">Royal Casino Roulette • Live 30s Auto-Spin</p>
+        <p style="color:var(--muted); font-size:13px;">Royal Casino Roulette</p>
       </div>
       <div id="loginError" class="notice hidden"></div>
-      <input id="loginUserId" class="input" type="text" placeholder="User ID Name" />
-      <input id="loginPassword" class="input" type="password" placeholder="Password" />
-      <button id="loginBtn" class="btn btn-gold" style="width:100%;">LOGIN TO PLAY</button>
-      <a id="loginDownloadGameBtn" class="btn btn-green" href="./Local_Maharashtra.apk" download="Local_Maharashtra_Latest.apk" style="width:100%; font-size:14px;">⬇️ Download Game APK</a>
-      <p style="font-size:12px; color:var(--muted); text-align:center;">
-        New accounts cannot be created here. Please contact Admin to get your User ID and Password.
-      </p>
+      <input id="loginUserId" class="input" type="text" placeholder="User ID" autocomplete="username" />
+      <input id="loginPassword" class="input" type="password" placeholder="Password" autocomplete="current-password" />
+      <button id="loginBtn" class="btn btn-gold" style="width:100%;">Login</button>
     </div>
 
-    <!-- Player Game View -->
-    <div id="gameView" class="hidden" style="display:flex; flex-direction:column; gap:12px;">
+    <!-- Player Game View (Single 100dvh Mobile Viewport — Zero Vertical Scroll) -->
+    <div id="gameView" class="hidden">
       <!-- Auto-Reconnect Banner -->
       <div id="reconnectBanner" class="reconnect-banner hidden" role="alert">
-        <span id="reconnectMessage">⚠️ Connection interrupted — Reconnecting & syncing wallet…</span>
-        <button id="retrySyncBtn" class="btn btn-gold" style="min-height:36px; padding:6px 10px; font-size:12px;">Retry Sync</button>
+        <span id="reconnectMessage">⚠️ Reconnecting & syncing wallet…</span>
+        <button id="retrySyncBtn" class="btn btn-gold" style="min-height:28px; padding:3px 8px; font-size:11px;">Retry</button>
       </div>
 
       <!-- Live Announcement Ticker Banner -->
@@ -235,119 +522,132 @@
         <span id="announcementText" class="announcement-text"></span>
       </div>
 
-      <div class="card">
-        <div class="header">
-          <div class="brand">
-            <h1>LOCAL MAHARASHTRA</h1>
-            <p id="activePlayerSubtitle">Player: —</p>
+      <!-- 1. Slim Top Bar (Circular Logo + Title & Wallet Balance Left + Settings ⚙️ Right) -->
+      <div class="top-bar-slim">
+        <div class="header-left-group">
+          <img src="./icons/lm-logo.png" alt="Local Maharashtra" class="header-brand-logo" />
+          <div class="wallet-slim-left">
+            <div class="header-brand-title">LOCAL MAHARASHTRA</div>
+            <div class="wallet-slim-label">
+              <span>WALLET</span>
+              <span class="wallet-live-pill" id="cloudBalanceTag">Live: 0 Pts</span>
+              <span class="wallet-amount" id="walletBalanceText" style="font-size:13px;">0 Pts</span>
+            </div>
           </div>
-          <div style="display:flex; gap:6px; align-items:center;">
-            <button id="soundToggleBtn" class="btn btn-dark" title="Toggle Sound & Haptics" style="min-height:40px; padding:6px 10px;">🔊 Sound</button>
-            <button id="openHistoryBtn" class="btn btn-dark" style="min-height:40px; padding:6px 10px;">📜 History</button>
-            <button id="logoutBtn" class="btn btn-dark" style="min-height:40px; padding:6px 10px;">Logout</button>
+        </div>
+        <button id="openSettingsBtn" class="btn btn-dark settings-icon-btn" title="Settings" aria-label="Settings">⚙️</button>
+      </div>
+
+      <!-- 3. Upper-Middle Section: 3D Live Wheel / Result & 30s Countdown Timer -->
+      <div class="upper-middle-card">
+        <div class="wheel-compact-box" id="wheelBox">
+          <canvas id="wheelCanvas" width="288" height="288"></canvas>
+          <img src="./icons/lm-logo.png" alt="Local Maharashtra" class="wheel-center-logo" />
+        </div>
+        <div class="upper-right-col">
+          <div id="timerBanner" class="timer-banner">
+            <div class="timer-top">
+              <div style="min-width:0;">
+                <div id="roundBadge" style="font-size:10px; color:var(--muted); font-weight:800;">Round #1 • 24/7 AUTO</div>
+                <div id="timerPhaseText" style="font-size:12px; font-weight:800; color:var(--cream); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">PLACE YOUR BETS</div>
+              </div>
+              <div id="timerDigits" class="timer-digits">30s</div>
+            </div>
+            <div class="countdown-progress-track">
+              <div id="countdownProgressBar" class="countdown-progress-fill"></div>
+            </div>
           </div>
+          <div id="spinOutcomeBanner" class="outcome-compact hidden"></div>
+          <div id="topLast10Strip" class="top10-inline"></div>
         </div>
       </div>
 
-      <!-- Top Live Last 10 Results Strip -->
-      <div class="top10-card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:12px; color:var(--gold-bright);">🎯 Live Last 10 Results</strong>
-          <span style="font-size:11px; color:var(--muted);">Real-Time</span>
-        </div>
-        <div id="topLast10Strip" class="history-strip"></div>
-      </div>
-
-      <div id="timerBanner" class="timer-banner">
-        <div class="timer-top">
-          <div>
-            <div id="roundBadge" style="font-size:12px; color:var(--muted); font-weight:800;">Round #1 • 24/7 AUTO</div>
-            <div id="timerPhaseText" style="font-size:14px; font-weight:800; color:var(--cream);">PLACE YOUR BETS</div>
-          </div>
-          <div id="timerDigits" class="timer-digits">30s</div>
-        </div>
-        <div class="countdown-progress-track">
-          <div id="countdownProgressBar" class="countdown-progress-fill"></div>
-        </div>
-      </div>
-
-      <!-- Virtual Points Wallet & Live Real-Time Sync Card -->
-      <div class="card">
-        <div class="wallet-row">
-          <div>
-            <div style="font-size:12px; color:var(--muted);">Available Points (After Active Bets)</div>
-            <div class="wallet-amount" id="walletBalanceText">0 Pts</div>
-          </div>
-          <div style="font-size:12px; color:var(--gold-bright); font-weight:800;" id="cloudBalanceTag">Live Points: 0 Pts</div>
-        </div>
-
-        <div class="points-summary-grid">
-          <div class="pts-pill">
-            <div class="pts-pill-label">Total Added</div>
-            <div class="pts-pill-val" id="userTotalAddedText" style="color:#86efac;">0 Pts</div>
-          </div>
-          <div class="pts-pill">
-            <div class="pts-pill-label">Total Withdrawn</div>
-            <div class="pts-pill-val" id="userTotalWithdrawnText" style="color:#fca5a5;">0 Pts</div>
-          </div>
-          <div class="pts-pill">
-            <div class="pts-pill-label">Live Balance</div>
-            <div class="pts-pill-val" id="userLivePointsText" style="color:var(--gold-bright);">0 Pts</div>
-          </div>
-        </div>
-
-        <div id="adminContactNote" class="notice ok" style="margin-top:10px;">Contact Admin to Add or Withdraw Points.</div>
-        <div id="insufficientMsg" class="notice hidden" style="margin-top:10px;"></div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <strong style="font-size:13px; color:var(--gold-bright);">📊 Live Past Results Chart (Last 20 Spins)</strong>
-          <button id="toggleStatsBtn" class="btn btn-dark" style="min-height:34px; padding:4px 10px; font-size:11px;">View Stats</button>
-        </div>
-        <div id="historyStrip" class="history-strip"></div>
-        <div id="statsPanel" class="stats-box hidden"></div>
-      </div>
-
-      <div class="card wheel-wrap">
-        <canvas id="wheelCanvas" width="280" height="280"></canvas>
-        <div id="spinOutcomeBanner" class="notice ok hidden" style="width:100%;"></div>
-      </div>
-
-      <div class="card">
-        <div style="font-size:13px; font-weight:800; color:var(--gold-bright); margin-bottom:8px;">Select Chip (Points)</div>
+      <!-- 4. Lower-Middle Section: Compact Betting Panel -->
+      <div class="betting-panel">
         <div class="chips-row" id="chipsRow"></div>
-        <div class="custom-chip-row">
-          <input id="customChipInput" class="input" type="number" min="1" placeholder="Custom Pts" />
-          <button id="applyChipBtn" class="btn btn-gold">Use</button>
+        <div class="board-tools-row">
+          <input id="customChipInput" class="custom-chip-input" type="number" min="1" placeholder="Custom" />
+          <button id="applyChipBtn" class="btn btn-gold tool-mini-btn">Use</button>
+          <button id="repeatBetBtn" class="btn btn-gold tool-mini-btn" style="flex:1;" disabled>↻ Repeat</button>
+          <button id="undoBtn" class="btn btn-dark tool-mini-btn">Undo</button>
+          <button id="clearBtn" class="btn btn-danger tool-mini-btn">Clear</button>
         </div>
-      </div>
-
-      <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-          <strong style="font-size:13px; color:var(--gold-bright);">0–36 Board (35x Payout)</strong>
-          <div style="display:flex; gap:6px;">
-            <button id="repeatBetBtn" class="btn btn-gold" style="min-height:36px; padding:6px 10px;" disabled>↻ Repeat Last</button>
-            <button id="undoBtn" class="btn btn-dark" style="min-height:36px; padding:6px 10px;">Undo</button>
-            <button id="clearBtn" class="btn btn-danger" style="min-height:36px; padding:6px 10px;">Clear</button>
-          </div>
-        </div>
-        <button class="zero-tile" data-number="0"><span>0 (GREEN)</span><span class="bet-tag" id="betTag0"></span></button>
+        <button class="zero-tile" data-number="0"><span>0 (GREEN • 35x)</span><span class="bet-tag" id="betTag0"></span></button>
         <div class="board-grid" id="boardGrid"></div>
-
-        <div class="outside-grid">
-          <button class="outside-btn red-btn" data-outside="RED"><span>🔴 RED (लाल • 2x)</span><span class="bet-tag" id="betTagRED"></span></button>
-          <button class="outside-btn black-btn" data-outside="BLACK"><span>⚫ BLACK (काला • 2x)</span><span class="bet-tag" id="betTagBLACK"></span></button>
-          <button class="outside-btn" data-outside="EVEN"><span>EVEN • सम (2x)</span><span class="bet-tag" id="betTagEVEN"></span></button>
-          <button class="outside-btn" data-outside="ODD"><span>ODD • विषम (2x)</span><span class="bet-tag" id="betTagODD"></span></button>
-        </div>
-
         <div class="range-grid">
           <button class="outside-btn" data-range="PART_1"><span>1–12 (2x)</span><span class="bet-tag" id="betTagPART_1"></span></button>
           <button class="outside-btn" data-range="PART_2"><span>13–24 (2x)</span><span class="bet-tag" id="betTagPART_2"></span></button>
           <button class="outside-btn" data-range="PART_3"><span>25–36 (2x)</span><span class="bet-tag" id="betTagPART_3"></span></button>
         </div>
+        <div class="outside-grid">
+          <button class="outside-btn red-btn" data-outside="RED"><span>🔴 RED</span><span class="bet-tag" id="betTagRED"></span></button>
+          <button class="outside-btn black-btn" data-outside="BLACK"><span>⚫ BLACK</span><span class="bet-tag" id="betTagBLACK"></span></button>
+          <button class="outside-btn" data-outside="EVEN"><span>EVEN</span><span class="bet-tag" id="betTagEVEN"></span></button>
+          <button class="outside-btn" data-outside="ODD"><span>ODD</span><span class="bet-tag" id="betTagODD"></span></button>
+        </div>
       </div>
+
+      <!-- 5. Fixed Bottom Action Bar (Total Bet / Max Win + Place Bet / Confirm) -->
+      <div id="footerBar" class="footer-bar hidden">
+        <div id="insufficientMsg" class="notice hidden" style="padding:4px 8px;"></div>
+        <div class="payout-row">
+          <span id="totalBetText">Total Bet: 0 Pts</span>
+          <span id="maxWinText" style="color:var(--gold-bright);">Max Win: 0 Pts</span>
+        </div>
+        <button id="confirmBetBtn" class="btn btn-gold confirm-bet-btn">✅ Place Bet / Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. Settings Modal / Drawer (Invite Friends + Red Logout + Wallet Summary + Sound + History) -->
+  <div id="settingsModal" class="overlay hidden">
+    <div class="card modal-card" style="border:1.5px solid var(--gold-bright);">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div style="text-align:left;">
+          <h3 style="color:var(--gold-bright); font-size:16px;">⚙️ Settings</h3>
+          <p id="activePlayerSubtitle" style="font-size:12px; color:var(--muted);">User ID: —</p>
+        </div>
+        <button id="closeSettingsModalBtn" class="btn btn-dark" style="min-height:36px; padding:4px 12px;">✕</button>
+      </div>
+
+      <div class="points-summary-grid">
+        <div class="pts-pill">
+          <div class="pts-pill-label">Total Added</div>
+          <div class="pts-pill-val" id="userTotalAddedText" style="color:#86efac;">0 Pts</div>
+        </div>
+        <div class="pts-pill">
+          <div class="pts-pill-label">Withdrawn</div>
+          <div class="pts-pill-val" id="userTotalWithdrawnText" style="color:#fca5a5;">0 Pts</div>
+        </div>
+        <div class="pts-pill">
+          <div class="pts-pill-label">Live Balance</div>
+          <div class="pts-pill-val" id="userLivePointsText" style="color:var(--gold-bright);">0 Pts</div>
+        </div>
+      </div>
+
+      <div id="adminContactNote" class="notice ok">Contact Admin to Add or Withdraw Points.</div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <button id="soundToggleBtn" class="btn btn-dark">🔊 Sound</button>
+        <button id="openHistoryBtn" class="btn btn-dark">📜 History</button>
+      </div>
+
+      <div class="invite-box">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong style="font-size:14px; color:var(--gold-bright);">🎁 Invite Friends</strong>
+          <span id="settingsReferralCode" style="font-family:monospace; font-size:12px; font-weight:900; color:#fef3c7;">CODE: —</span>
+        </div>
+        <div style="font-size:12px; color:var(--cream); opacity:0.9;">
+          Share your referral link with friends to join LOCAL MAHARASHTRA!
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button id="copyReferralLinkBtn" class="btn btn-gold">📋 Copy Link</button>
+          <button id="shareReferralBtn" class="btn btn-green">📤 Share</button>
+        </div>
+        <div id="settingsInviteFeedback" class="notice ok hidden"></div>
+      </div>
+
+      <button id="logoutBtn" class="btn btn-danger" style="width:100%; font-size:14px;">🚪 Logout</button>
     </div>
   </div>
 
@@ -388,11 +688,33 @@
         <h3 style="color:var(--gold-bright);">📜 My Bet History &amp; Transactions</h3>
         <button id="closeHistoryModalBtn" class="btn btn-dark" style="min-height:36px; padding:4px 10px;">✕</button>
       </div>
+      <div style="background:var(--elevated); border:1px solid var(--border); border-radius:10px; padding:8px; text-align:left;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+          <strong style="font-size:12px; color:var(--gold-bright);">📊 Last 20 Spins Chart</strong>
+          <button id="toggleStatsBtn" class="btn btn-dark" style="min-height:28px; padding:2px 8px; font-size:11px;">View Stats</button>
+        </div>
+        <div id="historyStrip" class="history-strip"></div>
+        <div id="statsPanel" class="stats-box hidden"></div>
+      </div>
       <div class="history-tabs">
         <button id="histTabBets" class="btn btn-gold" style="min-height:38px;">My Bets</button>
         <button id="histTabTx" class="btn btn-dark" style="min-height:38px;">Transactions</button>
       </div>
       <div id="historyModalBody" class="history-list"></div>
+    </div>
+  </div>
+
+  <!-- Winning Result Announcement Popup Card (with Circular Logo Badge at Top) -->
+  <div id="resultAnnouncementPopup" class="overlay hidden" style="background:rgba(6, 9, 8, 0.72); z-index:45;">
+    <div class="card modal-card" style="max-width:340px; border:2px solid var(--gold-bright); background:linear-gradient(180deg, #0e3828 0%, #111815 70%); box-shadow:0 0 28px rgba(247, 215, 116, 0.35);">
+      <div style="display:flex; justify-content:flex-end;">
+        <button id="closeResultPopupBtn" class="btn btn-dark" style="min-height:30px; padding:2px 10px; font-size:12px;">✕</button>
+      </div>
+      <img src="./icons/lm-logo.png" alt="Local Maharashtra" class="result-popup-logo" />
+      <div id="resultPopupRound" style="font-size:11px; font-weight:800; color:var(--muted); letter-spacing:0.5px;">LOCAL MAHARASHTRA • LIVE RESULT</div>
+      <div id="resultPopupBall" class="result-popup-ball green">0</div>
+      <div id="resultPopupHeadline" style="font-size:16px; font-weight:900; color:var(--gold-bright);">Winner #0</div>
+      <div id="resultPopupSub" style="font-size:12px; color:var(--cream); opacity:0.9;">Next 30s round starting shortly…</div>
     </div>
   </div>
 
@@ -404,21 +726,10 @@
     </div>
   </div>
 
-  <!-- Fixed Footer -->
-  <div id="footerBar" class="footer-bar hidden">
-    <div class="footer-inner">
-      <div class="payout-row">
-        <span id="totalBetText">Total Bet: 0 Pts</span>
-        <span id="maxWinText" style="color:var(--gold-bright);">Potential Max Win: 0 Pts</span>
-      </div>
-      <div style="font-size:11px; color:var(--muted); text-align:center;">For Entertainment & Skill Simulation Purpose Only (18+)</div>
-    </div>
-  </div>
-
   <script type="module">
     import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
     import {
-      getDatabase, ref, get, set, update, remove, push, onValue, runTransaction
+      getDatabase, ref, get, set, update, remove, push, onValue, runTransaction, goOnline, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
     const DIRECT_APK_DOWNLOAD_URL = "./Local_Maharashtra.apk";
@@ -482,6 +793,7 @@
       stack: [],
       lastRoundSnapshot: null,
       activeRoundSessionBetTimes: {},
+      activeLiveBetKeysByRound: {},
       liveRound: {
         gameEnabled: true,
         maintenanceMode: false,
@@ -523,6 +835,14 @@
       secondsRemaining: 30,
       resultHoldSeconds: 0,
       isSpinning: false,
+      spinStartedAtMs: 0,
+      lastTickHeartbeatMs: Date.now(),
+      lastPlayerSyncAtMs: Date.now(),
+      lastWatchdogHealAtMs: 0,
+      lastSilentRecoverAtMs: 0,
+      reconnectAttempt: 0,
+      reconnectTimerId: null,
+      currentWheelAngle: 0,
       history: [],
       resultsHistoryRows: [],
       spinsRows: [],
@@ -531,8 +851,77 @@
       walletTxsDirect: [],
       adminTxsForUser: [],
       historyActiveTab: "BETS",
+      confirmedRound: 0,
       appRelease: { latestApkUrl: "", appVersion: "v3.0" }
     };
+
+    // =========================================================================
+    // 1. GLOBAL ERROR BOUNDARY & SILENT AUTO-REPAIR (< 1s RECOVERY)
+    // =========================================================================
+    function sanitizeCorruptedLocalCaches() {
+      const protectedKeys = new Set([
+        "lm_logged_player_id",
+        "lm_current_session_id",
+        "lm_login_timestamp",
+        "lm_sound_enabled",
+        "lm_installed_apk"
+      ]);
+      try {
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (!key || protectedKeys.has(key)) continue;
+          if (key === "lm_cached_players_v1" || key === "lm_offline_write_queue_v1") {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+              try {
+                JSON.parse(raw);
+              } catch (_) {
+                localStorage.removeItem(key);
+              }
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    function silentAutoRecover(source, err) {
+      const now = Date.now();
+      if (now - toNum(state.lastSilentRecoverAtMs) < 800) return;
+      state.lastSilentRecoverAtMs = now;
+      console.warn(`[Self-Heal] Recovered from ${source}:`, err);
+
+      sanitizeCorruptedLocalCaches();
+      state.isSpinning = false;
+      state.spinStartedAtMs = 0;
+      state.betActionLockUntil = 0;
+      if ($("wheelBox")) $("wheelBox").classList.remove("spinning");
+
+      setTimeout(() => {
+        try {
+          if (!$("boardGrid")?.children?.length || !$("chipsRow")?.children?.length) {
+            buildBoard();
+          }
+          ensureToolHandlersBound();
+          drawWheel(state.currentWheelAngle || 0, false, 0);
+          renderUI();
+        } catch (innerErr) {
+          console.warn("[Self-Heal] Secondary re-render fallback:", innerErr);
+        }
+      }, 150);
+    }
+
+    window.onerror = (msg, src, line, col, err) => {
+      silentAutoRecover(`window.onerror(${src}:${line})`, err || msg);
+      return true;
+    };
+    window.addEventListener("error", (event) => {
+      if (event?.target && event.target !== window) return;
+      silentAutoRecover("error_event", event?.error || event?.message);
+    });
+    window.addEventListener("unhandledrejection", (event) => {
+      event?.preventDefault?.();
+      silentAutoRecover("unhandledrejection", event?.reason);
+    });
 
     function mergePlayerNodes(pNode, uNode) {
       if (!pNode && !uNode) return null;
@@ -585,6 +974,115 @@
       }
     }
 
+    const OFFLINE_QUEUE_KEY = "lm_offline_write_queue_v1";
+    let isFlushingOfflineQueue = false;
+
+    function loadOfflineQueue() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        localStorage.removeItem(OFFLINE_QUEUE_KEY);
+        return [];
+      }
+    }
+
+    function saveOfflineQueue(list) {
+      try {
+        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify((list || []).slice(-80)));
+      } catch (_) {}
+    }
+
+    function enqueueOfflineWrite(op, path, payload) {
+      if (!path) return;
+      const q = loadOfflineQueue();
+      if (op === "SET" || op === "UPDATE") {
+        const existingIdx = q.findIndex((item) => item.op === op && item.path === path);
+        if (existingIdx >= 0) {
+          q[existingIdx] = { op, path, payload, ts: Date.now() };
+          saveOfflineQueue(q);
+          return;
+        }
+      }
+      q.push({ op, path, payload, ts: Date.now() });
+      saveOfflineQueue(q);
+    }
+
+    async function executeDirectRtdbOp(op, path, payload) {
+      if (op === "UPDATE") {
+        try {
+          await update(ref(db, path), payload);
+        } catch (_) {
+          await rtdbRestRequest("PATCH", path, payload);
+        }
+      } else if (op === "SET") {
+        try {
+          await set(ref(db, path), payload);
+        } catch (_) {
+          await rtdbRestRequest("PUT", path, payload);
+        }
+      } else if (op === "PUSH") {
+        try {
+          await push(ref(db, path), payload);
+        } catch (_) {
+          await rtdbRestRequest("POST", path, payload);
+        }
+      }
+      state.rtdbConnected = true;
+      state.restReachable = true;
+    }
+
+    async function flushOfflineQueue() {
+      if (!db || isFlushingOfflineQueue || !navigator.onLine) return;
+      const q = loadOfflineQueue();
+      if (!q.length) return;
+      isFlushingOfflineQueue = true;
+      try {
+        const remaining = [];
+        for (let i = 0; i < q.length; i++) {
+          const item = q[i];
+          try {
+            await executeDirectRtdbOp(item.op, item.path, item.payload);
+          } catch (_) {
+            remaining.push(...q.slice(i));
+            scheduleReconnectBackoff();
+            break;
+          }
+        }
+        saveOfflineQueue(remaining);
+      } finally {
+        isFlushingOfflineQueue = false;
+      }
+    }
+
+    function scheduleReconnectBackoff() {
+      if (!db || state.reconnectTimerId) return;
+      const attempt = Math.min(5, toNum(state.reconnectAttempt));
+      const delayMs = Math.min(30000, 1000 * Math.pow(2, attempt));
+      state.reconnectAttempt = attempt + 1;
+      state.reconnectTimerId = setTimeout(async () => {
+        state.reconnectTimerId = null;
+        if (!navigator.onLine) {
+          scheduleReconnectBackoff();
+          return;
+        }
+        try {
+          goOnline(db);
+        } catch (_) {}
+        try {
+          await refreshAllViaRestFallback();
+          await flushOfflineQueue();
+          if (state.rtdbConnected || state.restReachable) {
+            state.reconnectAttempt = 0;
+          } else {
+            scheduleReconnectBackoff();
+          }
+        } catch (_) {
+          scheduleReconnectBackoff();
+        }
+      }, delayMs);
+    }
+
     async function safeRtdbGet(path) {
       try {
         const snap = await get(ref(db, path));
@@ -595,38 +1093,72 @@
         try {
           return await rtdbRestRequest("GET", path);
         } catch (_) {
+          scheduleReconnectBackoff();
           throw sdkErr;
         }
       }
     }
 
     async function safeRtdbUpdate(path, payload) {
+      if (!navigator.onLine) {
+        enqueueOfflineWrite("UPDATE", path, payload);
+        scheduleReconnectBackoff();
+        return;
+      }
       try {
         await update(ref(db, path), payload);
         state.rtdbConnected = true;
         state.restReachable = true;
       } catch (sdkErr) {
-        await rtdbRestRequest("PATCH", path, payload);
+        try {
+          await rtdbRestRequest("PATCH", path, payload);
+        } catch (restErr) {
+          enqueueOfflineWrite("UPDATE", path, payload);
+          scheduleReconnectBackoff();
+          throw restErr;
+        }
       }
     }
 
     async function safeRtdbSet(path, payload) {
+      if (!navigator.onLine) {
+        enqueueOfflineWrite("SET", path, payload);
+        scheduleReconnectBackoff();
+        return;
+      }
       try {
         await set(ref(db, path), payload);
         state.rtdbConnected = true;
         state.restReachable = true;
       } catch (sdkErr) {
-        await rtdbRestRequest("PUT", path, payload);
+        try {
+          await rtdbRestRequest("PUT", path, payload);
+        } catch (restErr) {
+          enqueueOfflineWrite("SET", path, payload);
+          scheduleReconnectBackoff();
+          throw restErr;
+        }
       }
     }
 
     async function safeRtdbPush(path, payload) {
+      if (!navigator.onLine) {
+        enqueueOfflineWrite("PUSH", path, payload);
+        scheduleReconnectBackoff();
+        return;
+      }
       try {
         await push(ref(db, path), payload);
         state.rtdbConnected = true;
         state.restReachable = true;
       } catch (sdkErr) {
-        await rtdbRestRequest("POST", path, payload);
+        try {
+          await rtdbRestRequest("POST", path, payload);
+        } catch (restErr) {
+          enqueueOfflineWrite("PUSH", path, payload);
+          scheduleReconnectBackoff();
+          throw restErr;
+        }
       }
     }
 
@@ -826,15 +1358,151 @@
       }
     }
 
+    let deferredInstallPrompt = null;
+    let isPwaInstalled = false;
+
+    function detectInstalledAppEnvironment(env = {}) {
+      const ua = String(env.userAgent ?? navigator.userAgent ?? "");
+      const referrer = String(env.referrer ?? document.referrer ?? "");
+      const protocol = String(env.protocol ?? window.location.protocol ?? "");
+      const matchMediaFn = env.matchMedia ?? (typeof window.matchMedia === "function" ? window.matchMedia.bind(window) : null);
+      const isDisplayStandalone = Boolean(
+        matchMediaFn && (
+          matchMediaFn("(display-mode: standalone)").matches ||
+          matchMediaFn("(display-mode: fullscreen)").matches ||
+          matchMediaFn("(display-mode: minimal-ui)").matches ||
+          matchMediaFn("(display-mode: window-controls-overlay)").matches
+        )
+      );
+      const isNavigatorStandalone = (env.navigatorStandalone ?? window.navigator.standalone) === true;
+      const isWebViewUa =
+        /;\s*wv\)/i.test(ua) ||
+        /\bwv\b/i.test(ua) ||
+        /Cordova|Capacitor|Crosswalk|LMAppAPK/i.test(ua) ||
+        (/Android/i.test(ua) && /Version\/\d+\.\d+/i.test(ua) && !/Chrome\/\d+|SamsungBrowser|Firefox|EdgA|OPR/i.test(ua));
+      const hasNativeWrapper = Boolean(
+        env.nativeFlag ||
+        window.LM_IS_APK === true ||
+        window.IS_APK === true ||
+        window.__APK_WRAPPER__ === true ||
+        window.AndroidInterface ||
+        window.AndroidBridge ||
+        window.AndroidApp ||
+        window.ReactNativeWebView ||
+        window.flutter_inappwebview ||
+        window.cordova ||
+        (window.Capacitor && (typeof window.Capacitor.isNativePlatform !== "function" || window.Capacitor.isNativePlatform())) ||
+        referrer.startsWith("android-app://") ||
+        /^(file|capacitor|ionic|app):$/i.test(protocol) ||
+        localStorage.getItem("lm_installed_apk") === "1"
+      );
+      return Boolean(isPwaInstalled || isDisplayStandalone || isNavigatorStandalone || isWebViewUa || hasNativeWrapper);
+    }
+
+    function isRegularMobileWebBrowser(env = {}) {
+      if (detectInstalledAppEnvironment(env)) return false;
+      const ua = String(env.userAgent ?? navigator.userAgent ?? "");
+      const maxTouch = Number(env.maxTouchPoints ?? navigator.maxTouchPoints ?? 0);
+      return (
+        /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua) ||
+        (maxTouch > 1 && /Macintosh/i.test(ua))
+      );
+    }
+
+    function shouldShowApkInstallUi() {
+      const loggedIn = Boolean(state.playerId && state.player);
+      return !loggedIn && isRegularMobileWebBrowser();
+    }
+
+    function isRunningStandalone() {
+      return detectInstalledAppEnvironment();
+    }
+
+    window.__LM_ENV_DETECTOR = {
+      detectInstalledAppEnvironment,
+      isRegularMobileWebBrowser,
+      shouldShowApkInstallUi,
+    };
+
+    function applyApkUiVisibility() {
+      const installed = detectInstalledAppEnvironment();
+      const mobileBrowser = isRegularMobileWebBrowser();
+      const showInstallUi = !Boolean(state.playerId && state.player) && mobileBrowser;
+      const initialUrl = getLatestApkUrlWithCacheBuster();
+
+      document.body.classList.toggle("installed-app", installed);
+      document.body.classList.toggle("non-mobile-browser", !installed && !mobileBrowser);
+
+      const apkBannerEl = $("apkBanner");
+      const pwaCardEl = $("pwaInstallCard");
+      const welcomeModalEl = $("welcomeApkModal");
+      const guideModalEl = $("pwaGuideModal");
+      const promoButtons = [
+        $("apkDownloadBtn"),
+        $("pwaInstallBtn"),
+        $("welcomeDownloadBtn"),
+        $("welcomePwaInstallBtn"),
+        $("continueBrowserBtn"),
+      ];
+
+      if (!showInstallUi) {
+        if (apkBannerEl) {
+          apkBannerEl.classList.add("hidden");
+          apkBannerEl.style.display = "none";
+        }
+        if (pwaCardEl) {
+          pwaCardEl.classList.add("hidden");
+          pwaCardEl.style.display = "none";
+        }
+        if (welcomeModalEl) {
+          welcomeModalEl.classList.add("hidden");
+          welcomeModalEl.style.display = "none";
+        }
+        if (guideModalEl) {
+          guideModalEl.classList.add("hidden");
+          guideModalEl.style.display = "none";
+        }
+        if (installed || !mobileBrowser) {
+          promoButtons.forEach((btn) => {
+            if (btn) btn.style.display = "none";
+          });
+        }
+        return false;
+      }
+
+      promoButtons.forEach((btn) => {
+        if (btn) btn.style.display = "";
+      });
+      if (pwaCardEl) {
+        pwaCardEl.classList.remove("hidden");
+        pwaCardEl.style.display = "flex";
+      }
+      if (apkBannerEl) {
+        if (initialUrl) {
+          apkBannerEl.classList.remove("hidden");
+          apkBannerEl.style.display = "flex";
+        } else {
+          apkBannerEl.classList.add("hidden");
+          apkBannerEl.style.display = "none";
+        }
+      }
+      if (welcomeModalEl && welcomeModalEl.classList.contains("hidden")) {
+        welcomeModalEl.style.display = "";
+      }
+      if (guideModalEl && guideModalEl.classList.contains("hidden")) {
+        guideModalEl.style.display = "";
+      }
+      return true;
+    }
+
     function updateApkBanner() {
       const ver = state.appRelease.appVersion || "v3.0";
       $("apkVersionBadge").textContent = `Version: ${ver} - Latest`;
       const initialUrl = getLatestApkUrlWithCacheBuster();
-      $("apkBanner").classList.toggle("hidden", !initialUrl);
+      const canShow = applyApkUiVisibility();
       $("pwaInstallBtn").textContent = initialUrl ? `⬇️ Download Game APK (${ver})` : "📲 Download Game";
-      $("loginDownloadGameBtn").textContent = initialUrl ? `⬇️ Download Game APK (${ver})` : "📲 Download Game (Install App)";
 
-      [$("apkDownloadBtn"), $("welcomeDownloadBtn"), $("pwaInstallBtn"), $("loginDownloadGameBtn")].forEach((a) => {
+      [$("apkDownloadBtn"), $("welcomeDownloadBtn"), $("pwaInstallBtn")].forEach((a) => {
         if (!a) return;
         a.setAttribute("download", "Local_Maharashtra_Latest.apk");
         a.removeAttribute("target");
@@ -844,22 +1512,22 @@
           triggerDirectApkDownload();
         };
       });
+
+      if (canShow && initialUrl && !sessionStorage.getItem("lm_welcome_apk_dismissed")) {
+        $("welcomeApkModal").style.display = "";
+        $("welcomeApkModal").classList.remove("hidden");
+      }
     }
 
-    if (getLatestApkUrlWithCacheBuster() && !sessionStorage.getItem("lm_welcome_apk_dismissed")) {
-      $("welcomeApkModal").classList.remove("hidden");
-    }
     $("continueBrowserBtn").onclick = () => {
       sessionStorage.setItem("lm_welcome_apk_dismissed", "1");
       $("welcomeApkModal").classList.add("hidden");
+      $("welcomeApkModal").style.display = "none";
     };
 
     // =========================================================================
     // PWA SERVICE WORKER & NATIVE INSTALL PROMPT HANDLER
     // =========================================================================
-    let deferredInstallPrompt = null;
-    let isPwaInstalled = false;
-
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
         navigator.serviceWorker.register("./service-worker.js").catch((err) => {
@@ -868,13 +1536,12 @@
       });
     }
 
-    function isRunningStandalone() {
-      return (
-        isPwaInstalled ||
-        window.matchMedia("(display-mode: standalone)").matches ||
-        window.navigator.standalone === true
-      );
-    }
+    try {
+      const standaloneMq = window.matchMedia("(display-mode: standalone)");
+      standaloneMq?.addEventListener?.("change", () => {
+        applyApkUiVisibility();
+      });
+    } catch (_) {}
 
     function showPwaStatus(msg) {
       const box = $("pwaInstallStatus");
@@ -883,27 +1550,42 @@
     }
 
     function openInstallGuideModal(alreadyInstalled) {
+      if (!shouldShowApkInstallUi()) return;
       $("pwaGuideSubtitle").textContent = alreadyInstalled
         ? "✅ Game is already installed (or open it from your Home Screen). To reinstall or create a shortcut:"
         : "Follow these 2 simple steps to install the game on your phone:";
+      $("pwaGuideModal").style.display = "";
       $("pwaGuideModal").classList.remove("hidden");
     }
 
     window.addEventListener("beforeinstallprompt", (event) => {
       event.preventDefault();
+      if (detectInstalledAppEnvironment()) {
+        deferredInstallPrompt = null;
+        applyApkUiVisibility();
+        return;
+      }
       deferredInstallPrompt = event;
-      $("pwaInstallSubtitle").textContent = "Ready for 1-tap installation directly on your phone!";
+      if (isRegularMobileWebBrowser()) {
+        $("pwaInstallSubtitle").textContent = "Ready for 1-tap installation directly on your phone!";
+      }
+      applyApkUiVisibility();
     });
 
     window.addEventListener("appinstalled", () => {
       deferredInstallPrompt = null;
       isPwaInstalled = true;
-      showPwaStatus("✅ LOCAL MAHARASHTRA installed! Open it anytime from your Home Screen.");
+      localStorage.setItem("lm_installed_apk", "1");
+      applyApkUiVisibility();
     });
 
     async function handlePwaInstallClick() {
       if (isRunningStandalone()) {
-        openInstallGuideModal(true);
+        applyApkUiVisibility();
+        return;
+      }
+      if (!shouldShowApkInstallUi()) {
+        applyApkUiVisibility();
         return;
       }
       if (deferredInstallPrompt) {
@@ -924,31 +1606,196 @@
     $("welcomePwaInstallBtn").onclick = () => {
       sessionStorage.setItem("lm_welcome_apk_dismissed", "1");
       $("welcomeApkModal").classList.add("hidden");
+      $("welcomeApkModal").style.display = "none";
       handlePwaInstallClick().catch(console.error);
     };
     $("closePwaGuideBtn").onclick = () => {
       $("pwaGuideModal").classList.add("hidden");
+      $("pwaGuideModal").style.display = "none";
     };
 
-    function drawWheel(rotationRad = 0) {
+    function drawWheel(rotationRad = 0, isSpinningNow = false, ledPhase = 0) {
       const canvas = $("wheelCanvas");
+      if (!canvas) return;
       const ctx = canvas.getContext("2d");
-      const cx = canvas.width / 2, cy = canvas.height / 2, r = 126;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const outerR = Math.max(46, Math.min(cx, cy) - 4);
+      const bezelW = outerR * 0.145;
+      const wheelR = outerR - bezelW;
+      const hubR = wheelR * 0.35;
+      ctx.clearRect(0, 0, w, h);
+
+      // 1. Outer ambient golden / neon glow halo
+      const haloGrad = ctx.createRadialGradient(cx, cy, wheelR, cx, cy, outerR);
+      haloGrad.addColorStop(0, isSpinningNow ? "rgba(247, 215, 116, 0.55)" : "rgba(212, 175, 55, 0.25)");
+      haloGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      ctx.fillStyle = haloGrad;
+      ctx.fill();
+
+      // 2. 3D Glossy metallic gold outer rim bezel
+      const goldRimGrad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+      goldRimGrad.addColorStop(0.0, "#6e4e0a");
+      goldRimGrad.addColorStop(0.25, "#f7d774");
+      goldRimGrad.addColorStop(0.5, "#fff4b8");
+      goldRimGrad.addColorStop(0.75, "#d4af37");
+      goldRimGrad.addColorStop(1.0, "#5c3f08");
+      ctx.beginPath();
+      ctx.arc(cx, cy, outerR - 2, 0, Math.PI * 2);
+      ctx.fillStyle = goldRimGrad;
+      ctx.fill();
+
+      // Recessed dark velvet LED housing channel
+      ctx.beginPath();
+      ctx.arc(cx, cy, wheelR + bezelW * 0.72, 0, Math.PI * 2);
+      ctx.fillStyle = "#0b110f";
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.2, outerR * 0.015);
+      ctx.strokeStyle = "#f7d774";
+      ctx.stroke();
+
+      // 3. Glowing LED light dots around the rim (blink/chase during spin)
+      const ledCount = 24;
+      const ledRingR = wheelR + bezelW * 0.38;
+      const ledDotR = Math.max(2.2, outerR * 0.024);
+      for (let i = 0; i < ledCount; i++) {
+        const a = (i / ledCount) * Math.PI * 2 - Math.PI / 2;
+        const lx = cx + Math.cos(a) * ledRingR;
+        const ly = cy + Math.sin(a) * ledRingR;
+        const isLit = isSpinningNow ? ((i + ledPhase) % 2 === 0) : (i % 2 === 0);
+        ctx.save();
+        if (isSpinningNow && isLit) {
+          ctx.shadowColor = (i + ledPhase) % 4 === 0 ? "#4ade80" : "#fde047";
+          ctx.shadowBlur = Math.max(5, outerR * 0.08);
+          ctx.fillStyle = (i + ledPhase) % 4 === 0 ? "#86efac" : "#fff9c4";
+        } else if (isLit) {
+          ctx.shadowColor = "#d4af37";
+          ctx.shadowBlur = Math.max(2, outerR * 0.03);
+          ctx.fillStyle = "#f7d774";
+        } else {
+          ctx.fillStyle = "#4d3c14";
+        }
+        ctx.beginPath();
+        ctx.arc(lx, ly, ledDotR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Inner gold ring bordering the pocket wheel
+      ctx.beginPath();
+      ctx.arc(cx, cy, wheelR + 1.5, 0, Math.PI * 2);
+      ctx.strokeStyle = "#f7d774";
+      ctx.lineWidth = Math.max(1.5, outerR * 0.02);
+      ctx.stroke();
+
+      // 4. Rotating 0-36 roulette pocket wheel
       const slice = (Math.PI * 2) / 37;
       for (let i = 0; i < 37; i++) {
         const start = rotationRad + i * slice - Math.PI / 2 - slice / 2;
-        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, start, start + slice); ctx.closePath();
-        ctx.fillStyle = i === 0 ? "#15803d" : (RED_NUMS.has(i) ? "#b91c1c" : "#1a1f24");
-        ctx.fill(); ctx.strokeStyle = "#d4af37"; ctx.lineWidth = 0.8; ctx.stroke();
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(start + slice / 2);
-        ctx.fillStyle = "#f8f4e8"; ctx.font = "bold 9px sans-serif"; ctx.textAlign = "right";
-        ctx.fillText(String(i), r - 8, 3); ctx.restore();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.arc(cx, cy, wheelR, start, start + slice);
+        ctx.closePath();
+        ctx.fillStyle = i === 0 ? "#15803d" : (RED_NUMS.has(i) ? "#b91c1c" : "#161b20");
+        ctx.fill();
+        ctx.strokeStyle = "rgba(247, 215, 116, 0.78)";
+        ctx.lineWidth = Math.max(0.9, outerR * 0.011);
+        ctx.stroke();
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(start + slice / 2);
+        ctx.fillStyle = "#fff8e7";
+        ctx.font = `900 ${Math.max(8, Math.round(wheelR * 0.115))}px sans-serif`;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(i), wheelR - Math.max(5, wheelR * 0.065), 0);
+        ctx.restore();
       }
-      ctx.beginPath(); ctx.arc(cx, cy, 34, 0, Math.PI * 2);
-      ctx.fillStyle = "#111815"; ctx.fill(); ctx.strokeStyle = "#f7d774"; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx, 4); ctx.lineTo(cx - 8, 20); ctx.lineTo(cx + 8, 20); ctx.closePath();
-      ctx.fillStyle = "#f7d774"; ctx.fill();
+
+      // Pocket divider ring
+      ctx.beginPath();
+      ctx.arc(cx, cy, wheelR * 0.69, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(212, 175, 55, 0.85)";
+      ctx.lineWidth = Math.max(1.4, outerR * 0.016);
+      ctx.stroke();
+
+      // 5. Deep inner 3D bevel shadows (outer rim drop shadow + center cone depth)
+      const outerInnerShadow = ctx.createRadialGradient(cx, cy, wheelR * 0.72, cx, cy, wheelR);
+      outerInnerShadow.addColorStop(0, "rgba(0, 0, 0, 0)");
+      outerInnerShadow.addColorStop(0.75, "rgba(0, 0, 0, 0.25)");
+      outerInnerShadow.addColorStop(1, "rgba(0, 0, 0, 0.68)");
+      ctx.beginPath();
+      ctx.arc(cx, cy, wheelR, 0, Math.PI * 2);
+      ctx.fillStyle = outerInnerShadow;
+      ctx.fill();
+
+      // Hub recessed 3D shadow ring + metallic gold collar (frames the upright circular HTML center logo)
+      const hubShadow = ctx.createRadialGradient(cx, cy, hubR * 0.85, cx, cy, hubR * 1.45);
+      hubShadow.addColorStop(0, "rgba(0, 0, 0, 0.72)");
+      hubShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.beginPath();
+      ctx.arc(cx, cy, hubR * 1.45, 0, Math.PI * 2);
+      ctx.fillStyle = hubShadow;
+      ctx.fill();
+
+      const hubBevel = ctx.createLinearGradient(cx - hubR, cy - hubR, cx + hubR, cy + hubR);
+      hubBevel.addColorStop(0, "#f7d774");
+      hubBevel.addColorStop(0.5, "#d4af37");
+      hubBevel.addColorStop(1, "#6b4c0e");
+      ctx.beginPath();
+      ctx.arc(cx, cy, hubR, 0, Math.PI * 2);
+      ctx.fillStyle = hubBevel;
+      ctx.fill();
+
+      // 6. Shiny 3D faceted golden top pointer needle at 12 o'clock
+      const tipY = cy - wheelR + Math.max(3, outerR * 0.045);
+      const baseY = cy - outerR + 1;
+      const halfW = Math.max(7, outerR * 0.115);
+
+      ctx.save();
+      ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+
+      // Left bright specular facet
+      ctx.beginPath();
+      ctx.moveTo(cx, tipY);
+      ctx.lineTo(cx - halfW, baseY);
+      ctx.lineTo(cx, baseY + bezelW * 0.28);
+      ctx.closePath();
+      ctx.fillStyle = "#fff5b8";
+      ctx.fill();
+
+      // Right rich gold facet
+      ctx.beginPath();
+      ctx.moveTo(cx, tipY);
+      ctx.lineTo(cx + halfW, baseY);
+      ctx.lineTo(cx, baseY + bezelW * 0.28);
+      ctx.closePath();
+      ctx.fillStyle = "#c9971a";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(cx, tipY);
+      ctx.lineTo(cx - halfW, baseY);
+      ctx.lineTo(cx, baseY + bezelW * 0.28);
+      ctx.lineTo(cx + halfW, baseY);
+      ctx.closePath();
+      ctx.strokeStyle = "#3d2804";
+      ctx.lineWidth = Math.max(1.2, outerR * 0.015);
+      ctx.stroke();
+
+      // Jewel rivet on pointer top
+      ctx.beginPath();
+      ctx.arc(cx, baseY + bezelW * 0.18, Math.max(2.5, outerR * 0.032), 0, Math.PI * 2);
+      ctx.fillStyle = "#fde047";
+      ctx.fill();
+      ctx.restore();
     }
 
     function buildBoard() {
@@ -957,7 +1804,7 @@
       CHIPS.forEach((amt) => {
         const b = document.createElement("button");
         b.className = `chip-btn${state.selectedChip === amt ? " active" : ""}`;
-        b.textContent = `${amt} Pts`;
+        b.textContent = `${amt}`;
         b.onclick = () => { if (!isBetLocked()) { state.selectedChip = amt; buildBoard(); } };
         chipsRow.appendChild(b);
       });
@@ -974,21 +1821,38 @@
       }
     }
 
+    function buildReferralInvitePayload() {
+      const pid = (state.playerId || "PLAYER").replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 8) || "PLAYER";
+      const code = `LM-${pid}`;
+      const apkLink = getLatestApkUrlWithCacheBuster() || window.location.href;
+      const shareText = `Join LOCAL MAHARASHTRA Royal Roulette! Use referral code ${code}: ${apkLink}`;
+      return { code, apkLink, shareText };
+    }
+
     function renderUI() {
       const loggedIn = Boolean(state.playerId && state.player);
+      document.body.classList.toggle("game-active", loggedIn);
       $("loginView").classList.toggle("hidden", loggedIn);
       $("gameView").classList.toggle("hidden", !loggedIn);
       $("footerBar").classList.toggle("hidden", !loggedIn);
-      if (!loggedIn) { $("blockingOverlay").classList.add("hidden"); return; }
+      applyApkUiVisibility();
+      if (!loggedIn) {
+        $("blockingOverlay").classList.add("hidden");
+        $("settingsModal").classList.add("hidden");
+        return;
+      }
 
       $("activePlayerSubtitle").textContent = `User ID: ${state.player.name || state.player.username || state.playerId}`;
+      const refPayload = buildReferralInvitePayload();
+      if ($("settingsReferralCode")) $("settingsReferralCode").textContent = `CODE: ${refPayload.code}`;
+
       const avail = availablePoints();
       const livePts = cloudPoints();
       const addedPts = cloudTotalAddedPoints();
       const withdrawnPts = cloudTotalWithdrawnPoints();
 
       $("walletBalanceText").textContent = formatPts(avail);
-      $("cloudBalanceTag").textContent = `Live Balance: ${formatPts(livePts)}`;
+      $("cloudBalanceTag").textContent = `Live: ${formatPts(livePts)}`;
       $("userTotalAddedText").textContent = formatPts(addedPts);
       $("userTotalWithdrawnText").textContent = formatPts(withdrawnPts);
       $("userLivePointsText").textContent = formatPts(livePts);
@@ -1067,8 +1931,28 @@
         }
         if (w > maxWin) maxWin = w;
       }
-      $("totalBetText").textContent = `Total Bet: ${formatPts(totalBet())}`;
-      $("maxWinText").textContent = `Potential Max Win: ${formatPts(maxWin)}`;
+      const curBet = totalBet();
+      $("totalBetText").textContent = `Total Bet: ${formatPts(curBet)}`;
+      $("maxWinText").textContent = `Max Win: ${formatPts(maxWin)}`;
+      const confirmBtn = $("confirmBetBtn");
+      if (confirmBtn) {
+        const curRnd = toNum(state.liveRound.roundNumber || state.gameState.roundNumber || 1);
+        const isConfirmed = state.confirmedRound === curRnd && curBet > 0;
+        confirmBtn.classList.toggle("confirmed", isConfirmed);
+        if (isBetLocked()) {
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = state.isSpinning ? "🎰 Spinning..." : "🔒 Betting Locked";
+        } else if (curBet <= 0) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = "✅ Place Bet / Confirm";
+        } else if (isConfirmed) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = `✓ Bet Confirmed (${formatPts(curBet)})`;
+        } else {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = `✅ Confirm Bet (${formatPts(curBet)})`;
+        }
+      }
 
       const top10Strip = $("topLast10Strip");
       if (top10Strip) {
@@ -1165,6 +2049,62 @@
       return entries;
     }
 
+    function extractBetSuffix(betKey, roundNo) {
+      const prefix = `r${roundNo}_`;
+      return betKey.startsWith(prefix) ? betKey.slice(prefix.length) : betKey;
+    }
+
+    async function syncLiveBetsToRTDB(roundOverride) {
+      if (!db || !state.playerId) return;
+      const roundNo = toNum(roundOverride || state.liveRound.roundNumber || state.gameState.roundNumber || 1);
+      const now = Date.now();
+      const uname = state.player?.name || state.player?.username || state.playerId;
+      const currentMap = buildCurrentRoundSessionBetMap(roundNo);
+      const roundKey = String(roundNo);
+      if (!state.activeLiveBetKeysByRound[roundKey]) {
+        state.activeLiveBetKeysByRound[roundKey] = new Set();
+      }
+      const trackedSet = state.activeLiveBetKeysByRound[roundKey];
+      const nextKeys = new Set();
+      const ops = [];
+
+      Object.entries(currentMap).forEach(([betKey, meta]) => {
+        if (!state.activeRoundSessionBetTimes[betKey]) {
+          state.activeRoundSessionBetTimes[betKey] = now;
+        }
+        const suffix = extractBetSuffix(betKey, roundNo);
+        const liveBetId = `${state.playerId}_${suffix}`;
+        nextKeys.add(liveBetId);
+        trackedSet.add(liveBetId);
+        const targetStr = meta.betType === "NUM" ? String(meta.selectedNumber) : meta.selectedLabel;
+        ops.push(
+          safeRtdbSet(`liveBets/${roundNo}/${liveBetId}`, {
+            betId: liveBetId,
+            userId: state.playerId,
+            username: uname,
+            target: targetStr,
+            targetType: meta.betType,
+            selectedNumber: meta.betType === "NUM" ? meta.selectedNumber : null,
+            amount: meta.betAmount,
+            roundId: roundNo,
+            timestamp: state.activeRoundSessionBetTimes[betKey],
+            updatedAt: now,
+            status: "PENDING",
+            winAmount: 0
+          }).catch(() => {})
+        );
+      });
+
+      Array.from(trackedSet).forEach((oldBetId) => {
+        if (!nextKeys.has(oldBetId)) {
+          trackedSet.delete(oldBetId);
+          ops.push(safeRtdbRemove(`liveBets/${roundNo}/${oldBetId}`).catch(() => {}));
+        }
+      });
+
+      if (ops.length > 0) await Promise.all(ops);
+    }
+
     async function syncSessionBetsToRTDB() {
       if (!db || !state.playerId) return;
       const sessionId = ensureActiveSessionId();
@@ -1259,11 +2199,13 @@
       else if (target.type === "BLACK") state.blackBet = roundPts(toNum(state.blackBet) + chipAmt);
       else if (target.type === "RANGE") state.rangeBets[target.value] = roundPts(toNum(state.rangeBets[target.value]) + chipAmt);
       state.stack.push({ target, amt: chipAmt });
+      state.confirmedRound = 0;
       playSfx("chip");
       triggerHaptic(18);
       renderUI();
       if (target.type === "NUM") syncNumberBetsToRTDB().catch(console.warn);
       syncSessionBetsToRTDB().catch(console.warn);
+      syncLiveBetsToRTDB().catch(console.warn);
     }
 
     function repeatLastBet() {
@@ -1277,7 +2219,7 @@
       if (snapTotal <= 0 || availablePoints() < snapTotal) {
         const msgEl = $("insufficientMsg");
         if (msgEl) {
-          msgEl.textContent = `Insufficient Balance to Repeat Last Bet (${formatPts(snapTotal)} needed). Contact Admin to Add or Withdraw Points.`;
+          msgEl.textContent = `Insufficient Balance (${formatPts(snapTotal)} needed). Contact Admin to Add or Withdraw Points.`;
           msgEl.classList.remove("hidden");
         }
         return;
@@ -1292,11 +2234,13 @@
       state.rangeBets.PART_1 = roundPts(toNum(state.rangeBets.PART_1) + toNum(snap.rangeBets?.PART_1));
       state.rangeBets.PART_2 = roundPts(toNum(state.rangeBets.PART_2) + toNum(snap.rangeBets?.PART_2));
       state.rangeBets.PART_3 = roundPts(toNum(state.rangeBets.PART_3) + toNum(snap.rangeBets?.PART_3));
+      state.confirmedRound = 0;
       playSfx("chip");
       triggerHaptic(24);
       renderUI();
       syncNumberBetsToRTDB().catch(console.warn);
       syncSessionBetsToRTDB().catch(console.warn);
+      syncLiveBetsToRTDB().catch(console.warn);
     }
 
     function renderHistoryModal() {
@@ -1372,21 +2316,72 @@
       }
     }
 
-    $("soundToggleBtn").onclick = () => {
-      state.soundEnabled = !state.soundEnabled;
-      localStorage.setItem("lm_sound_enabled", state.soundEnabled ? "1" : "0");
-      if (state.soundEnabled) playSfx("chip");
+    $("openSettingsBtn").onclick = () => {
+      const fb = $("settingsInviteFeedback");
+      if (fb) fb.classList.add("hidden");
+      $("settingsModal").classList.remove("hidden");
       renderUI();
     };
-    $("openHistoryBtn").onclick = () => {
-      $("historyModal").classList.remove("hidden");
-      renderHistoryModal();
-    };
-    $("closeHistoryModalBtn").onclick = () => $("historyModal").classList.add("hidden");
-    $("histTabBets").onclick = () => { state.historyActiveTab = "BETS"; renderHistoryModal(); };
-    $("histTabTx").onclick = () => { state.historyActiveTab = "TX"; renderHistoryModal(); };
-    $("retrySyncBtn").onclick = async () => {
+    $("closeSettingsModalBtn").onclick = () => $("settingsModal").classList.add("hidden");
+    $("copyReferralLinkBtn").onclick = async () => {
+      const payload = buildReferralInvitePayload();
       try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(payload.shareText);
+        }
+      } catch (_) {}
+      const fb = $("settingsInviteFeedback");
+      if (fb) {
+        fb.textContent = `✅ Referral Link Copied (${payload.code})!`;
+        fb.classList.remove("hidden");
+      }
+    };
+    $("shareReferralBtn").onclick = async () => {
+      const payload = buildReferralInvitePayload();
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: "LOCAL MAHARASHTRA", text: payload.shareText, url: payload.apkLink });
+          return;
+        } catch (_) {}
+      }
+      $("copyReferralLinkBtn").click();
+    };
+    function bindSingleToolHandler(el, fn) {
+      if (el && el.onclick !== fn) el.onclick = fn;
+    }
+
+    const handleConfirmBetClick = async () => {
+      try {
+        if (isBetLocked()) return;
+        const curBet = totalBet();
+        if (curBet <= 0) {
+          const msgEl = $("insufficientMsg");
+          if (msgEl) {
+            msgEl.textContent = "Tap any number or option above to select your bet first.";
+            msgEl.classList.remove("hidden");
+            setTimeout(() => msgEl.classList.add("hidden"), 2500);
+          }
+          return;
+        }
+        const curRnd = toNum(state.liveRound.roundNumber || state.gameState.roundNumber || 1);
+        state.confirmedRound = curRnd;
+        playSfx("chip");
+        triggerHaptic([20, 30]);
+        renderUI();
+        await Promise.all([
+          syncNumberBetsToRTDB().catch(() => {}),
+          syncSessionBetsToRTDB().catch(() => {}),
+          syncLiveBetsToRTDB(curRnd).catch(() => {})
+        ]);
+      } catch (err) {
+        silentAutoRecover("confirmBetBtn", err);
+      }
+    };
+
+    const handleRetrySyncClick = async () => {
+      try {
+        try { if (db) goOnline(db); } catch (_) {}
+        await flushOfflineQueue().catch(() => {});
         const [gs, lr] = await Promise.all([
           safeRtdbGet("gameState/currentRound").catch(() => null),
           safeRtdbGet("settings/liveRound").catch(() => null)
@@ -1404,6 +2399,7 @@
           const merged = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
           if (merged) {
             state.player = merged;
+            state.lastPlayerSyncAtMs = Date.now();
             savePlayerToLocalStore(state.playerId, merged);
           }
           if (adminTxObj && typeof adminTxObj === "object") {
@@ -1415,16 +2411,13 @@
       } catch (_) {}
       renderUI();
     };
-    $("repeatBetBtn").onclick = repeatLastBet;
 
-    document.querySelector(".zero-tile").onclick = () => placeBet({ type: "NUM", value: 0 });
-    document.querySelectorAll("[data-outside]").forEach((btn) => { btn.onclick = () => placeBet({ type: btn.dataset.outside }); });
-    document.querySelectorAll("[data-range]").forEach((btn) => { btn.onclick = () => placeBet({ type: "RANGE", value: btn.dataset.range }); });
-    $("applyChipBtn").onclick = () => {
-      const val = roundPts($("customChipInput").value);
+    const handleApplyChipClick = () => {
+      const val = roundPts($("customChipInput")?.value);
       if (val > 0 && !isBetLocked()) { state.selectedChip = val; buildBoard(); }
     };
-    $("undoBtn").onclick = () => {
+
+    const handleUndoClick = () => {
       if (isBetLocked() || !state.stack.length) return;
       const last = state.stack.pop();
       const amt = toNum(last.amt);
@@ -1437,20 +2430,60 @@
       else if (last.target.type === "RED") state.redBet = Math.max(0, roundPts(toNum(state.redBet) - amt));
       else if (last.target.type === "BLACK") state.blackBet = Math.max(0, roundPts(toNum(state.blackBet) - amt));
       else if (last.target.type === "RANGE") state.rangeBets[last.target.value] = Math.max(0, roundPts(toNum(state.rangeBets[last.target.value]) - amt));
+      state.confirmedRound = 0;
       renderUI();
       syncSessionBetsToRTDB().catch(console.warn);
+      syncLiveBetsToRTDB().catch(console.warn);
     };
-    $("clearBtn").onclick = () => {
+
+    const handleClearClick = () => {
       if (isBetLocked()) return;
       const hadNums = Object.keys(state.numberBets).length > 0;
       const hadAny = totalBet() > 0;
       state.numberBets = {}; state.evenBet = 0; state.oddBet = 0; state.redBet = 0; state.blackBet = 0;
       state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 }; state.stack = [];
+      state.confirmedRound = 0;
       renderUI();
       if (hadNums) syncNumberBetsToRTDB().catch(console.warn);
-      if (hadAny) syncSessionBetsToRTDB().catch(console.warn);
+      if (hadAny) {
+        syncSessionBetsToRTDB().catch(console.warn);
+        syncLiveBetsToRTDB().catch(console.warn);
+      }
     };
+
+    function ensureToolHandlersBound() {
+      bindSingleToolHandler($("confirmBetBtn"), handleConfirmBetClick);
+      bindSingleToolHandler($("retrySyncBtn"), handleRetrySyncClick);
+      bindSingleToolHandler($("repeatBetBtn"), repeatLastBet);
+      bindSingleToolHandler($("applyChipBtn"), handleApplyChipClick);
+      bindSingleToolHandler($("undoBtn"), handleUndoClick);
+      bindSingleToolHandler($("clearBtn"), handleClearClick);
+      const zeroBtn = document.querySelector(".zero-tile");
+      if (zeroBtn && !zeroBtn.onclick) zeroBtn.onclick = () => placeBet({ type: "NUM", value: 0 });
+      document.querySelectorAll("[data-outside]").forEach((btn) => {
+        if (!btn.onclick) btn.onclick = () => placeBet({ type: btn.dataset.outside });
+      });
+      document.querySelectorAll("[data-range]").forEach((btn) => {
+        if (!btn.onclick) btn.onclick = () => placeBet({ type: "RANGE", value: btn.dataset.range });
+      });
+    }
+
+    $("soundToggleBtn").onclick = () => {
+      state.soundEnabled = !state.soundEnabled;
+      localStorage.setItem("lm_sound_enabled", state.soundEnabled ? "1" : "0");
+      if (state.soundEnabled) playSfx("chip");
+      renderUI();
+    };
+    $("openHistoryBtn").onclick = () => {
+      $("settingsModal").classList.add("hidden");
+      $("historyModal").classList.remove("hidden");
+      renderHistoryModal();
+    };
+    $("closeHistoryModalBtn").onclick = () => $("historyModal").classList.add("hidden");
+    $("histTabBets").onclick = () => { state.historyActiveTab = "BETS"; renderHistoryModal(); };
+    $("histTabTx").onclick = () => { state.historyActiveTab = "TX"; renderHistoryModal(); };
     $("toggleStatsBtn").onclick = () => $("statsPanel").classList.toggle("hidden");
+    ensureToolHandlersBound();
 
     function pickRoundWinningNumber(liveCfg, roundBetsMap, curRound, localNumberBets) {
       const rawForced =
@@ -1538,34 +2571,79 @@
       }
     }
 
-    function showLiveOutcomeBanner(roundNo, winner, payout, stake) {
+    function hideResultAnnouncementPopup() {
+      const popup = $("resultAnnouncementPopup");
+      if (popup) popup.classList.add("hidden");
+    }
+
+    if ($("closeResultPopupBtn")) {
+      $("closeResultPopupBtn").onclick = hideResultAnnouncementPopup;
+    }
+    if ($("resultAnnouncementPopup")) {
+      $("resultAnnouncementPopup").onclick = (e) => {
+        if (e.target === $("resultAnnouncementPopup")) hideResultAnnouncementPopup();
+      };
+    }
+
+    function showLiveOutcomeBanner(roundNo, winner, payout, stake, showPopup = true) {
       const banner = $("spinOutcomeBanner");
-      if (!banner) return;
       const colorLabel = winner === 0 ? "GREEN" : (RED_NUMS.has(winner) ? "RED" : "BLACK");
-      banner.classList.remove("hidden");
-      if (payout > 0) {
-        banner.textContent = `🏆 Round #${roundNo} Winner #${winner} (${colorLabel}) — Won ${formatPts(payout)}!`;
-      } else if (stake > 0) {
-        banner.textContent = `🎯 Round #${roundNo} Live Result: #${winner} (${colorLabel}) — Next 30s round starting…`;
-      } else {
-        banner.textContent = `🎯 Round #${roundNo} Live Result: #${winner} (${colorLabel}) — Next 30s round starting…`;
+      if (banner) {
+        banner.classList.remove("hidden");
+        if (payout > 0) {
+          banner.textContent = `🏆 Round #${roundNo} Winner #${winner} (${colorLabel}) — Won ${formatPts(payout)}!`;
+        } else {
+          banner.textContent = `🎯 Round #${roundNo} Live Result: #${winner} (${colorLabel}) — Next 30s round starting…`;
+        }
+      }
+      if (showPopup && $("resultAnnouncementPopup")) {
+        const ball = $("resultPopupBall");
+        const colorCls = winner === 0 ? "green" : (RED_NUMS.has(winner) ? "red" : "black");
+        ball.className = `result-popup-ball ${colorCls}`;
+        ball.textContent = String(winner);
+        $("resultPopupRound").textContent = `LOCAL MAHARASHTRA • ROUND #${roundNo}`;
+        $("resultPopupHeadline").textContent = payout > 0
+          ? `🏆 YOU WON ${formatPts(payout)}!`
+          : `🎯 WINNING NUMBER #${winner} (${colorLabel})`;
+        $("resultPopupSub").textContent = payout > 0
+          ? `Number #${winner} (${colorLabel}) landed! Credited to wallet.`
+          : (stake > 0 ? "Better luck on the next 30s round!" : "Next 30s round starting automatically…");
+        $("resultAnnouncementPopup").classList.remove("hidden");
       }
     }
 
     async function animateWheelToNumber(winner, durationMs) {
       const safeDur = Math.max(400, Math.min(4000, durationMs));
-      const targetAngle = (Math.PI * 2 * 5) - ((winner / 37) * Math.PI * 2);
+      const baseAngle = state.currentWheelAngle || 0;
+      const desiredMod = (((-winner / 37) * Math.PI * 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      const currMod = ((baseAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const deltaMod = ((desiredMod - currMod) + Math.PI * 2) % (Math.PI * 2);
+      const targetAngle = baseAngle + Math.PI * 2 * 5 + deltaMod;
+      const wheelBox = $("wheelBox");
+      if (wheelBox) wheelBox.classList.add("spinning");
+
       if (safeDur <= 450) {
-        drawWheel(targetAngle);
+        state.currentWheelAngle = targetAngle;
+        drawWheel(targetAngle, false, 0);
+        if (wheelBox) wheelBox.classList.remove("spinning");
         return;
       }
       const start = performance.now();
       await new Promise((resolve) => {
         function frame(now) {
-          const t = Math.min(1, (now - start) / safeDur);
-          drawWheel(targetAngle * (1 - Math.pow(1 - t, 3)));
-          if (t < 1) requestAnimationFrame(frame);
-          else resolve();
+          const elapsed = now - start;
+          const t = Math.min(1, elapsed / safeDur);
+          const easedAngle = baseAngle + (targetAngle - baseAngle) * (1 - Math.pow(1 - t, 3));
+          const ledPhase = Math.floor(elapsed / 95);
+          state.currentWheelAngle = easedAngle;
+          drawWheel(easedAngle, t < 1, ledPhase);
+          if (t < 1) {
+            requestAnimationFrame(frame);
+          } else {
+            if (wheelBox) wheelBox.classList.remove("spinning");
+            drawWheel(targetAngle, false, 0);
+            resolve();
+          }
         }
         requestAnimationFrame(frame);
       });
@@ -1574,6 +2652,7 @@
     async function spinAndSettle(curRound, cycleStartMs, betMs, cycleMs, entryPhase2Ms) {
       if (!state.playerId || state.isSpinning || isGameBlocked()) return;
       state.isSpinning = true;
+      state.spinStartedAtMs = Date.now();
       state.secondsRemaining = 0;
       renderUI();
 
@@ -1725,10 +2804,17 @@
               const withdrawn = toNum(p.totalWithdrawnPoints ?? p.totalWithdrawn ?? 0);
               const curr = toNum(p.livePoints ?? p.liveBalance ?? p.balance ?? Math.max(0, added - withdrawn));
               const nextPts = Math.max(0, roundPts(curr - stake + payout));
+              const prevTotalBet = toNum(p.totalCoinsBet ?? 0);
+              const prevTotalWin = toNum(p.totalWinningCoins ?? 0);
               p.livePoints = nextPts;
               p.liveBalance = nextPts;
               p.balance = nextPts;
               p.coins = nextPts;
+              p.totalCoinsBet = roundPts(prevTotalBet + stake);
+              p.totalWinningCoins = roundPts(prevTotalWin + payout);
+              p.lastSpinWinningCoins = payout;
+              p.lastSpinStake = stake;
+              p.lastSpinRoundId = curRound;
               p.updatedAt = nowSettleMs;
               return p;
             });
@@ -1738,7 +2824,18 @@
               state.player = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode) || state.playerFromPlayersNode;
               savePlayerToLocalStore(state.playerId, state.player);
               const nPts = roundPts(state.player.liveBalance ?? state.player.livePoints ?? state.player.balance ?? 0);
-              settledBalancePatch = { livePoints: nPts, liveBalance: nPts, balance: nPts, coins: nPts, updatedAt: nowSettleMs };
+              settledBalancePatch = {
+                livePoints: nPts,
+                liveBalance: nPts,
+                balance: nPts,
+                coins: nPts,
+                totalCoinsBet: roundPts(state.player.totalCoinsBet ?? 0),
+                totalWinningCoins: roundPts(state.player.totalWinningCoins ?? 0),
+                lastSpinWinningCoins: payout,
+                lastSpinStake: stake,
+                lastSpinRoundId: curRound,
+                updatedAt: nowSettleMs
+              };
             }
           } catch (_) {}
 
@@ -1753,7 +2850,20 @@
               const withdrawn = toNum(currP.totalWithdrawnPoints ?? currP.totalWithdrawn ?? 0);
               const curr = toNum(currP.livePoints ?? currP.liveBalance ?? currP.balance ?? Math.max(0, added - withdrawn));
               const nextPts = Math.max(0, roundPts(curr - stake + payout));
-              settledBalancePatch = { livePoints: nextPts, liveBalance: nextPts, balance: nextPts, coins: nextPts, updatedAt: nowSettleMs };
+              const nextTotalBet = roundPts(toNum(currP.totalCoinsBet ?? 0) + stake);
+              const nextTotalWin = roundPts(toNum(currP.totalWinningCoins ?? 0) + payout);
+              settledBalancePatch = {
+                livePoints: nextPts,
+                liveBalance: nextPts,
+                balance: nextPts,
+                coins: nextPts,
+                totalCoinsBet: nextTotalBet,
+                totalWinningCoins: nextTotalWin,
+                lastSpinWinningCoins: payout,
+                lastSpinStake: stake,
+                lastSpinRoundId: curRound,
+                updatedAt: nowSettleMs
+              };
               state.player = { ...(state.player || {}), ...settledBalancePatch };
               savePlayerToLocalStore(state.playerId, state.player);
               await safeRtdbUpdate(`players/${state.playerId}`, settledBalancePatch).catch(() => {});
@@ -1782,6 +2892,8 @@
           const uname = state.player?.name || state.player?.username || state.playerId;
           const activePatch = {};
           const archivePatch = {};
+          const flatBetHistoryPatch = {};
+          const liveBetsPatch = {};
           Object.entries(settledRoundBets).forEach(([betKey, meta]) => {
             let winAmt = 0;
             if (meta.betType === "NUM") {
@@ -1801,6 +2913,10 @@
             } else if (meta.betType === "PART_3") {
               winAmt = winner >= 25 && winner <= 36 ? roundPts(meta.betAmount * 2) : 0;
             }
+            const placedAtMs = state.activeRoundSessionBetTimes[betKey] || nowSettled;
+            const suffix = extractBetSuffix(betKey, curRound);
+            const liveBetId = `${state.playerId}_${suffix}`;
+            const betStatus = winAmt > 0 ? "WON" : "LOST";
             const payload = {
               bet_id: betKey,
               session_id: settledSessionId,
@@ -1813,20 +2929,39 @@
               selected_label: meta.selectedLabel,
               bet_type: meta.betType,
               bet_amount: meta.betAmount,
-              status: winAmt > 0 ? "WON" : "LOST",
+              status: betStatus,
               win_amount: winAmt,
               winning_number: winner,
-              placed_at: state.activeRoundSessionBetTimes[betKey] || nowSettled,
+              placed_at: placedAtMs,
               settled_at: nowSettled,
               updated_at: nowSettled
             };
             activePatch[betKey] = payload;
             archivePatch[betKey] = payload;
+            flatBetHistoryPatch[betKey] = {
+              betId: liveBetId,
+              userId: state.playerId,
+              username: uname,
+              roundId: curRound,
+              target: meta.betType === "NUM" ? String(meta.selectedNumber) : meta.selectedLabel,
+              targetType: meta.betType,
+              selectedNumber: meta.betType === "NUM" ? meta.selectedNumber : null,
+              amount: meta.betAmount,
+              winAmount: winAmt,
+              status: betStatus,
+              winningNumber: winner,
+              timestamp: placedAtMs,
+              settledAt: nowSettled
+            };
+            liveBetsPatch[liveBetId] = flatBetHistoryPatch[betKey];
             delete state.activeRoundSessionBetTimes[betKey];
           });
+          delete state.activeLiveBetKeysByRound[String(curRound)];
           await Promise.all([
             safeRtdbUpdate(`active_session_bets/${settledSessionId}`, activePatch).catch(() => {}),
-            safeRtdbUpdate(`bet_history/${state.playerId}/${settledSessionId}`, archivePatch).catch(() => {})
+            safeRtdbUpdate(`bet_history/${state.playerId}/${settledSessionId}`, archivePatch).catch(() => {}),
+            safeRtdbUpdate(`betHistory/${state.playerId}`, flatBetHistoryPatch).catch(() => {}),
+            safeRtdbUpdate(`liveBets/${curRound}`, liveBetsPatch).catch(() => {})
           ]);
         }
 
@@ -1905,6 +3040,7 @@
         state.blackBet = 0;
         state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 };
         state.stack = [];
+        state.confirmedRound = 0;
         state.isSpinning = false;
         state.lastTickSecondPlayed = -1;
         const holdRem = Math.max(1, Math.ceil((cycleStartMs + cycleMs - getServerNowMs()) / 1000));
@@ -1914,84 +3050,218 @@
     }
 
     function syncClockTick24x7() {
-      if (!state.player || isGameBlocked()) return;
-      const betSec = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || state.gameState.roundDurationSeconds || 30)));
-      const cycleSec = betSec + PHASE2_TOTAL_SEC;
-      const betMs = betSec * 1000;
-      const cycleMs = cycleSec * 1000;
-      const nowMs = getServerNowMs();
+      try {
+        state.lastTickHeartbeatMs = Date.now();
+        if (!state.player || isGameBlocked()) return;
+        const betSec = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || state.gameState.roundDurationSeconds || 30)));
+        const cycleSec = betSec + PHASE2_TOTAL_SEC;
+        const betMs = betSec * 1000;
+        const cycleMs = cycleSec * 1000;
+        const nowMs = getServerNowMs();
 
-      let baseRound = Math.max(1, Math.floor(toNum(state.gameState.roundNumber || state.liveRound.roundNumber || 1)));
-      let baseStart = toNum(state.gameState.startTime || state.liveRound.roundStartedAt || 0);
-      if (!baseStart || baseStart <= 0) {
-        baseStart = nowMs;
-        state.gameState.startTime = baseStart;
-        state.liveRound.roundStartedAt = baseStart;
-      }
+        let baseRound = Math.max(1, Math.floor(toNum(state.gameState.roundNumber || state.liveRound.roundNumber || 1)));
+        let baseStart = toNum(state.gameState.startTime || state.liveRound.roundStartedAt || 0);
+        if (!baseStart || baseStart <= 0) {
+          baseStart = nowMs;
+          state.gameState.startTime = baseStart;
+          state.liveRound.roundStartedAt = baseStart;
+        }
 
-      // Hold Phase when next round startTime is slightly in the future (RESULT showcase)
-      if (nowMs < baseStart) {
-        const msUntilNext = baseStart - nowMs;
-        if (msUntilNext <= RESULT_HOLD_MS + 2000) {
+        // Hold Phase when next round startTime is slightly in the future (RESULT showcase)
+        if (nowMs < baseStart) {
+          const msUntilNext = baseStart - nowMs;
+          if (msUntilNext <= RESULT_HOLD_MS + 2000) {
+            state.secondsRemaining = 0;
+            state.resultHoldSeconds = Math.max(1, Math.ceil(msUntilNext / 1000));
+            if (state.lastWinnerNumber !== null && $("spinOutcomeBanner").classList.contains("hidden")) {
+              showLiveOutcomeBanner(state.lastWinnerRound || Math.max(1, baseRound - 1), state.lastWinnerNumber, 0, 0, false);
+            }
+            renderUI();
+            return;
+          }
+          // Clock skew fallback
+          baseStart = nowMs;
+        }
+
+        const elapsedMs = Math.max(0, nowMs - baseStart);
+        const cyclesPassed = Math.floor(elapsedMs / cycleMs);
+        const effectiveRound = baseRound + cyclesPassed;
+        const currentCycleStartMs = baseStart + cyclesPassed * cycleMs;
+        const posInCycleMs = elapsedMs - cyclesPassed * cycleMs;
+
+        if (state.liveRound.roundNumber !== effectiveRound) {
+          state.liveRound.roundNumber = effectiveRound;
+        }
+
+        if (posInCycleMs < betMs) {
+          // Phase 1: Betting Phase (30s -> 1s)
+          state.resultHoldSeconds = 0;
+          const nextSec = Math.max(1, Math.min(betSec, Math.ceil((betMs - posInCycleMs) / 1000)));
+          if (state.lastActiveBettingRound !== effectiveRound) {
+            state.lastActiveBettingRound = effectiveRound;
+            state.lastTickSecondPlayed = -1;
+            if ($("spinOutcomeBanner")) $("spinOutcomeBanner").classList.add("hidden");
+            hideResultAnnouncementPopup();
+          }
+          if (state.secondsRemaining !== nextSec) {
+            state.secondsRemaining = nextSec;
+            if (nextSec >= 1 && nextSec <= 5 && state.lastTickSecondPlayed !== nextSec) {
+              state.lastTickSecondPlayed = nextSec;
+              playSfx("tick");
+              triggerHaptic(25);
+            }
+          }
+          renderUI();
+        } else {
+          // Phase 2: Spin & Result Phase (timer hit 0s)
           state.secondsRemaining = 0;
-          state.resultHoldSeconds = Math.max(1, Math.ceil(msUntilNext / 1000));
-          if (state.lastWinnerNumber !== null && $("spinOutcomeBanner").classList.contains("hidden")) {
-            showLiveOutcomeBanner(state.lastWinnerRound || Math.max(1, baseRound - 1), state.lastWinnerNumber, 0, 0);
-          }
-          renderUI();
-          return;
-        }
-        // Clock skew fallback
-        baseStart = nowMs;
-      }
-
-      const elapsedMs = Math.max(0, nowMs - baseStart);
-      const cyclesPassed = Math.floor(elapsedMs / cycleMs);
-      const effectiveRound = baseRound + cyclesPassed;
-      const currentCycleStartMs = baseStart + cyclesPassed * cycleMs;
-      const posInCycleMs = elapsedMs - cyclesPassed * cycleMs;
-
-      if (state.liveRound.roundNumber !== effectiveRound) {
-        state.liveRound.roundNumber = effectiveRound;
-      }
-
-      if (posInCycleMs < betMs) {
-        // Phase 1: Betting Phase (30s -> 1s)
-        state.resultHoldSeconds = 0;
-        const nextSec = Math.max(1, Math.min(betSec, Math.ceil((betMs - posInCycleMs) / 1000)));
-        if (state.lastActiveBettingRound !== effectiveRound) {
-          state.lastActiveBettingRound = effectiveRound;
-          state.lastTickSecondPlayed = -1;
-          if ($("spinOutcomeBanner")) $("spinOutcomeBanner").classList.add("hidden");
-        }
-        if (state.secondsRemaining !== nextSec) {
-          state.secondsRemaining = nextSec;
-          if (nextSec >= 1 && nextSec <= 5 && state.lastTickSecondPlayed !== nextSec) {
-            state.lastTickSecondPlayed = nextSec;
-            playSfx("tick");
-            triggerHaptic(25);
+          const phase2Ms = posInCycleMs - betMs;
+          if (!state.isSpinning && state.lastSpinStartedRound !== effectiveRound) {
+            state.lastSpinStartedRound = effectiveRound;
+            spinAndSettle(effectiveRound, currentCycleStartMs, betMs, cycleMs, phase2Ms).catch((err) => {
+              console.warn("24/7 loop error recovered:", err);
+              state.isSpinning = false;
+              state.spinStartedAtMs = 0;
+            });
+          } else if (!state.isSpinning) {
+            const holdRem = Math.max(0, Math.ceil((cycleMs - posInCycleMs) / 1000));
+            state.resultHoldSeconds = holdRem;
+            renderUI();
           }
         }
-        renderUI();
-      } else {
-        // Phase 2: Spin & Result Phase (timer hit 0s)
-        state.secondsRemaining = 0;
-        const phase2Ms = posInCycleMs - betMs;
-        if (!state.isSpinning && state.lastSpinStartedRound !== effectiveRound) {
-          state.lastSpinStartedRound = effectiveRound;
-          spinAndSettle(effectiveRound, currentCycleStartMs, betMs, cycleMs, phase2Ms).catch((err) => {
-            console.warn("24/7 loop error recovered:", err);
-            state.isSpinning = false;
-          });
-        } else if (!state.isSpinning) {
-          const holdRem = Math.max(0, Math.ceil((cycleMs - posInCycleMs) / 1000));
-          state.resultHoldSeconds = holdRem;
+      } catch (err) {
+        silentAutoRecover("syncClockTick24x7", err);
+      }
+    }
+
+    async function syncServerTimestampProbe() {
+      if (!db || !navigator.onLine) return;
+      try {
+        const probePath = state.playerId ? `healthProbes/${state.playerId}` : "healthProbes/anon";
+        await set(ref(db, probePath), { ts: serverTimestamp() });
+        const snap = await get(ref(db, probePath));
+        if (snap.exists()) {
+          const val = snap.val();
+          const srv = toNum(val?.ts || 0);
+          if (srv > 0) state.serverTimeOffsetMs = srv - Date.now();
+        }
+      } catch (_) {}
+    }
+
+    // 3. STRICT 24/7 WATCHDOG TIMER (auto-recovers frozen spin or timer within 5s of spin end)
+    async function runSpinAndTimerWatchdog() {
+      try {
+        if (!state.playerId || !state.player || isGameBlocked()) return;
+        const now = Date.now();
+        if (now - toNum(state.lastWatchdogHealAtMs) < 3000) return;
+
+        // Countdown tick freeze detection (> 2.5s stalled)
+        if (now - toNum(state.lastTickHeartbeatMs) > 2500) {
+          state.lastWatchdogHealAtMs = now;
+          await syncServerTimestampProbe().catch(() => {});
+          syncClockTick24x7();
+        }
+
+        // Spin freeze / result stall watchdog (> 5s after SPIN_ANIM_MS end)
+        if (state.isSpinning && state.spinStartedAtMs > 0 && (now - state.spinStartedAtMs) >= (SPIN_ANIM_MS + 5000)) {
+          state.lastWatchdogHealAtMs = now;
+          console.warn("[Watchdog] Spin exceeded 5s post-spin limit; forcing server sync & recovery.");
+          await syncServerTimestampProbe().catch(() => {});
+          const gsFresh = await safeRtdbGet("gameState/currentRound").catch(() => null);
+          if (gsFresh && typeof gsFresh === "object") state.gameState = { ...state.gameState, ...gsFresh };
+
+          state.isSpinning = false;
+          state.spinStartedAtMs = 0;
+          if ($("wheelBox")) $("wheelBox").classList.remove("spinning");
+
+          const betSec = Math.max(10, Math.min(300, toNum(state.liveRound.roundDurationSeconds || state.gameState.roundDurationSeconds || 30)));
+          const curRound = Math.max(1, toNum(state.lastSpinStartedRound || state.liveRound.roundNumber || state.gameState.roundNumber || 1));
+          let winner = Number(state.gameState.winningRoundNumber === curRound ? state.gameState.winningNumber : state.lastWinnerNumber);
+          if (!Number.isInteger(winner) || winner < 0 || winner > 36) {
+            winner = pickRoundWinningNumber(state.liveRound, {}, curRound, state.numberBets);
+          }
+
+          state.lastWinnerNumber = winner;
+          state.lastWinnerRound = curRound;
+          state.lastSettledRound = curRound;
+          drawWheel(state.currentWheelAngle || 0, false, 0);
+
+          const nextRound = curRound + 1;
+          const nextStart = getServerNowMs() + 2000;
+          const cycleMs = (betSec + PHASE2_TOTAL_SEC) * 1000;
+          const betMs = betSec * 1000;
+          const nextPatch = {
+            roundNumber: nextRound,
+            status: "RESULT",
+            startTime: nextStart,
+            bettingEndTime: nextStart + betMs,
+            cycleEndTime: nextStart + cycleMs,
+            roundDurationSeconds: betSec,
+            winningNumber: winner,
+            winningRoundNumber: curRound,
+            mode: "AUTO",
+            forcedWinningNumber: null,
+            admin_forced_number: null,
+            updatedAt: getServerNowMs()
+          };
+          state.gameState = { ...state.gameState, ...nextPatch };
+          state.liveRound = { ...state.liveRound, roundNumber: nextRound, roundStartedAt: nextStart, mode: "AUTO", forcedWinningNumber: null };
+          await Promise.all([
+            safeRtdbUpdate("gameState/currentRound", nextPatch).catch(() => {}),
+            safeRtdbUpdate("settings/liveRound", { roundNumber: nextRound, roundStartedAt: nextStart, mode: "AUTO", forcedWinningNumber: null, admin_forced_number: null }).catch(() => {})
+          ]);
+          showLiveOutcomeBanner(curRound, winner, 0, 0, true);
+          state.numberBets = {}; state.evenBet = 0; state.oddBet = 0; state.redBet = 0; state.blackBet = 0;
+          state.rangeBets = { PART_1: 0, PART_2: 0, PART_3: 0 }; state.stack = []; state.confirmedRound = 0;
           renderUI();
         }
+      } catch (err) {
+        silentAutoRecover("runSpinAndTimerWatchdog", err);
+      }
+    }
+
+    // 4. SELF-HEALING TOOL HEALTH CHECK (EVERY 10 SECONDS)
+    function runSelfHealingHealthCheck() {
+      try {
+        // Re-verify board & bet placement controls
+        if (!$("boardGrid")?.children?.length || !$("chipsRow")?.children?.length) {
+          buildBoard();
+        }
+        ensureToolHandlersBound();
+
+        // Recover stale bet action lock
+        if (state.betActionLockUntil > 0 && Date.now() - state.betActionLockUntil > 5000) {
+          state.betActionLockUntil = 0;
+        }
+
+        // Verify Spin Wheel canvas engine intact
+        const wheelCanvas = $("wheelCanvas");
+        if (wheelCanvas && wheelCanvas.getContext("2d") && !state.isSpinning) {
+          drawWheel(state.currentWheelAngle || 0, false, 0);
+        }
+
+        // Verify Wallet Balance sync & re-attach listener if stale
+        if (state.playerId) {
+          if (typeof unsubscribePlayerSession !== "function") {
+            subscribePlayerSession(state.playerId);
+          }
+          if (navigator.onLine && Date.now() - toNum(state.lastPlayerSyncAtMs) > 15000) {
+            refreshAllViaRestFallback().catch(() => {});
+          }
+        }
+
+        // Flush queued offline writes if online
+        if (navigator.onLine) {
+          flushOfflineQueue().catch(() => {});
+        }
+      } catch (err) {
+        silentAutoRecover("runSelfHealingHealthCheck", err);
       }
     }
 
     setInterval(syncClockTick24x7, 250);
+    setInterval(runSpinAndTimerWatchdog, 1000);
+    setInterval(runSelfHealingHealthCheck, 10000);
 
     setInterval(() => {
       if (db && state.playerId && state.player) {
@@ -2054,6 +3324,7 @@
       }, () => {});
 
       const applySyncedPlayerState = () => {
+        state.lastPlayerSyncAtMs = Date.now();
         const val = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
         const blocked = !val || val.isBlocked === true || val.is_active === false || val.isActive === false;
         const forcedOut = Boolean(val && toNum(val.forceLogoutAt) > state.loginTimestamp && state.loginTimestamp > 0);
@@ -2122,6 +3393,19 @@
       } catch (_) {}
     }
 
+    const INVALID_LOGIN_MSG = "Invalid User ID or Password. Contact Admin for an account.";
+
+    if ($("loginUserId")) {
+      $("loginUserId").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") $("loginPassword").focus();
+      });
+    }
+    if ($("loginPassword")) {
+      $("loginPassword").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") $("loginBtn").click();
+      });
+    }
+
     $("loginBtn").onclick = async () => {
       if (!db) {
         $("loginError").textContent = "⚠️ Firebase Config missing!";
@@ -2131,13 +3415,13 @@
       const username = $("loginUserId").value.trim();
       const password = $("loginPassword").value;
       if (!username || !password) {
-        $("loginError").textContent = "❌ Please enter both User ID and Password.";
+        $("loginError").textContent = INVALID_LOGIN_MSG;
         $("loginError").classList.remove("hidden");
         return;
       }
-      const pid = derivePlayerId(username);
+      let pid = derivePlayerId(username);
       if (!pid) {
-        $("loginError").textContent = "❌ Invalid User ID format.";
+        $("loginError").textContent = INVALID_LOGIN_MSG;
         $("loginError").classList.remove("hidden");
         return;
       }
@@ -2155,6 +3439,37 @@
         if (merged) {
           p = merged;
           savePlayerToLocalStore(pid, p);
+        } else if (!rtdbError) {
+          // Fallback scan across players/users in case Admin saved under a non-derived key
+          const [allPlayers, allUsers] = await Promise.all([
+            safeRtdbGet("players").catch(() => null),
+            safeRtdbGet("users").catch(() => null)
+          ]);
+          const needleRaw = username.toLowerCase();
+          const needlePid = pid.toLowerCase();
+          const findKeyAndRecord = (mapObj) => {
+            if (!mapObj || typeof mapObj !== "object") return null;
+            for (const [k, v] of Object.entries(mapObj)) {
+              if (!v || typeof v !== "object") continue;
+              const uId = String(v.userId || "").trim().toLowerCase();
+              const uName = String(v.username || "").trim().toLowerCase();
+              const nm = String(v.name || "").trim().toLowerCase();
+              const kLow = k.toLowerCase();
+              if (kLow === needleRaw || kLow === needlePid || uId === needleRaw || uId === needlePid || uName === needleRaw || nm === needleRaw) {
+                return { key: k, val: v };
+              }
+            }
+            return null;
+          };
+          const mP = findKeyAndRecord(allPlayers);
+          const mU = findKeyAndRecord(allUsers);
+          if (mP || mU) {
+            pid = (mP && mP.key) || (mU && mU.key) || pid;
+            state.playerFromPlayersNode = mP ? mP.val : null;
+            state.playerFromUsersNode = mU ? mU.val : null;
+            p = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
+            if (p) savePlayerToLocalStore(pid, p);
+          }
         }
       } catch (err) {
         rtdbError = err;
@@ -2176,7 +3491,7 @@
       if (!p) {
         $("loginError").textContent = rtdbError
           ? `❌ Database Error (${rtdbError.code || "ERROR"}): ${rtdbError.message || "Check Firebase rules."}`
-          : "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+          : INVALID_LOGIN_MSG;
         $("loginError").classList.remove("hidden");
         return;
       }
@@ -2189,7 +3504,7 @@
       const hashOk = Boolean(p.passwordHash && candidateHash === p.passwordHash);
       const plainOk = Boolean(p.password && p.password === password);
       if (!hashOk && !plainOk) {
-        $("loginError").textContent = "❌ Invalid User ID or Password! Only Admin-approved IDs can log in.";
+        $("loginError").textContent = INVALID_LOGIN_MSG;
         $("loginError").classList.remove("hidden");
         return;
       }
@@ -2275,6 +3590,8 @@
       state.playerFromPlayersNode = null;
       state.playerFromUsersNode = null;
       state.activeRoundSessionBetTimes = {};
+      state.confirmedRound = 0;
+      $("settingsModal").classList.add("hidden");
       renderUI();
 
       if (db && prevPid) {
@@ -2342,6 +3659,7 @@
           const merged = mergePlayerNodes(state.playerFromPlayersNode, state.playerFromUsersNode);
           if (merged) {
             state.player = merged;
+            state.lastPlayerSyncAtMs = Date.now();
             savePlayerToLocalStore(state.playerId, merged);
           }
           if (adminTxObj && typeof adminTxObj === "object") {
@@ -2357,7 +3675,10 @@
 
     window.addEventListener("online", () => {
       state.isOnline = true;
+      state.reconnectAttempt = 0;
+      try { if (db) goOnline(db); } catch (_) {}
       refreshAllViaRestFallback();
+      flushOfflineQueue().catch(() => {});
       renderUI();
     });
     window.addEventListener("offline", () => {
@@ -2376,13 +3697,20 @@
         if (connected) {
           state.wsDisconnectedAt = 0;
           state.restReachable = true;
+          state.reconnectAttempt = 0;
+          if (state.reconnectTimerId) {
+            clearTimeout(state.reconnectTimerId);
+            state.reconnectTimerId = null;
+          }
+          flushOfflineQueue().catch(() => {});
         } else {
           if (!state.wsDisconnectedAt) state.wsDisconnectedAt = Date.now();
+          scheduleReconnectBackoff();
           setTimeout(() => {
             if (!state.rtdbConnected && state.isOnline) {
               refreshAllViaRestFallback();
             }
-          }, 1800);
+          }, 1500);
         }
         renderUI();
       }, () => {});

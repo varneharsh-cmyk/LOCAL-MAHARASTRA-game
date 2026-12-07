@@ -1,10 +1,11 @@
-const CACHE_NAME = "lm-pwa-v15";
+const CACHE_NAME = "lm-pwa-v16";
 const PRECACHE_URLS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./icons/icon-192.png",
-  "./icons/icon-512.png"
+  "./icons/icon-512.png",
+  "./icons/lm-logo.png"
 ];
 
 self.addEventListener("install", (event) => {

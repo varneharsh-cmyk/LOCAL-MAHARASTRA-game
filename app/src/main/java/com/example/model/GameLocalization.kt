@@ -204,6 +204,12 @@ data class LocalizedStrings(
   val liveBalanceLabel: String,
   val totalAddedLabel: String,
   val totalWithdrawnLabel: String,
+  val settingsTitle: String,
+  val confirmBetButton: String,
+  val betConfirmedButton: String,
+  val betConfirmedToastTemplate: String,
+  val logoutRedButton: String,
+  val shareInviteShort: String,
 )
 
 object GameStrings {
@@ -256,7 +262,7 @@ object GameStrings {
       ledgerButton = "Admin Panel",
       ledgerTitle = "Super Admin Dashboard",
       ledgerSubtitle = "Live Round Monitor, Result Override & Player Ledger",
-      ledgerSecurityNote = "Google Sign-In protected • Admin-controlled live balances",
+      ledgerSecurityNote = "Admin-controlled login • Live synced balances",
       playerUsernameHint = "Player ID / Name (2–32 chars)",
       createPlayerButton = "Create ID (₹0)",
       amountHint = "Amount ₹",
@@ -407,6 +413,12 @@ object GameStrings {
       liveBalanceLabel = "Live Balance",
       totalAddedLabel = "Total Added",
       totalWithdrawnLabel = "Total Withdrawn",
+      settingsTitle = "Settings",
+      confirmBetButton = "✅ Place Bet / Confirm",
+      betConfirmedButton = "✓ Bet Confirmed",
+      betConfirmedToastTemplate = "✅ Bet confirmed for Round #%d (%s)!",
+      logoutRedButton = "Logout",
+      shareInviteShort = "Share",
     )
 
   private val hindi =
@@ -458,7 +470,7 @@ object GameStrings {
       ledgerButton = "एडमिन पैनल",
       ledgerTitle = "सुपर एडमिन डैशबोर्ड",
       ledgerSubtitle = "लाइव राउंड मॉनिटर, रिज़ल्ट ओवरराइड और खिलाड़ी खाता",
-      ledgerSecurityNote = "Google Sign-In से सुरक्षित • एडमिन-नियंत्रित लाइव बैलेंस",
+      ledgerSecurityNote = "एडमिन-नियंत्रित लॉगिन • लाइव सिंक बैलेंस",
       playerUsernameHint = "नया यूज़र ID / नाम (2–32 अक्षर)",
       createPlayerButton = "नया ID बनाएं (₹0)",
       amountHint = "राशि ₹",
@@ -609,6 +621,12 @@ object GameStrings {
       liveBalanceLabel = "लाइव बैलेंस",
       totalAddedLabel = "कुल जोड़े गए",
       totalWithdrawnLabel = "कुल निकाले गए",
+      settingsTitle = "सेटिंग्स",
+      confirmBetButton = "✅ दांव लगाएं / कन्फर्म",
+      betConfirmedButton = "✓ दांव कन्फर्म हुआ",
+      betConfirmedToastTemplate = "✅ राउंड #%d के लिए दांव कन्फर्म (%s)!",
+      logoutRedButton = "लॉग आउट",
+      shareInviteShort = "शेयर",
     )
 
   private val marathi =
@@ -660,7 +678,7 @@ object GameStrings {
       ledgerButton = "ॲडमिन पॅनेल",
       ledgerTitle = "सुपर ॲडमिन डॅशबोर्ड",
       ledgerSubtitle = "लाइव्ह राउंड मॉनिटर, निकाल कंट्रोलर व खेळाडू खाते",
-      ledgerSecurityNote = "Google Sign-In द्वारे सुरक्षित • ॲडमिन-नियंत्रित थेट शिल्लक",
+      ledgerSecurityNote = "ॲडमिन-नियंत्रित लॉगिन • थेट सिंक शिल्लक",
       playerUsernameHint = "नवीन प्लेअर ID / नाव (२–३२ अक्षरे)",
       createPlayerButton = "नवीन ID बनवा (₹0)",
       amountHint = "रक्कम ₹",
@@ -811,6 +829,12 @@ object GameStrings {
       liveBalanceLabel = "लाइव्ह शिल्लक",
       totalAddedLabel = "एकूण जोडलेले",
       totalWithdrawnLabel = "एकूण काढलेले",
+      settingsTitle = "सेटिंग्ज",
+      confirmBetButton = "✅ पैज लावा / कन्फर्म",
+      betConfirmedButton = "✓ पैज कन्फर्म झाली",
+      betConfirmedToastTemplate = "✅ राउंड #%d साठी पैज कन्फर्म (%s)!",
+      logoutRedButton = "लॉग आऊट",
+      shareInviteShort = "शेअर",
     )
 
   fun forLanguage(language: AppLanguage): LocalizedStrings =

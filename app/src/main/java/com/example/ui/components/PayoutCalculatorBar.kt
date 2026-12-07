@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,6 +54,8 @@ import com.example.ui.theme.EmeraldFeltDark
 import com.example.ui.theme.GoldBright
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.RoyalGold
+import com.example.ui.theme.RoyalVelvetBlack
+import com.example.ui.theme.SlateTile
 import com.example.ui.theme.SubtleText
 import com.example.ui.theme.VelvetElevated
 import com.example.ui.theme.VelvetSurface
@@ -68,6 +73,9 @@ fun PayoutCalculatorAndSpinFooter(
   isInsufficientBalance: Boolean,
   insufficientBalanceMessage: String,
   strings: LocalizedStrings,
+  isConfirmed: Boolean = false,
+  compactMode: Boolean = false,
+  onConfirmBet: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
   val isResultHold = resultHoldSecondsRemaining > 0 && !isSpinning
@@ -77,14 +85,14 @@ fun PayoutCalculatorAndSpinFooter(
     tonalElevation = 8.dp,
     modifier =
       modifier.fillMaxWidth()
-        .border(1.dp, RoyalGold.copy(alpha = 0.35f), RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
-    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        .border(1.dp, RoyalGold.copy(alpha = 0.35f), RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
+    shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
   ) {
     Column(
       modifier =
         Modifier.fillMaxWidth()
           .navigationBarsPadding()
-          .padding(horizontal = 16.dp, vertical = 10.dp),
+          .padding(horizontal = if (compactMode) 10.dp else 16.dp, vertical = if (compactMode) 6.dp else 10.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       // Live Payout Calculator Preview Bar
@@ -129,17 +137,17 @@ fun PayoutCalculatorAndSpinFooter(
         )
       }
 
-      Spacer(modifier = Modifier.height(8.dp))
+      Spacer(modifier = Modifier.height(if (compactMode) 5.dp else 8.dp))
 
       if (isInsufficientBalance && !isSpinning && !isResultHold) {
         Row(
           modifier =
             Modifier.fillMaxWidth()
               .widthIn(max = 600.dp)
-              .clip(RoundedCornerShape(10.dp))
+              .clip(RoundedCornerShape(8.dp))
               .background(CrimsonTile.copy(alpha = 0.3f))
-              .border(1.dp, CrimsonBright.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
-              .padding(horizontal = 12.dp, vertical = 7.dp)
+              .border(1.dp, CrimsonBright.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+              .padding(horizontal = 10.dp, vertical = if (compactMode) 4.dp else 7.dp)
               .testTag("insufficient_balance_banner"),
           verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -147,55 +155,56 @@ fun PayoutCalculatorAndSpinFooter(
             imageVector = Icons.Filled.WarningAmber,
             contentDescription = null,
             tint = GoldBright,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(16.dp),
           )
-          Spacer(modifier = Modifier.width(8.dp))
+          Spacer(modifier = Modifier.width(6.dp))
           Text(
             text = insufficientBalanceMessage,
-            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
             color = CreamText,
+            maxLines = if (compactMode) 1 else 2,
+            overflow = TextOverflow.Ellipsis,
           )
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (compactMode) 5.dp else 8.dp))
       }
 
-      // 24/7 Continuous Auto-Spin Status Bar (no manual spin required)
-      val statusBrush =
-        when {
-          isLast5SecondsLocked -> Brush.horizontalGradient(listOf(CrimsonTileDark, CrimsonTile, CrimsonTileDark))
-          isSpinning || isResultHold -> Brush.horizontalGradient(listOf(EmeraldFeltDark, EmeraldFelt, EmeraldFeltDark))
-          else -> Brush.horizontalGradient(listOf(EmeraldFeltDark, VelvetElevated, EmeraldFeltDark))
-        }
-      val statusBorder =
-        when {
-          isLast5SecondsLocked -> CrimsonBright
-          isSpinning || isResultHold -> GoldBright
-          else -> RoyalGold.copy(alpha = 0.6f)
-        }
-      val statusLabel =
-        when {
-          isSpinning -> strings.timerPhaseSpinning
-          isResultHold && lastWinningNumber != null ->
-            String.format(Locale.US, strings.timerPhaseResultHoldTemplate, lastWinningNumber, resultHoldSecondsRemaining)
-          isLast5SecondsLocked -> "${strings.timerPhaseBetsLocked} (${roundSecondsRemaining}s)"
-          else -> String.format(Locale.US, strings.autoSpinStatusTemplate, roundSecondsRemaining)
-        }
-
-      Box(
-        modifier =
-          Modifier.fillMaxWidth()
-            .widthIn(max = 600.dp)
-            .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(statusBrush)
-            .border(1.4.dp, statusBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp)
-            .testTag("auto_spin_status_bar"),
-        contentAlignment = Alignment.Center,
-      ) {
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.Center,
+      if (onConfirmBet != null) {
+        val isLocked = isSpinning || isResultHold || isLast5SecondsLocked
+        val buttonBg =
+          when {
+            isLocked -> SlateTile
+            isConfirmed && totalBet > 0L -> EmeraldBright
+            else -> RoyalGold
+          }
+        val buttonText =
+          when {
+            isSpinning -> strings.spinningLabel
+            isResultHold && lastWinningNumber != null ->
+              String.format(Locale.US, strings.timerPhaseResultHoldTemplate, lastWinningNumber, resultHoldSecondsRemaining)
+            isLast5SecondsLocked -> "${strings.timerPhaseBetsLocked} (${roundSecondsRemaining}s)"
+            isConfirmed && totalBet > 0L -> "${strings.betConfirmedButton} (${RouletteRules.formatRupees(totalBet)})"
+            totalBet > 0L -> "${strings.confirmBetButton} (${RouletteRules.formatRupees(totalBet)})"
+            else -> strings.confirmBetButton
+          }
+        Button(
+          onClick = onConfirmBet,
+          enabled = !isLocked,
+          colors =
+            ButtonDefaults.buttonColors(
+              containerColor = buttonBg,
+              contentColor = RoyalVelvetBlack,
+              disabledContainerColor = VelvetElevated,
+              disabledContentColor = GoldBright,
+            ),
+          shape = RoundedCornerShape(12.dp),
+          modifier =
+            Modifier
+              .fillMaxWidth()
+              .widthIn(max = 600.dp)
+              .height(48.dp)
+              .minimumInteractiveComponentSize()
+              .testTag("confirm_bet_button"),
         ) {
           Icon(
             imageVector =
@@ -203,45 +212,109 @@ fun PayoutCalculatorAndSpinFooter(
                 isLast5SecondsLocked -> Icons.Filled.Lock
                 isSpinning -> Icons.Filled.Autorenew
                 isResultHold -> Icons.Filled.EmojiEvents
-                else -> Icons.Filled.Timer
+                else -> Icons.Filled.CheckCircle
               },
             contentDescription = null,
-            tint = if (isLast5SecondsLocked) CrimsonBright else GoldBright,
             modifier = Modifier.size(18.dp),
           )
           Spacer(modifier = Modifier.width(8.dp))
           Text(
-            text = statusLabel,
+            text = buttonText,
             style =
               MaterialTheme.typography.titleSmall.copy(
                 fontFamily = CinzelFontFamily,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.6.sp,
+                letterSpacing = 0.5.sp,
               ),
-            color =
-              when {
-                isLast5SecondsLocked -> CreamText
-                isSpinning || isResultHold -> GoldBright
-                else -> EmeraldBright
-              },
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
+      } else {
+        // Fallback Auto-Spin Status Bar
+        val statusBrush =
+          when {
+            isLast5SecondsLocked -> Brush.horizontalGradient(listOf(CrimsonTileDark, CrimsonTile, CrimsonTileDark))
+            isSpinning || isResultHold -> Brush.horizontalGradient(listOf(EmeraldFeltDark, EmeraldFelt, EmeraldFeltDark))
+            else -> Brush.horizontalGradient(listOf(EmeraldFeltDark, VelvetElevated, EmeraldFeltDark))
+          }
+        val statusBorder =
+          when {
+            isLast5SecondsLocked -> CrimsonBright
+            isSpinning || isResultHold -> GoldBright
+            else -> RoyalGold.copy(alpha = 0.6f)
+          }
+        val statusLabel =
+          when {
+            isSpinning -> strings.timerPhaseSpinning
+            isResultHold && lastWinningNumber != null ->
+              String.format(Locale.US, strings.timerPhaseResultHoldTemplate, lastWinningNumber, resultHoldSecondsRemaining)
+            isLast5SecondsLocked -> "${strings.timerPhaseBetsLocked} (${roundSecondsRemaining}s)"
+            else -> String.format(Locale.US, strings.autoSpinStatusTemplate, roundSecondsRemaining)
+          }
+
+        Box(
+          modifier =
+            Modifier.fillMaxWidth()
+              .widthIn(max = 600.dp)
+              .height(48.dp)
+              .clip(RoundedCornerShape(14.dp))
+              .background(statusBrush)
+              .border(1.4.dp, statusBorder, RoundedCornerShape(14.dp))
+              .padding(horizontal = 14.dp)
+              .testTag("auto_spin_status_bar"),
+          contentAlignment = Alignment.Center,
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+          ) {
+            Icon(
+              imageVector =
+                when {
+                  isLast5SecondsLocked -> Icons.Filled.Lock
+                  isSpinning -> Icons.Filled.Autorenew
+                  isResultHold -> Icons.Filled.EmojiEvents
+                  else -> Icons.Filled.Timer
+                },
+              contentDescription = null,
+              tint = if (isLast5SecondsLocked) CrimsonBright else GoldBright,
+              modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+              text = statusLabel,
+              style =
+                MaterialTheme.typography.titleSmall.copy(
+                  fontFamily = CinzelFontFamily,
+                  fontWeight = FontWeight.ExtraBold,
+                  letterSpacing = 0.6.sp,
+                ),
+              color =
+                when {
+                  isLast5SecondsLocked -> CreamText
+                  isSpinning || isResultHold -> GoldBright
+                  else -> EmeraldBright
+                },
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+        }
       }
 
-      Spacer(modifier = Modifier.height(6.dp))
-
-      // 18+ Disclaimer
-      Text(
-        text = strings.disclaimerFooter,
-        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
-        color = SubtleText,
-        textAlign = TextAlign.Center,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("disclaimer_footer"),
-      )
+      if (!compactMode) {
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+          text = strings.disclaimerFooter,
+          style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+          color = SubtleText,
+          textAlign = TextAlign.Center,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier.fillMaxWidth().widthIn(max = 600.dp).testTag("disclaimer_footer"),
+        )
+      }
     }
   }
 }

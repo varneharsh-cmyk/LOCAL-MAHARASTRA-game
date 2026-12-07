@@ -5,41 +5,38 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.data.AdminAuthStore
-import com.example.model.AppLanguage
-import com.example.model.AppReleaseInfo
-import com.example.model.GameStrings
+import com.example.data.PlayerSession
+import com.example.data.PlayerSessionStore
 import com.example.ui.AuthScreen
 import com.example.ui.LocalMaharashtraScreen
-import com.example.ui.components.WelcomeApkDownloadModal
-import com.example.ui.components.triggerAntiCacheApkDownload
+import com.example.ui.theme.GoldBright
 import com.example.ui.theme.LocalMaharashtraTheme
-import com.google.firebase.Firebase
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.auth
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import com.example.ui.theme.RoyalVelvetBlack
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
-internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
-  val listener = FirebaseAuth.AuthStateListener { auth -> trySend(auth.currentUser) }
-  addAuthStateListener(listener)
-  awaitClose { removeAuthStateListener(listener) }
+private sealed interface SessionBootstrapState {
+  data object Loading : SessionBootstrapState
+  data class Ready(val session: PlayerSession) : SessionBootstrapState
 }
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    installSelfHealingThreadGuard()
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
       navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -50,58 +47,63 @@ class MainActivity : ComponentActivity() {
       }
     }
   }
+
+  private fun installSelfHealingThreadGuard() {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    val mainThread = android.os.Looper.getMainLooper().thread
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+      if (thread != mainThread) {
+        android.util.Log.e("MainActivity", "Recovered background thread exception on ${thread.name}", throwable)
+      } else {
+        previous?.uncaughtException(thread, throwable)
+      }
+    }
+  }
 }
 
 @Composable
-private fun AppContent(
-  auth: FirebaseAuth = Firebase.auth,
-) {
+private fun AppContent() {
   val context = LocalContext.current
-  val appReleaseStore = remember(context) { AdminAuthStore(context.applicationContext) }
-  val cachedAppRelease by
-    appReleaseStore.appReleaseState.collectAsStateWithLifecycle(initialValue = AppReleaseInfo())
-  var hasDismissedWelcomeApkModal by rememberSaveable { mutableStateOf(false) }
-  var preAuthApkFeedback by remember { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
+  val sessionStore = remember(context) { PlayerSessionStore(context.applicationContext) }
 
-  val currentUser by
-    auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
-  val user = currentUser
-  if (user == null) {
-    AuthScreen(
-      appRelease = cachedAppRelease,
-      apkFeedbackMessage = preAuthApkFeedback,
-      onDownloadApkClick = {
-        triggerAntiCacheApkDownload(
-          context = context,
-          appRelease = cachedAppRelease,
-          strings = GameStrings.forLanguage(AppLanguage.ENGLISH),
-          onFeedback = { preAuthApkFeedback = it },
-        )
-      },
-      onAuthSuccess = {},
-    )
-  } else {
-    key(user.uid) {
-      LocalMaharashtraScreen(
-        currentUserId = user.uid,
-      )
+  val bootstrapState by
+    remember(sessionStore) {
+      sessionStore.sessionFlow.map<PlayerSession, SessionBootstrapState> {
+        SessionBootstrapState.Ready(it)
+      }
+    }.collectAsStateWithLifecycle(initialValue = SessionBootstrapState.Loading)
+
+  when (val state = bootstrapState) {
+    SessionBootstrapState.Loading -> {
+      Box(
+        modifier = Modifier.fillMaxSize().background(RoyalVelvetBlack),
+        contentAlignment = Alignment.Center,
+      ) {
+        CircularProgressIndicator(color = GoldBright)
+      }
     }
-  }
 
-  if (!hasDismissedWelcomeApkModal) {
-    WelcomeApkDownloadModal(
-      appRelease = cachedAppRelease,
-      strings = GameStrings.forLanguage(AppLanguage.ENGLISH),
-      onDownloadClick = {
-        triggerAntiCacheApkDownload(
-          context = context,
-          appRelease = cachedAppRelease,
-          strings = GameStrings.forLanguage(AppLanguage.ENGLISH),
-          onFeedback = { preAuthApkFeedback = it },
+    is SessionBootstrapState.Ready -> {
+      val session = state.session
+      if (!session.isLoggedIn) {
+        AuthScreen(
+          sessionStore = sessionStore,
+          initialNotice = session.forcedLogoutNotice,
+          onClearNotice = { scope.launch { sessionStore.clearLogoutNotice() } },
+          onLoginSuccess = { /* sessionFlow emits updated PlayerSession automatically */ },
         )
-        hasDismissedWelcomeApkModal = true
-      },
-      onDismiss = { hasDismissedWelcomeApkModal = true },
-    )
+      } else {
+        key(session.playerId, session.sessionId) {
+          LocalMaharashtraScreen(
+            playerSession = session,
+            sessionStore = sessionStore,
+            onSessionInvalidated = { notice ->
+              scope.launch { sessionStore.clearSession(notice) }
+            },
+          )
+        }
+      }
+    }
   }
 }

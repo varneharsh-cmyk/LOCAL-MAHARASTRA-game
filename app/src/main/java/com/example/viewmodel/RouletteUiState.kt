@@ -55,10 +55,11 @@ data class SpinOutcome(
 data class RouletteUiState(
   val profileWalletBalance: Long = 0L,
   val activePlayerId: String? = null,
+  val activePlayerName: String = "",
   val rtdbSyncedLiveBalance: Long? = null,
   val rtdbSyncedTotalAdded: Long? = null,
   val rtdbSyncedTotalWithdrawn: Long? = null,
-  val isCloudSyncing: Boolean = true,
+  val isCloudSyncing: Boolean = false,
   val selectedChip: Long = 10L,
   val customChipInput: String = "",
   val numberBets: Map<Int, Long> = emptyMap(),
@@ -119,12 +120,25 @@ data class RouletteUiState(
   val hapticWinToken: Long = 0L,
   val hapticChipToken: Long = 0L,
   val isBetActionBusy: Boolean = false,
+  val confirmedRoundNumber: Long = 0L,
 ) {
   val strings: LocalizedStrings
     get() = GameStrings.forLanguage(language)
 
   val activePlayer: LmPlayer?
     get() = activePlayerId?.let { id -> lmPlayers.firstOrNull { it.id == id } }
+
+  val effectivePlayerId: String
+    get() =
+      activePlayer?.id?.takeIf { it.isNotBlank() }
+        ?: activePlayerId?.takeIf { it.isNotBlank() }
+        ?: currentUserId
+
+  val effectivePlayerName: String
+    get() =
+      activePlayer?.username?.takeIf { it.isNotBlank() }
+        ?: activePlayerName.takeIf { it.isNotBlank() }
+        ?: currentUserId.ifBlank { "Player" }
 
   val cloudWalletBalance: Long
     get() = rtdbSyncedLiveBalance ?: activePlayer?.balance ?: profileWalletBalance
@@ -206,8 +220,8 @@ data class RouletteUiState(
       val code =
         ReferralInviteHelper.deriveReferralCode(
           explicitServerCode = backendReferralCode,
-          activePlayerId = activePlayer?.id,
-          activePlayerName = activePlayer?.username,
+          activePlayerId = effectivePlayerId,
+          activePlayerName = effectivePlayerName,
           firebaseUserId = currentUserId,
         )
       val rawUrl = appRelease.latestApkUrl.ifBlank { rtdbLatestApkUrl }
@@ -216,4 +230,7 @@ data class RouletteUiState(
 
   val sessionBetTotals: SessionBetTotals
     get() = RouletteRules.computeSessionBetTotals(sessionBets)
+
+  val isCurrentRoundBetConfirmed: Boolean
+    get() = confirmedRoundNumber == currentRoundNumber && totalBet > 0L
 }

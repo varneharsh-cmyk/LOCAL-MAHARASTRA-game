@@ -224,10 +224,11 @@
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">⚫ Offline Users</div><div class="kpi-num" id="kpiOffline" style="color:#9ca3af;">0</div></div>
       </div>
 
-      <!-- 4 Live Dashboard & Financial Analytics KPI Cards -->
+      <!-- 5 Live Dashboard & Financial Analytics KPI Cards -->
       <div class="analytics-grid">
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">🟢 Online Users Now</div><div class="kpi-num" id="kpiOnlineAnalytics" style="color:#4ade80;">0 / 0</div></div>
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">💰 Current Round Collected</div><div class="kpi-num" id="kpiRoundCollected">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:12px; color:var(--muted);">🪙 Total Coins Bet (Current Round)</div><div class="kpi-num" id="kpiRoundCollected">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:12px; color:var(--muted);">📊 Total Coins Bet (All-Time)</div><div class="kpi-num" id="kpiAllTimeBet" style="color:#60a5fa;">0 Pts</div></div>
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">🏆 Total Paid Out Today</div><div class="kpi-num" id="kpiPaidOutToday" style="color:#fca5a5;">0 Pts</div></div>
         <div class="kpi"><div style="font-size:12px; color:var(--muted);">📈 Net Admin P/L Today</div><div class="kpi-num" id="kpiNetPlToday">0 Pts</div></div>
       </div>
@@ -263,7 +264,7 @@
           </div>
         </div>
 
-        <h3>🔥 Top 5 Pending Bet Numbers (Current Round)</h3>
+        <h3>🔥 Live Top 5 Highest Bet Numbers (Current Round)</h3>
         <div id="top5List" style="display:flex; flex-direction:column; gap:6px; font-size:13px;"></div>
         <div id="safeNumbersText" style="font-size:12px; color:var(--muted);"></div>
         <div id="exclusionStatusText" style="font-size:12px; color:var(--gold-bright);"></div>
@@ -386,6 +387,8 @@
                 <th>Total Added Points</th>
                 <th>Total Withdrawn Points</th>
                 <th>Live Points</th>
+                <th>Total Coins Bet</th>
+                <th>Winning Coins</th>
                 <th>Actions (Add / Withdraw)</th>
               </tr>
             </thead>
@@ -612,7 +615,7 @@
       getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
     import {
-      getDatabase, ref, get, set, update, remove, push, onValue, runTransaction
+      getDatabase, ref, get, set, update, remove, push, onValue, runTransaction, goOnline, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
     const DEFAULT_ADMIN_ID = "admin@gmail.com";
@@ -690,8 +693,10 @@
         },
         settings: { ".read": true, ".write": true },
         current_round_bets: { ".read": true, ".write": true },
+        liveBets: { ".read": true, ".write": true },
         active_session_bets: { ".read": true, ".write": true },
         bet_history: { ".read": true, ".write": true },
+        betHistory: { ".read": true, ".write": true },
         spins: { ".read": true, ".write": true },
         recent_spins: { ".read": true, ".write": true },
         wallet_transactions: {
@@ -798,12 +803,170 @@
       return res.status === 204 ? null : await res.json().catch(() => null);
     }
 
-    async function rtdbGetVal(path) {
-      const token = getSavedRtdbToken();
-      if (token) return await rtdbRestRequest("GET", path);
+    const ADMIN_OFFLINE_QUEUE_KEY = "lm_admin_offline_queue_v1";
+    let adminOfflineQueueMemory = [];
+    let isFlushingAdminQueue = false;
+    let lastAdminAutoHealAtMs = 0;
+
+    function safeJsonParseAdmin(raw, fallback = null) {
+      if (typeof raw !== "string" || !raw.trim()) return fallback;
       try {
+        return JSON.parse(raw);
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function sanitizeAdminCorruptedCaches() {
+      // Only inspect/repair transient caches; NEVER erase Admin login session or auth credentials
+      const transientKeys = [PLAYERS_STORAGE_KEY, SETTINGS_STORAGE_KEY, ADMIN_OFFLINE_QUEUE_KEY];
+      transientKeys.forEach((key) => {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw !== null && raw !== "" && safeJsonParseAdmin(raw, "__CORRUPT__") === "__CORRUPT__") {
+            localStorage.removeItem(key);
+          }
+        } catch (_) {}
+      });
+    }
+    sanitizeAdminCorruptedCaches();
+
+    function loadAdminOfflineQueue() {
+      try {
+        const raw = localStorage.getItem(ADMIN_OFFLINE_QUEUE_KEY);
+        if (!raw) return [...adminOfflineQueueMemory];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (_) {
+        return [...adminOfflineQueueMemory];
+      }
+    }
+
+    function saveAdminOfflineQueue(queue) {
+      const capped = Array.isArray(queue) ? queue.slice(-150) : [];
+      adminOfflineQueueMemory = capped;
+      try {
+        localStorage.setItem(ADMIN_OFFLINE_QUEUE_KEY, JSON.stringify(capped));
+      } catch (_) {}
+    }
+
+    function enqueueAdminOfflineWrite(op, path, data) {
+      const cleanPath = String(path || "").replace(/^\/+|\/+$/g, "");
+      if (!cleanPath) return;
+      const queue = loadAdminOfflineQueue();
+      if (op === "set" || op === "update" || op === "remove") {
+        for (let i = queue.length - 1; i >= 0; i--) {
+          if (queue[i].path === cleanPath && queue[i].op === op) {
+            queue.splice(i, 1);
+          }
+        }
+      }
+      queue.push({ id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, op, path: cleanPath, data, ts: Date.now() });
+      saveAdminOfflineQueue(queue);
+    }
+
+    function isTransientRtdbError(err) {
+      if (isPermissionError(err)) return false;
+      if (!navigator.onLine) return true;
+      const msg = String(err?.message || err || "").toLowerCase();
+      const code = String(err?.code || "").toLowerCase();
+      return (
+        code.includes("network") ||
+        code.includes("unavailable") ||
+        code.includes("disconnected") ||
+        msg.includes("network") ||
+        msg.includes("offline") ||
+        msg.includes("failed to fetch") ||
+        msg.includes("timeout") ||
+        msg.includes("disconnected") ||
+        msg.includes("unavailable")
+      );
+    }
+
+    async function executeAdminDirectRtdbOp(op, path, data) {
+      const token = getSavedRtdbToken();
+      if (op === "get") {
+        if (token) return await rtdbRestRequest("GET", path);
         const snap = await get(ref(db, path));
         return snap.exists() ? snap.val() : null;
+      }
+      if (op === "set") {
+        if (token) return await rtdbRestRequest("PUT", path, data);
+        return await set(ref(db, path), data);
+      }
+      if (op === "update") {
+        if (token) return await rtdbRestRequest("PATCH", path, data);
+        return await update(ref(db, path), data);
+      }
+      if (op === "push") {
+        if (token) return await rtdbRestRequest("POST", path, data);
+        return await push(ref(db, path), data);
+      }
+      if (op === "remove") {
+        if (token) return await rtdbRestRequest("DELETE", path);
+        return await remove(ref(db, path));
+      }
+      return null;
+    }
+
+    async function flushAdminOfflineQueue() {
+      if (!db || !navigator.onLine || isFlushingAdminQueue) return;
+      const queue = loadAdminOfflineQueue();
+      if (!queue.length) return;
+      isFlushingAdminQueue = true;
+      const remaining = [];
+      let stopFlushing = false;
+      try {
+        for (let i = 0; i < queue.length; i++) {
+          const item = queue[i];
+          if (stopFlushing) {
+            remaining.push(item);
+            continue;
+          }
+          try {
+            await executeAdminDirectRtdbOp(item.op, item.path, item.data);
+          } catch (err) {
+            if (isPermissionError(err)) {
+              // Drop permanently rejected operation so queue doesn't block future syncs
+              showRtdbPermissionWarning(err);
+            } else {
+              remaining.push(item);
+              stopFlushing = true;
+            }
+          }
+        }
+        saveAdminOfflineQueue(remaining);
+      } finally {
+        isFlushingAdminQueue = false;
+      }
+    }
+
+    function scheduleAdminReconnectBackoff() {
+      if (!db || adminState.reconnectTimerId) return;
+      const attempt = Math.min(5, toNum(adminState.reconnectAttempt));
+      const delayMs = Math.min(30000, 1000 * Math.pow(2, attempt));
+      adminState.reconnectAttempt = attempt + 1;
+      adminState.reconnectTimerId = setTimeout(async () => {
+        adminState.reconnectTimerId = null;
+        if (!navigator.onLine) {
+          scheduleAdminReconnectBackoff();
+          return;
+        }
+        try { goOnline(db); } catch (_) {}
+        await syncAdminServerTimeProbe().catch(() => {});
+        await flushAdminOfflineQueue().catch(() => {});
+        if (getSavedRtdbToken()) {
+          await refreshSnapshotViaRestToken().catch(() => {});
+        }
+        if (!adminState.rtdbConnected && navigator.onLine) {
+          scheduleAdminReconnectBackoff();
+        }
+      }, delayMs);
+    }
+
+    async function rtdbGetVal(path) {
+      try {
+        return await executeAdminDirectRtdbOp("get", path);
       } catch (err) {
         if (isPermissionError(err)) showRtdbPermissionWarning(err);
         throw err;
@@ -811,45 +974,89 @@
     }
 
     async function rtdbSetVal(path, data) {
-      const token = getSavedRtdbToken();
-      if (token) return await rtdbRestRequest("PUT", path, data);
+      if (!navigator.onLine) {
+        enqueueAdminOfflineWrite("set", path, data);
+        scheduleAdminReconnectBackoff();
+        return null;
+      }
       try {
-        await set(ref(db, path), data);
+        return await executeAdminDirectRtdbOp("set", path, data);
       } catch (err) {
-        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        if (isPermissionError(err)) {
+          showRtdbPermissionWarning(err);
+          throw err;
+        }
+        if (isTransientRtdbError(err)) {
+          enqueueAdminOfflineWrite("set", path, data);
+          scheduleAdminReconnectBackoff();
+          return null;
+        }
         throw err;
       }
     }
 
     async function rtdbUpdateVal(path, data) {
-      const token = getSavedRtdbToken();
-      if (token) return await rtdbRestRequest("PATCH", path, data);
+      if (!navigator.onLine) {
+        enqueueAdminOfflineWrite("update", path, data);
+        scheduleAdminReconnectBackoff();
+        return null;
+      }
       try {
-        await update(ref(db, path), data);
+        return await executeAdminDirectRtdbOp("update", path, data);
       } catch (err) {
-        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        if (isPermissionError(err)) {
+          showRtdbPermissionWarning(err);
+          throw err;
+        }
+        if (isTransientRtdbError(err)) {
+          enqueueAdminOfflineWrite("update", path, data);
+          scheduleAdminReconnectBackoff();
+          return null;
+        }
         throw err;
       }
     }
 
     async function rtdbPushVal(path, data) {
-      const token = getSavedRtdbToken();
-      if (token) return await rtdbRestRequest("POST", path, data);
+      if (!navigator.onLine) {
+        enqueueAdminOfflineWrite("push", path, data);
+        scheduleAdminReconnectBackoff();
+        return null;
+      }
       try {
-        await push(ref(db, path), data);
+        return await executeAdminDirectRtdbOp("push", path, data);
       } catch (err) {
-        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        if (isPermissionError(err)) {
+          showRtdbPermissionWarning(err);
+          throw err;
+        }
+        if (isTransientRtdbError(err)) {
+          enqueueAdminOfflineWrite("push", path, data);
+          scheduleAdminReconnectBackoff();
+          return null;
+        }
         throw err;
       }
     }
 
     async function rtdbRemoveVal(path) {
-      const token = getSavedRtdbToken();
-      if (token) return await rtdbRestRequest("DELETE", path);
+      if (!navigator.onLine) {
+        enqueueAdminOfflineWrite("remove", path, null);
+        scheduleAdminReconnectBackoff();
+        return null;
+      }
       try {
-        await remove(ref(db, path));
+        return await executeAdminDirectRtdbOp("remove", path);
       } catch (err) {
-        if (isPermissionError(err)) showRtdbPermissionWarning(err);
+        if (isPermissionError(err)) {
+          showRtdbPermissionWarning(err);
+          throw err;
+        }
+        if (isTransientRtdbError(err)) {
+          enqueueAdminOfflineWrite("remove", path, null);
+          scheduleAdminReconnectBackoff();
+          return null;
+        }
         throw err;
       }
     }
@@ -900,6 +1107,9 @@
       playersNodeMap: {},
       usersNodeMap: {},
       roundBets: [],
+      liveBetsMap: {},
+      betHistoryMap: {},
+      legacyBetHistoryMap: {},
       activeSessionBets: {},
       spins: [],
       resultsHistoryRows: [],
@@ -909,6 +1119,15 @@
       serverTimeOffsetMs: 0,
       lastSettledByAdminRound: 0,
       adminAutoSettleBusy: false,
+      adminSettleBusySinceMs: 0,
+      restPollInFlight: false,
+      restPollStartedAtMs: 0,
+      rtdbConnected: true,
+      reconnectAttempt: 0,
+      reconnectTimerId: null,
+      lastClockHeartbeatMs: Date.now(),
+      lastRtdbSyncAtMs: Date.now(),
+      lastWatchdogHealAtMs: 0,
       filter: "ALL",
       searchQuery: "",
       selectedSessionFilter: "ALL",
@@ -917,6 +1136,46 @@
       resetPassTargetId: "",
       deleteUserTargetId: ""
     };
+
+    function silentAdminAutoRecover(source, err) {
+      try {
+        const now = Date.now();
+        if (now - lastAdminAutoHealAtMs < 800) return;
+        lastAdminAutoHealAtMs = now;
+        console.warn(`[Admin Self-Heal] Recovered cleanly from ${source}:`, err);
+        sanitizeAdminCorruptedCaches();
+        adminState.adminAutoSettleBusy = false;
+        adminState.adminSettleBusySinceMs = 0;
+        adminState.restPollInFlight = false;
+        adminState.restPollStartedAtMs = 0;
+        if (!Array.isArray(adminState.players)) adminState.players = loadPlayersFromLocalStorage();
+        if (!adminState.liveRound || typeof adminState.liveRound !== "object") adminState.liveRound = {};
+        if (!adminState.gameState || typeof adminState.gameState !== "object") adminState.gameState = {};
+        setTimeout(() => {
+          try {
+            if (typeof ensureAdminToolHandlersBound === "function") ensureAdminToolHandlersBound();
+            renderLiveRoundHeader();
+            renderPlayers();
+            renderMonitor();
+            renderDashboardAnalytics();
+          } catch (_) {}
+        }, 120);
+      } catch (_) {}
+    }
+
+    window.onerror = function (msg, url, line, col, err) {
+      silentAdminAutoRecover("window.onerror", err || msg);
+      return true;
+    };
+    window.addEventListener("error", (event) => {
+      if (event?.target && event.target !== window) return;
+      event.preventDefault?.();
+      silentAdminAutoRecover("error", event.error || event.message);
+    });
+    window.addEventListener("unhandledrejection", (event) => {
+      event.preventDefault?.();
+      silentAdminAutoRecover("unhandledrejection", event.reason);
+    });
 
     const SESSION_EXPIRY_MS = 12 * 60 * 60 * 1000;
     const ADMIN_RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
@@ -1022,14 +1281,7 @@
       return lowestPool[Math.floor(Math.random() * lowestPool.length)];
     }
 
-    function renderLiveRoundHeader() {
-      const roundBadge = $("monitorRoundBadge");
-      const phaseBadge = $("monitorPhaseBadge");
-      const timerDigits = $("monitorTimerDigits");
-      const lastPill = $("monitorLastResultPill");
-      const strip = $("monitorLast10Strip");
-      if (!roundBadge || !phaseBadge || !timerDigits) return;
-
+    function computeEffectiveRoundState() {
       const betSec = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
       const cycleSec = betSec + PHASE2_TOTAL_SEC;
       const betMs = betSec * 1000;
@@ -1071,6 +1323,18 @@
           secsLeft = Math.max(0, Math.ceil((cycleMs - posMs) / 1000));
         }
       }
+      return { effectiveRound, secsLeft, isPhase2, isResultHold };
+    }
+
+    function renderLiveRoundHeader() {
+      const roundBadge = $("monitorRoundBadge");
+      const phaseBadge = $("monitorPhaseBadge");
+      const timerDigits = $("monitorTimerDigits");
+      const lastPill = $("monitorLastResultPill");
+      const strip = $("monitorLast10Strip");
+      if (!roundBadge || !phaseBadge || !timerDigits) return;
+
+      const { effectiveRound, secsLeft, isPhase2, isResultHold } = computeEffectiveRoundState();
 
       roundBadge.textContent = `Round #${effectiveRound} • 24/7 AUTO`;
       if (isPhase2) {
@@ -1125,105 +1389,112 @@
     }
 
     async function syncAdmin24x7Clock() {
-      renderLiveRoundHeader();
-      if (!db || adminState.adminAutoSettleBusy) return;
-      if (adminState.liveRound.gameEnabled === false || adminState.liveRound.maintenanceMode === true) return;
+      try {
+        adminState.lastClockHeartbeatMs = Date.now();
+        renderLiveRoundHeader();
+        if (!db || adminState.adminAutoSettleBusy) return;
+        if (adminState.liveRound.gameEnabled === false || adminState.liveRound.maintenanceMode === true) return;
 
-      const betSec = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
-      const cycleSec = betSec + PHASE2_TOTAL_SEC;
-      const betMs = betSec * 1000;
-      const cycleMs = cycleSec * 1000;
-      const nowMs = getServerNowMs();
+        const betSec = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
+        const cycleSec = betSec + PHASE2_TOTAL_SEC;
+        const betMs = betSec * 1000;
+        const cycleMs = cycleSec * 1000;
+        const nowMs = getServerNowMs();
 
-      const baseRound = Math.max(1, Math.floor(toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1)));
-      const baseStart = toNum(adminState.gameState.startTime || adminState.liveRound.roundStartedAt || 0);
-      if (!baseStart || baseStart <= 0 || nowMs < baseStart) return;
+        const baseRound = Math.max(1, Math.floor(toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1)));
+        const baseStart = toNum(adminState.gameState.startTime || adminState.liveRound.roundStartedAt || 0);
+        if (!baseStart || baseStart <= 0 || nowMs < baseStart) return;
 
-      const elapsedMs = nowMs - baseStart;
-      const cyclesPassed = Math.floor(elapsedMs / cycleMs);
-      const effectiveRound = baseRound + cyclesPassed;
-      const currentCycleStartMs = baseStart + cyclesPassed * cycleMs;
-      const posInCycleMs = elapsedMs - cyclesPassed * cycleMs;
+        const elapsedMs = nowMs - baseStart;
+        const cyclesPassed = Math.floor(elapsedMs / cycleMs);
+        const effectiveRound = baseRound + cyclesPassed;
+        const currentCycleStartMs = baseStart + cyclesPassed * cycleMs;
+        const posInCycleMs = elapsedMs - cyclesPassed * cycleMs;
 
-      // Give player clients 1.8s in Phase 2 to claim transaction first; if unclaimed, Admin settles & advances 24/7 loop cleanly
-      if (posInCycleMs >= (betMs + 1800) && adminState.lastSettledByAdminRound !== effectiveRound) {
-        const alreadyClaimed = toNum(adminState.gameState.winningRoundNumber || 0) >= effectiveRound;
-        if (alreadyClaimed) {
-          adminState.lastSettledByAdminRound = effectiveRound;
-          return;
+        // Give player clients 1.8s in Phase 2 to claim transaction first; if unclaimed, Admin settles & advances 24/7 loop cleanly
+        if (posInCycleMs >= (betMs + 1800) && adminState.lastSettledByAdminRound !== effectiveRound) {
+          const alreadyClaimed = toNum(adminState.gameState.winningRoundNumber || 0) >= effectiveRound;
+          if (alreadyClaimed) {
+            adminState.lastSettledByAdminRound = effectiveRound;
+            return;
+          }
+          adminState.adminAutoSettleBusy = true;
+          adminState.adminSettleBusySinceMs = Date.now();
+          try {
+            const mergedCfg = {
+              ...adminState.liveRound,
+              admin_forced_number:
+                adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null
+                  ? adminState.liveRound.admin_forced_number
+                  : adminState.gameState.admin_forced_number,
+              forcedWinningNumber:
+                adminState.liveRound.forcedWinningNumber !== undefined && adminState.liveRound.forcedWinningNumber !== null
+                  ? adminState.liveRound.forcedWinningNumber
+                  : adminState.gameState.forcedWinningNumber,
+              mode:
+                adminState.liveRound.mode === "LOCKED" || adminState.gameState.mode === "LOCKED"
+                  ? "LOCKED"
+                  : (adminState.liveRound.mode || "AUTO")
+            };
+            const winner = pickRoundWinningNumber24x7(mergedCfg, adminState.roundBets, effectiveRound);
+            const nextRound = effectiveRound + 1;
+            const nextStart = currentCycleStartMs + cycleMs;
+            const nowServer = getServerNowMs();
+
+            const resPayload = {
+              roundNumber: effectiveRound,
+              winningNumber: winner,
+              color: adminTileColor(winner).toUpperCase(),
+              createdAt: nowServer
+            };
+            const nextLivePatch = {
+              mode: "AUTO",
+              forcedWinningNumber: null,
+              admin_forced_number: null,
+              temporaryRoundLock: null,
+              temporaryFilterOverride: null,
+              roundNumber: nextRound,
+              roundStartedAt: nextStart,
+              updatedAt: nowServer
+            };
+            const nextGamePatch = {
+              roundNumber: nextRound,
+              status: "RESULT",
+              startTime: nextStart,
+              bettingEndTime: nextStart + betMs,
+              cycleEndTime: nextStart + cycleMs,
+              roundDurationSeconds: betSec,
+              winningNumber: winner,
+              winningRoundNumber: effectiveRound,
+              mode: "AUTO",
+              forcedWinningNumber: null,
+              admin_forced_number: null,
+              updatedAt: nowServer
+            };
+
+            await Promise.all([
+              rtdbSetVal(`resultsHistory/round_${effectiveRound}`, resPayload).catch(() => {}),
+              rtdbUpdateVal("settings/liveRound", nextLivePatch).catch(() => {}),
+              rtdbUpdateVal("gameState/currentRound", nextGamePatch).catch(() => {})
+            ]);
+            adminState.lastSettledByAdminRound = effectiveRound;
+            adminState.liveRound = { ...adminState.liveRound, ...nextLivePatch };
+            adminState.gameState = { ...adminState.gameState, ...nextGamePatch };
+            adminState.resultsHistoryRows = [
+              resPayload,
+              ...(adminState.resultsHistoryRows || []).filter((r) => toNum(r.roundNumber) !== effectiveRound)
+            ];
+            rebuildMergedResults();
+            renderLiveRoundHeader();
+            renderMonitor();
+          } catch (_) {
+          } finally {
+            adminState.adminAutoSettleBusy = false;
+            adminState.adminSettleBusySinceMs = 0;
+          }
         }
-        adminState.adminAutoSettleBusy = true;
-        try {
-          const mergedCfg = {
-            ...adminState.liveRound,
-            admin_forced_number:
-              adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null
-                ? adminState.liveRound.admin_forced_number
-                : adminState.gameState.admin_forced_number,
-            forcedWinningNumber:
-              adminState.liveRound.forcedWinningNumber !== undefined && adminState.liveRound.forcedWinningNumber !== null
-                ? adminState.liveRound.forcedWinningNumber
-                : adminState.gameState.forcedWinningNumber,
-            mode:
-              adminState.liveRound.mode === "LOCKED" || adminState.gameState.mode === "LOCKED"
-                ? "LOCKED"
-                : (adminState.liveRound.mode || "AUTO")
-          };
-          const winner = pickRoundWinningNumber24x7(mergedCfg, adminState.roundBets, effectiveRound);
-          const nextRound = effectiveRound + 1;
-          const nextStart = currentCycleStartMs + cycleMs;
-          const nowServer = getServerNowMs();
-
-          const resPayload = {
-            roundNumber: effectiveRound,
-            winningNumber: winner,
-            color: adminTileColor(winner).toUpperCase(),
-            createdAt: nowServer
-          };
-          const nextLivePatch = {
-            mode: "AUTO",
-            forcedWinningNumber: null,
-            admin_forced_number: null,
-            temporaryRoundLock: null,
-            temporaryFilterOverride: null,
-            roundNumber: nextRound,
-            roundStartedAt: nextStart,
-            updatedAt: nowServer
-          };
-          const nextGamePatch = {
-            roundNumber: nextRound,
-            status: "RESULT",
-            startTime: nextStart,
-            bettingEndTime: nextStart + betMs,
-            cycleEndTime: nextStart + cycleMs,
-            roundDurationSeconds: betSec,
-            winningNumber: winner,
-            winningRoundNumber: effectiveRound,
-            mode: "AUTO",
-            forcedWinningNumber: null,
-            admin_forced_number: null,
-            updatedAt: nowServer
-          };
-
-          await Promise.all([
-            rtdbSetVal(`resultsHistory/round_${effectiveRound}`, resPayload).catch(() => {}),
-            rtdbUpdateVal("settings/liveRound", nextLivePatch).catch(() => {}),
-            rtdbUpdateVal("gameState/currentRound", nextGamePatch).catch(() => {})
-          ]);
-          adminState.lastSettledByAdminRound = effectiveRound;
-          adminState.liveRound = { ...adminState.liveRound, ...nextLivePatch };
-          adminState.gameState = { ...adminState.gameState, ...nextGamePatch };
-          adminState.resultsHistoryRows = [
-            resPayload,
-            ...(adminState.resultsHistoryRows || []).filter((r) => toNum(r.roundNumber) !== effectiveRound)
-          ];
-          rebuildMergedResults();
-          renderLiveRoundHeader();
-          renderMonitor();
-        } catch (_) {
-        } finally {
-          adminState.adminAutoSettleBusy = false;
-        }
+      } catch (err) {
+        silentAdminAutoRecover("syncAdmin24x7Clock", err);
       }
     }
 
@@ -1333,6 +1604,219 @@
       return ms > 0 && (Date.now() - ms) <= 25000;
     }
 
+    function parseSingleNumberFromBet(entry) {
+      if (!entry || typeof entry !== "object") return null;
+      const tType = String(entry.targetType || entry.bet_type || "").toUpperCase();
+      if (tType && tType !== "NUM" && tType !== "NUMBER") return null;
+      const raw = entry.selectedNumber ?? entry.selected_number ?? entry.number ?? entry.target;
+      if (raw === null || raw === undefined) return null;
+      const trimmed = String(raw).trim().replace(/^#/, "");
+      if (!/^\d{1,2}$/.test(trimmed)) return null;
+      const n = Number(trimmed);
+      return Number.isInteger(n) && n >= 0 && n <= 36 ? n : null;
+    }
+
+    function computeLiveAnalyticsSnapshot() {
+      const { effectiveRound } = computeEffectiveRoundState();
+      const roundKey = String(effectiveRound);
+      const currentRoundLiveMap =
+        (adminState.liveBetsMap && adminState.liveBetsMap[roundKey] && typeof adminState.liveBetsMap[roundKey] === "object")
+          ? adminState.liveBetsMap[roundKey]
+          : {};
+
+      const mergedCurrentBets = [];
+      const seenLiveNumKeys = new Set();
+      Object.entries(currentRoundLiveMap).forEach(([betId, b]) => {
+        if (!b || typeof b !== "object") return;
+        const amt = roundPts(toNum(b.amount ?? b.bet_amount ?? b.coins_bet ?? 0));
+        if (amt <= 0) return;
+        const uid = String(b.userId || b.user_id || b.playerId || "").trim();
+        const num = parseSingleNumberFromBet(b);
+        const target = String(b.target ?? (num !== null ? String(num) : (b.selected_label || ""))).trim();
+        const status = String(b.status || "PENDING").trim().toUpperCase();
+        if (uid && num !== null) seenLiveNumKeys.add(`${uid}_num_${num}`);
+        mergedCurrentBets.push({
+          betId,
+          userId: uid,
+          username: String(b.username || b.playerName || uid || "Player").trim(),
+          target,
+          targetType: String(b.targetType || b.bet_type || (num !== null ? "NUM" : "OUTSIDE")).toUpperCase(),
+          selectedNumber: num,
+          amount: amt,
+          winAmount: roundPts(toNum(b.winAmount ?? b.win_amount ?? 0)),
+          roundId: toNum(b.roundId ?? b.round_id ?? effectiveRound),
+          timestamp: toNum(b.timestamp ?? b.placed_at ?? 0),
+          status
+        });
+      });
+
+      (adminState.roundBets || []).forEach((b) => {
+        if (!b || typeof b !== "object") return;
+        const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? effectiveRound);
+        const st = String(b.status || "PENDING").trim().toUpperCase();
+        const num = parseSingleNumberFromBet(b);
+        const amt = roundPts(toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0));
+        const uid = String(b.user_id || b.userId || b.playerId || "").trim();
+        if (rid !== effectiveRound || st !== "PENDING" || num === null || amt <= 0) return;
+        const dedupKey = `${uid}_num_${num}`;
+        if (seenLiveNumKeys.has(dedupKey)) return;
+        seenLiveNumKeys.add(dedupKey);
+        mergedCurrentBets.push({
+          betId: dedupKey,
+          userId: uid,
+          username: String(b.playerName || uid || "Player").trim(),
+          target: String(num),
+          targetType: "NUM",
+          selectedNumber: num,
+          amount: amt,
+          winAmount: 0,
+          roundId: rid,
+          timestamp: toNum(b.updatedAt || 0),
+          status: "PENDING"
+        });
+      });
+
+      const currentRoundLiveSum = roundPts(mergedCurrentBets.reduce((acc, b) => acc + b.amount, 0));
+      let sessPendingSum = 0;
+      const activeSessPendingByUser = new Map();
+      Object.values(adminState.activeSessionBets || {}).forEach((sessObj) => {
+        if (!sessObj || typeof sessObj !== "object") return;
+        Object.values(sessObj).forEach((b) => {
+          if (!b || typeof b !== "object") return;
+          const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? effectiveRound);
+          const st = String(b.status || "").toUpperCase();
+          const amt = roundPts(toNum(b.bet_amount ?? b.amount ?? 0));
+          const uid = String(b.user_id || b.userId || "").trim();
+          if (rid === effectiveRound && st.includes("PENDING") && amt > 0) {
+            sessPendingSum = roundPts(sessPendingSum + amt);
+            if (uid) activeSessPendingByUser.set(uid, roundPts((activeSessPendingByUser.get(uid) || 0) + amt));
+          }
+        });
+      });
+      const currentRoundTotalCoinsBet = Math.max(currentRoundLiveSum, sessPendingSum);
+
+      const pendingByUser = new Map();
+      mergedCurrentBets.forEach((b) => {
+        if (b.userId && b.status.includes("PENDING")) {
+          pendingByUser.set(b.userId, roundPts((pendingByUser.get(b.userId) || 0) + b.amount));
+        }
+      });
+      activeSessPendingByUser.forEach((val, uid) => {
+        pendingByUser.set(uid, Math.max(pendingByUser.get(uid) || 0, val));
+      });
+
+      // Aggregate settled betHistory + legacy bet_history + liveBets settled rounds per user
+      const userStats = new Map();
+      const ensureStat = (uid) => {
+        const key = String(uid || "").trim();
+        if (!key) return null;
+        if (!userStats.has(key)) {
+          userStats.set(key, {
+            settledBet: 0,
+            settledWin: 0,
+            pendingBet: pendingByUser.get(key) || 0,
+            latestSettledRound: 0,
+            latestSettledWin: null,
+            seenItems: new Set()
+          });
+        }
+        return userStats.get(key);
+      };
+
+      const recordSettledItem = (uid, roundId, targetKey, amt, winAmt, status) => {
+        const stObj = ensureStat(uid);
+        if (!stObj) return;
+        const stUp = String(status || "").toUpperCase();
+        if (stUp.includes("PENDING")) return;
+        const dedup = `${roundId}__${targetKey}`;
+        if (stObj.seenItems.has(dedup)) return;
+        stObj.seenItems.add(dedup);
+        stObj.settledBet = roundPts(stObj.settledBet + Math.max(0, roundPts(amt)));
+        stObj.settledWin = roundPts(stObj.settledWin + Math.max(0, roundPts(winAmt)));
+        if (roundId > stObj.latestSettledRound) {
+          stObj.latestSettledRound = roundId;
+          stObj.latestSettledWin = Math.max(0, roundPts(winAmt));
+        } else if (roundId === stObj.latestSettledRound && roundId > 0) {
+          stObj.latestSettledWin = roundPts((stObj.latestSettledWin || 0) + Math.max(0, roundPts(winAmt)));
+        }
+      };
+
+      Object.entries(adminState.betHistoryMap || {}).forEach(([uid, userMap]) => {
+        if (!userMap || typeof userMap !== "object") return;
+        Object.entries(userMap).forEach(([k, item]) => {
+          if (!item || typeof item !== "object") return;
+          const rid = toNum(item.roundId ?? item.round_id ?? 0);
+          const tKey = String(item.target ?? item.selected_label ?? k);
+          recordSettledItem(item.userId || uid, rid, tKey, item.amount ?? item.bet_amount ?? 0, item.winAmount ?? item.win_amount ?? 0, item.status);
+        });
+      });
+
+      Object.entries(adminState.legacyBetHistoryMap || {}).forEach(([uid, sessRoot]) => {
+        if (!sessRoot || typeof sessRoot !== "object") return;
+        Object.values(sessRoot).forEach((sessObj) => {
+          if (!sessObj || typeof sessObj !== "object") return;
+          Object.entries(sessObj).forEach(([k, item]) => {
+            if (!item || typeof item !== "object") return;
+            const rid = toNum(item.round_id ?? item.roundId ?? 0);
+            const tKey = item.bet_type === "NUM" && item.selected_number !== null && item.selected_number !== undefined
+              ? String(item.selected_number)
+              : String(item.selected_label ?? k);
+            recordSettledItem(item.user_id || item.userId || uid, rid, tKey, item.bet_amount ?? item.amount ?? 0, item.win_amount ?? item.winAmount ?? 0, item.status);
+          });
+        });
+      });
+
+      Object.entries(adminState.liveBetsMap || {}).forEach(([rKey, roundObj]) => {
+        if (!roundObj || typeof roundObj !== "object") return;
+        Object.entries(roundObj).forEach(([k, item]) => {
+          if (!item || typeof item !== "object") return;
+          const rid = toNum(item.roundId ?? item.round_id ?? rKey);
+          const tKey = String(item.target ?? k);
+          recordSettledItem(item.userId || item.user_id || "", rid, tKey, item.amount ?? 0, item.winAmount ?? 0, item.status);
+        });
+      });
+
+      let allTimeFromUsers = 0;
+      const perUserDisplay = new Map();
+      (adminState.players || []).forEach((p) => {
+        const uid = String(p.userId || p.id || "").trim();
+        const stObj = userStats.get(uid) || userStats.get(p.id);
+        const pendingBet = pendingByUser.get(uid) ?? pendingByUser.get(p.id) ?? 0;
+        const settledBet = Math.max(roundPts(p.totalCoinsBet ?? 0), stObj ? stObj.settledBet : 0);
+        const totalCoinsBet = roundPts(settledBet + pendingBet);
+        const totalWinningCoins = Math.max(roundPts(p.totalWinningCoins ?? 0), stObj ? stObj.settledWin : 0);
+        const playerLastRound = toNum(p.lastSpinRoundId ?? 0);
+        let latestSpinWin = null;
+        if (playerLastRound > 0 && (!stObj || playerLastRound >= stObj.latestSettledRound)) {
+          latestSpinWin = roundPts(p.lastSpinWinningCoins ?? 0);
+        } else if (stObj && stObj.latestSettledRound > 0) {
+          latestSpinWin = roundPts(stObj.latestSettledWin ?? 0);
+        }
+        allTimeFromUsers = roundPts(allTimeFromUsers + totalCoinsBet);
+        perUserDisplay.set(p.id, {
+          totalCoinsBet,
+          pendingBet,
+          totalWinningCoins,
+          latestSpinWin
+        });
+      });
+
+      let spinsAllTimeBet = 0;
+      (adminState.spins || []).forEach((s) => {
+        spinsAllTimeBet = roundPts(spinsAllTimeBet + Math.max(0, toNum(s.totalBet || 0)));
+      });
+      const allPendingSum = roundPts(Array.from(pendingByUser.values()).reduce((a, b) => a + b, 0));
+      const allTimeTotalCoinsBet = Math.max(allTimeFromUsers, roundPts(spinsAllTimeBet + allPendingSum));
+
+      return {
+        effectiveRound,
+        mergedCurrentBets,
+        currentRoundTotalCoinsBet,
+        allTimeTotalCoinsBet,
+        perUserDisplay
+      };
+    }
+
     function renderDashboardAnalytics() {
       const total = adminState.players.length;
       const live = adminState.players.filter(isPlayerLive).length;
@@ -1343,27 +1827,9 @@
         $("kpiOnlineAnalytics").textContent = `${live} / ${total}`;
       }
 
-      const currentRoundId = toNum(adminState.liveRound.roundNumber || 1);
-      let roundBetSum = 0;
-      adminState.roundBets.forEach((b) => {
-        const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? currentRoundId);
-        const st = String(b.status || "PENDING").trim().toUpperCase();
-        const amt = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0);
-        if (rid === currentRoundId && st === "PENDING" && amt > 0) roundBetSum = roundPts(roundBetSum + amt);
-      });
-      let sessPendingSum = 0;
-      Object.values(adminState.activeSessionBets || {}).forEach((sessObj) => {
-        if (!sessObj || typeof sessObj !== "object") return;
-        Object.values(sessObj).forEach((b) => {
-          if (!b || typeof b !== "object") return;
-          const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? currentRoundId);
-          const st = String(b.status || "").toUpperCase();
-          const amt = toNum(b.bet_amount ?? b.amount ?? 0);
-          if (rid === currentRoundId && st.includes("PENDING") && amt > 0) sessPendingSum = roundPts(sessPendingSum + amt);
-        });
-      });
-      const collectedNow = Math.max(roundBetSum, sessPendingSum);
-      if ($("kpiRoundCollected")) $("kpiRoundCollected").textContent = formatPts(collectedNow);
+      const analytics = computeLiveAnalyticsSnapshot();
+      if ($("kpiRoundCollected")) $("kpiRoundCollected").textContent = formatPts(analytics.currentRoundTotalCoinsBet);
+      if ($("kpiAllTimeBet")) $("kpiAllTimeBet").textContent = formatPts(analytics.allTimeTotalCoinsBet);
 
       const startOfToday = new Date();
       startOfToday.setHours(0, 0, 0, 0);
@@ -1385,8 +1851,40 @@
       }
     }
 
+    function updateLiveUserBetWinCells() {
+      const analytics = computeLiveAnalyticsSnapshot();
+      document.querySelectorAll("[data-user-bet-pid]").forEach((cell) => {
+        const stat = analytics.perUserDisplay.get(cell.dataset.userBetPid);
+        if (!stat) return;
+        cell.textContent = formatPts(stat.totalCoinsBet);
+      });
+      document.querySelectorAll("[data-user-win-pid]").forEach((cell) => {
+        const stat = analytics.perUserDisplay.get(cell.dataset.userWinPid);
+        if (!stat) return;
+        clearEl(cell);
+        const topEl = document.createElement("div");
+        topEl.className = "mono";
+        if (stat.latestSpinWin === null) {
+          topEl.style.color = "var(--muted)";
+          topEl.textContent = "0 Pts";
+        } else if (stat.latestSpinWin > 0) {
+          topEl.style.color = "#4ade80";
+          topEl.textContent = `+${formatPts(stat.latestSpinWin)}`;
+        } else {
+          topEl.style.color = "#fca5a5";
+          topEl.textContent = "0 Pts";
+        }
+        const subEl = document.createElement("div");
+        subEl.style.fontSize = "11px";
+        subEl.style.color = "var(--muted)";
+        subEl.textContent = `Total Won: ${formatPts(stat.totalWinningCoins)}`;
+        cell.append(topEl, subEl);
+      });
+    }
+
     function updateLiveBadgesOnly() {
       renderDashboardAnalytics();
+      updateLiveUserBetWinCells();
       const byId = new Map(adminState.players.map((p) => [p.id, p]));
       document.querySelectorAll("[data-status-pid]").forEach((badge) => {
         const p = byId.get(badge.dataset.statusPid);
@@ -1400,6 +1898,7 @@
 
     function renderPlayers() {
       renderDashboardAnalytics();
+      const analytics = computeLiveAnalyticsSnapshot();
 
       const tbody = $("playersTableBody");
       clearEl(tbody);
@@ -1421,7 +1920,7 @@
       if (!filtered.length) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
-        td.colSpan = 6;
+        td.colSpan = 8;
         td.className = "empty-row";
         td.textContent = query
           ? `No registered users match "${adminState.searchQuery.trim()}".`
@@ -1437,6 +1936,12 @@
         const totalAdded = getTotalAddedPoints(p);
         const totalWithdrawn = getTotalWithdrawnPoints(p);
         const livePoints = getLivePoints(p);
+        const userAnalytics = analytics.perUserDisplay.get(p.id) || {
+          totalCoinsBet: 0,
+          pendingBet: 0,
+          totalWinningCoins: 0,
+          latestSpinWin: null
+        };
         const savedPass = String(p.password || "");
         const isRevealed = adminState.revealedPasswords.has(p.id);
 
@@ -1526,7 +2031,35 @@
         tdLive.className = "mono amt-live";
         tdLive.textContent = formatPts(livePoints);
 
-        // Column 6: Actions (+100/+500/+1000 presets, + Add Coins / - Deduct Coins / Block / Reset Pass / Force Out)
+        // Column 6: Total Coins Bet
+        const tdTotalBet = document.createElement("td");
+        tdTotalBet.className = "mono";
+        tdTotalBet.style.color = "#60a5fa";
+        tdTotalBet.dataset.userBetPid = p.id;
+        tdTotalBet.textContent = formatPts(userAnalytics.totalCoinsBet);
+
+        // Column 7: Winning Coins (Latest Spin + All-Time Total)
+        const tdWinCoins = document.createElement("td");
+        tdWinCoins.dataset.userWinPid = p.id;
+        const winTop = document.createElement("div");
+        winTop.className = "mono";
+        if (userAnalytics.latestSpinWin === null) {
+          winTop.style.color = "var(--muted)";
+          winTop.textContent = "0 Pts";
+        } else if (userAnalytics.latestSpinWin > 0) {
+          winTop.style.color = "#4ade80";
+          winTop.textContent = `+${formatPts(userAnalytics.latestSpinWin)}`;
+        } else {
+          winTop.style.color = "#fca5a5";
+          winTop.textContent = "0 Pts";
+        }
+        const winSub = document.createElement("div");
+        winSub.style.fontSize = "11px";
+        winSub.style.color = "var(--muted)";
+        winSub.textContent = `Total Won: ${formatPts(userAnalytics.totalWinningCoins)}`;
+        tdWinCoins.append(winTop, winSub);
+
+        // Column 8: Actions (+100/+500/+1000 presets, + Add Coins / - Deduct Coins / Block / Reset Pass / Force Out)
         const tdActions = document.createElement("td");
         const actOuter = document.createElement("div");
         actOuter.style.display = "flex";
@@ -1627,30 +2160,26 @@
         actOuter.append(presetRow, actWrap, secRow);
         tdActions.appendChild(actOuter);
 
-        tr.append(tdUser, tdPass, tdAdded, tdWithdrawn, tdLive, tdActions);
+        tr.append(tdUser, tdPass, tdAdded, tdWithdrawn, tdLive, tdTotalBet, tdWinCoins, tdActions);
         tbody.appendChild(tr);
       });
     }
 
     function renderMonitor() {
-      const currentRoundId = toNum(adminState.liveRound.roundNumber || 1);
+      const analytics = computeLiveAnalyticsSnapshot();
+      const currentRoundId = analytics.effectiveRound;
       const grouped = new Map();
 
-      adminState.roundBets.forEach((b) => {
-        const roundId = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? currentRoundId);
-        const status = String(b.status || "PENDING").trim().toUpperCase();
-        const selectedNumber = Number(b.selected_number ?? b.selectedNumber ?? b.number);
-        const coinsBet = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0);
+      analytics.mergedCurrentBets.forEach((b) => {
+        const selectedNumber = b.selectedNumber;
+        if (selectedNumber === null || selectedNumber < 0 || selectedNumber > 36 || b.amount <= 0) return;
 
-        if (roundId !== currentRoundId || status !== "PENDING") return;
-        if (!Number.isInteger(selectedNumber) || selectedNumber < 0 || selectedNumber > 36 || coinsBet <= 0) return;
-
-        const userId = String(b.user_id || b.userId || b.playerId || b.playerName || "").trim();
+        const userId = String(b.userId || b.username || "").trim();
         if (!grouped.has(selectedNumber)) {
           grouped.set(selectedNumber, { number: selectedNumber, totalCoins: 0, totalUsers: new Set() });
         }
         const entry = grouped.get(selectedNumber);
-        entry.totalCoins = roundPts(entry.totalCoins + coinsBet);
+        entry.totalCoins = roundPts(entry.totalCoins + b.amount);
         if (userId) entry.totalUsers.add(userId);
       });
 
@@ -1666,7 +2195,7 @@
       const top5El = $("top5List");
       clearEl(top5El);
       if (!top5.length) {
-        top5El.textContent = `No pending single-number bets placed in Round #${currentRoundId} yet.`;
+        top5El.textContent = `No number bets (0–36) placed in Round #${currentRoundId} yet.`;
       } else {
         top5.forEach((x, idx) => {
           const row = document.createElement("div");
@@ -1677,9 +2206,19 @@
           row.style.borderRadius = "10px";
           row.style.padding = "8px 12px";
 
-          const left = document.createElement("span");
-          left.style.fontWeight = "800";
-          left.textContent = `#${idx + 1} • Number ${x.number}`;
+          const left = document.createElement("div");
+          left.className = "row";
+          const rankEl = document.createElement("span");
+          rankEl.style.fontWeight = "900";
+          rankEl.style.color = "var(--gold-bright)";
+          rankEl.textContent = `#${idx + 1}`;
+          const pillEl = document.createElement("span");
+          pillEl.className = `num-pill ${adminTileColor(x.number)}`;
+          pillEl.textContent = `#${x.number}`;
+          const lblEl = document.createElement("span");
+          lblEl.style.fontWeight = "800";
+          lblEl.textContent = `Number ${x.number}`;
+          left.append(rankEl, pillEl, lblEl);
 
           const right = document.createElement("span");
           right.className = "mono";
@@ -1942,7 +2481,7 @@
         tdBet.style.color = "var(--gold-bright)";
         tdBet.textContent = formatCoins(row.betAmount);
 
-        // 5. Status & Win Amount
+        // 5. Status & Win Amount (Winning Coins)
         const tdStatus = document.createElement("td");
         const sPill = document.createElement("span");
         if (row.status.includes("PENDING")) {
@@ -1951,26 +2490,26 @@
           tdStatus.appendChild(sPill);
         } else if (row.status === "WON" && row.winAmount > 0) {
           sPill.className = "status-won";
-          sPill.textContent = `WON (+${formatCoins(row.winAmount)})`;
+          sPill.textContent = `+${formatCoins(row.winAmount)}`;
           tdStatus.appendChild(sPill);
           if (row.winningNumber !== null && row.winningNumber !== undefined) {
             const resNote = document.createElement("div");
             resNote.style.fontSize = "11px";
             resNote.style.color = "var(--muted)";
             resNote.style.marginTop = "3px";
-            resNote.textContent = `Result: #${row.winningNumber}`;
+            resNote.textContent = `WON • Result: #${row.winningNumber}`;
             tdStatus.appendChild(resNote);
           }
         } else {
           sPill.className = "status-lost";
-          sPill.textContent = "LOST (0 Coins)";
+          sPill.textContent = "0 Pts";
           tdStatus.appendChild(sPill);
           if (row.winningNumber !== null && row.winningNumber !== undefined) {
             const resNote = document.createElement("div");
             resNote.style.fontSize = "11px";
             resNote.style.color = "var(--muted)";
             resNote.style.marginTop = "3px";
-            resNote.textContent = `Result: #${row.winningNumber}`;
+            resNote.textContent = `LOST • Result: #${row.winningNumber}`;
             tdStatus.appendChild(resNote);
           }
         }
@@ -2677,7 +3216,7 @@
       }
     }
 
-    $("createPlayerBtn").onclick = () => submitCreateUserForm({
+    const onCreateModalPlayerClick = () => submitCreateUserForm({
       nameId: "newPlayerName",
       passId: "newPlayerPass",
       coinsId: "newPlayerInitialCoins",
@@ -2688,7 +3227,7 @@
       isModal: true
     });
 
-    $("inlineCreatePlayerBtn").onclick = () => submitCreateUserForm({
+    const onInlineCreatePlayerClick = () => submitCreateUserForm({
       nameId: "inlinePlayerName",
       passId: "inlinePlayerPass",
       coinsId: "inlinePlayerInitialCoins",
@@ -2699,7 +3238,7 @@
       isModal: false
     });
 
-    $("lockNumberBtn").onclick = async () => {
+    const onLockNumberClick = async () => {
       if (!db) return;
       const num = parseInt($("forcedNumInput").value, 10);
       if (Number.isNaN(num) || num < 0 || num > 36) return showBanner("monitorNotice", "Enter a valid number (0–36).", true);
@@ -2727,7 +3266,7 @@
       }
     };
 
-    $("autoModeBtn").onclick = async () => {
+    const onAutoModeClick = async () => {
       if (!db) return;
       $("forcedNumInput").value = "";
       try {
@@ -2762,7 +3301,7 @@
       }
     };
 
-    $("saveGameSettingsBtn").onclick = async () => {
+    const onSaveGameSettingsClick = async () => {
       if (!db) return;
       const now = getServerNowMs();
       const dur = Math.max(10, Math.min(300, toNum($("roundDurationSelect").value || 30)));
@@ -2794,6 +3333,16 @@
         showBanner("settingsNotice", formatPermissionError(err), true);
       }
     };
+
+    function ensureAdminToolHandlersBound() {
+      if ($("createPlayerBtn")) $("createPlayerBtn").onclick = onCreateModalPlayerClick;
+      if ($("inlineCreatePlayerBtn")) $("inlineCreatePlayerBtn").onclick = onInlineCreatePlayerClick;
+      if ($("openCreateUserModalBtn")) $("openCreateUserModalBtn").onclick = openCreateUserModal;
+      if ($("lockNumberBtn")) $("lockNumberBtn").onclick = onLockNumberClick;
+      if ($("autoModeBtn")) $("autoModeBtn").onclick = onAutoModeClick;
+      if ($("saveGameSettingsBtn")) $("saveGameSettingsBtn").onclick = onSaveGameSettingsClick;
+    }
+    ensureAdminToolHandlersBound();
 
     function normalizeDirectApkUrl(raw) {
       let cleaned = String(raw || "").trim().replace(/^["']+|["']+$/g, "").trim();
@@ -3132,14 +3681,20 @@
     }
 
     async function refreshSnapshotViaRestToken() {
-      if (!getSavedRtdbToken()) return;
+      if (!getSavedRtdbToken() || adminState.restPollInFlight) return;
+      adminState.restPollInFlight = true;
+      adminState.restPollStartedAtMs = Date.now();
       try {
         const root = await rtdbRestRequest("GET", "");
         if (root && typeof root === "object") {
+          adminState.lastRtdbSyncAtMs = Date.now();
           adminState.playersNodeMap = root.players && typeof root.players === "object" ? root.players : {};
           adminState.usersNodeMap = root.users && typeof root.users === "object" ? root.users : {};
           rebuildMergedAdminPlayers();
           adminState.roundBets = root.current_round_bets ? Object.values(root.current_round_bets) : [];
+          adminState.liveBetsMap = root.liveBets && typeof root.liveBets === "object" ? root.liveBets : {};
+          adminState.betHistoryMap = root.betHistory && typeof root.betHistory === "object" ? root.betHistory : {};
+          adminState.legacyBetHistoryMap = root.bet_history && typeof root.bet_history === "object" ? root.bet_history : {};
           adminState.activeSessionBets = root.active_session_bets || {};
           adminState.spins = root.spins ? Object.values(root.spins) : [];
           adminState.resultsHistoryRows = root.resultsHistory ? Object.values(root.resultsHistory) : [];
@@ -3159,6 +3714,9 @@
         }
       } catch (err) {
         showRtdbPermissionWarning(err);
+      } finally {
+        adminState.restPollInFlight = false;
+        adminState.restPollStartedAtMs = 0;
       }
     }
 
@@ -3248,73 +3806,254 @@
       }
     }
 
-    if (db) {
-      onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
-        adminState.serverTimeOffsetMs = toNum(snap.val() || 0);
-      }, () => {});
-      onValue(ref(db, "players"), (snap) => {
-        showRtdbPermissionWarning(null);
-        adminState.playersNodeMap = snap.exists() ? (snap.val() || {}) : {};
-        rebuildMergedAdminPlayers();
-        renderPlayers();
-        renderActiveSessionHistory();
-      }, handleListenerError);
-      onValue(ref(db, "users"), (snap) => {
-        showRtdbPermissionWarning(null);
-        adminState.usersNodeMap = snap.exists() ? (snap.val() || {}) : {};
-        rebuildMergedAdminPlayers();
-        renderPlayers();
-        renderActiveSessionHistory();
-      }, handleListenerError);
-      onValue(ref(db, "current_round_bets"), (snap) => {
-        adminState.roundBets = snap.exists() ? Object.values(snap.val()) : [];
-        renderMonitor();
-        renderDashboardAnalytics();
-      }, handleListenerError);
-      onValue(ref(db, "active_session_bets"), (snap) => {
-        adminState.activeSessionBets = snap.exists() ? snap.val() : {};
-        renderActiveSessionHistory();
-        renderDashboardAnalytics();
-      }, handleListenerError);
-      onValue(ref(db, "resultsHistory"), (snap) => {
-        adminState.resultsHistoryRows = snap.exists() ? Object.values(snap.val() || {}) : [];
-        rebuildMergedResults();
-        renderLiveRoundHeader();
-      }, handleListenerError);
-      onValue(ref(db, "spins"), (snap) => {
-        adminState.spins = snap.exists() ? Object.values(snap.val() || {}) : [];
-        rebuildMergedResults();
-        renderLiveRoundHeader();
-        renderDashboardAnalytics();
-      }, handleListenerError);
-      onValue(ref(db, "gameState/currentRound"), (snap) => {
-        if (snap.exists()) {
-          adminState.gameState = { ...adminState.gameState, ...(snap.val() || {}) };
+    let adminUnsubscribers = [];
+
+    function attachAdminRealtimeListeners() {
+      if (!db) return;
+      adminUnsubscribers.forEach((fn) => {
+        try { if (typeof fn === "function") fn(); } catch (_) {}
+      });
+      adminUnsubscribers = [
+        onValue(ref(db, ".info/connected"), (snap) => {
+          const connected = Boolean(snap.val());
+          adminState.rtdbConnected = connected;
+          if (connected) {
+            adminState.reconnectAttempt = 0;
+            if (adminState.reconnectTimerId) {
+              clearTimeout(adminState.reconnectTimerId);
+              adminState.reconnectTimerId = null;
+            }
+            flushAdminOfflineQueue().catch(() => {});
+          } else {
+            scheduleAdminReconnectBackoff();
+          }
+        }, () => {}),
+        onValue(ref(db, ".info/serverTimeOffset"), (snap) => {
+          adminState.serverTimeOffsetMs = toNum(snap.val() || 0);
+        }, () => {}),
+        onValue(ref(db, "players"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          showRtdbPermissionWarning(null);
+          adminState.playersNodeMap = snap.exists() ? (snap.val() || {}) : {};
+          rebuildMergedAdminPlayers();
+          renderPlayers();
+          renderActiveSessionHistory();
+        }, handleListenerError),
+        onValue(ref(db, "users"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          showRtdbPermissionWarning(null);
+          adminState.usersNodeMap = snap.exists() ? (snap.val() || {}) : {};
+          rebuildMergedAdminPlayers();
+          renderPlayers();
+          renderActiveSessionHistory();
+        }, handleListenerError),
+        onValue(ref(db, "current_round_bets"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          adminState.roundBets = snap.exists() ? Object.values(snap.val()) : [];
+          renderMonitor();
+          renderDashboardAnalytics();
+          updateLiveUserBetWinCells();
+        }, handleListenerError),
+        onValue(ref(db, "liveBets"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          adminState.liveBetsMap = snap.exists() ? (snap.val() || {}) : {};
+          renderMonitor();
+          renderDashboardAnalytics();
+          updateLiveUserBetWinCells();
+        }, handleListenerError),
+        onValue(ref(db, "betHistory"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          adminState.betHistoryMap = snap.exists() ? (snap.val() || {}) : {};
+          renderDashboardAnalytics();
+          updateLiveUserBetWinCells();
+        }, handleListenerError),
+        onValue(ref(db, "bet_history"), (snap) => {
+          adminState.legacyBetHistoryMap = snap.exists() ? (snap.val() || {}) : {};
+          renderDashboardAnalytics();
+          updateLiveUserBetWinCells();
+        }, handleListenerError),
+        onValue(ref(db, "active_session_bets"), (snap) => {
+          adminState.activeSessionBets = snap.exists() ? snap.val() : {};
+          renderActiveSessionHistory();
+          renderDashboardAnalytics();
+          updateLiveUserBetWinCells();
+        }, handleListenerError),
+        onValue(ref(db, "resultsHistory"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          adminState.resultsHistoryRows = snap.exists() ? Object.values(snap.val() || {}) : [];
+          rebuildMergedResults();
           renderLiveRoundHeader();
-          renderMonitor();
-        }
-      }, handleListenerError);
-      onValue(ref(db, "settings/liveRound"), (snap) => {
-        if (snap.exists()) {
-          applyRemoteSettingsObject({ liveRound: snap.val() });
-          renderMonitor();
+        }, handleListenerError),
+        onValue(ref(db, "spins"), (snap) => {
+          adminState.spins = snap.exists() ? Object.values(snap.val() || {}) : [];
+          rebuildMergedResults();
           renderLiveRoundHeader();
           renderDashboardAnalytics();
-        }
-      }, handleListenerError);
-      onValue(ref(db, "settings/announcement"), (snap) => {
-        applyRemoteSettingsObject({ announcement: snap.val() });
-      }, handleListenerError);
-      onValue(ref(db, "settings/appRelease"), (snap) => {
+        }, handleListenerError),
+        onValue(ref(db, "gameState/currentRound"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          if (snap.exists()) {
+            adminState.gameState = { ...adminState.gameState, ...(snap.val() || {}) };
+            renderLiveRoundHeader();
+            renderMonitor();
+            renderDashboardAnalytics();
+          }
+        }, handleListenerError),
+        onValue(ref(db, "settings/liveRound"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          if (snap.exists()) {
+            applyRemoteSettingsObject({ liveRound: snap.val() });
+            renderMonitor();
+            renderLiveRoundHeader();
+            renderDashboardAnalytics();
+          }
+        }, handleListenerError),
+        onValue(ref(db, "settings/announcement"), (snap) => {
+          applyRemoteSettingsObject({ announcement: snap.val() });
+        }, handleListenerError),
+        onValue(ref(db, "settings/appRelease"), (snap) => {
+          if (snap.exists()) {
+            applyRemoteSettingsObject({ appRelease: snap.val() });
+          }
+        }, handleListenerError),
+        onValue(ref(db, "settings/payment"), (snap) => {
+          if (snap.exists()) {
+            applyRemoteSettingsObject({ payment: snap.val() });
+          }
+        }, handleListenerError)
+      ];
+    }
+
+    async function syncAdminServerTimeProbe() {
+      if (!db || !navigator.onLine) return;
+      try {
+        await set(ref(db, "healthProbes/admin"), { ts: serverTimestamp() });
+        const snap = await get(ref(db, "healthProbes/admin"));
         if (snap.exists()) {
-          applyRemoteSettingsObject({ appRelease: snap.val() });
+          const srv = toNum(snap.val()?.ts || 0);
+          if (srv > 0) adminState.serverTimeOffsetMs = srv - Date.now();
         }
-      }, handleListenerError);
-      onValue(ref(db, "settings/payment"), (snap) => {
-        if (snap.exists()) {
-          applyRemoteSettingsObject({ payment: snap.val() });
+      } catch (_) {}
+    }
+
+    // 3. STRICT 24/7 ADMIN WATCHDOG TIMER
+    async function runAdminSpinWatchdog() {
+      try {
+        if (!db) return;
+        const now = Date.now();
+        if (adminState.adminAutoSettleBusy && adminState.adminSettleBusySinceMs > 0 && now - adminState.adminSettleBusySinceMs > 8000) {
+          adminState.adminAutoSettleBusy = false;
+          adminState.adminSettleBusySinceMs = 0;
         }
-      }, handleListenerError);
+        if (adminState.restPollInFlight && adminState.restPollStartedAtMs > 0 && now - adminState.restPollStartedAtMs > 8000) {
+          adminState.restPollInFlight = false;
+          adminState.restPollStartedAtMs = 0;
+        }
+        if (now - toNum(adminState.lastWatchdogHealAtMs) < 3000) return;
+
+        // Countdown tick freeze detection (> 2.5s stalled)
+        if (now - toNum(adminState.lastClockHeartbeatMs) > 2500) {
+          adminState.lastWatchdogHealAtMs = now;
+          await syncAdminServerTimeProbe().catch(() => {});
+          await syncAdmin24x7Clock();
+        }
+
+        // Strict <= 5s post-spin completion safeguard (3.6s spin + 5s = 8.6s into Phase 2)
+        if (adminState.liveRound.gameEnabled === false || adminState.liveRound.maintenanceMode === true) return;
+        const betSec = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
+        const cycleMs = (betSec + PHASE2_TOTAL_SEC) * 1000;
+        const betMs = betSec * 1000;
+        const nowServer = getServerNowMs();
+        const baseRound = Math.max(1, Math.floor(toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1)));
+        const baseStart = toNum(adminState.gameState.startTime || adminState.liveRound.roundStartedAt || 0);
+        if (!baseStart || nowServer < baseStart) return;
+
+        const elapsedMs = nowServer - baseStart;
+        const cyclesPassed = Math.floor(elapsedMs / cycleMs);
+        const effectiveRound = baseRound + cyclesPassed;
+        const posInCycleMs = elapsedMs - cyclesPassed * cycleMs;
+
+        if (posInCycleMs >= (betMs + 3600 + 5000) && toNum(adminState.gameState.winningRoundNumber || 0) < effectiveRound) {
+          adminState.lastWatchdogHealAtMs = now;
+          console.warn(`[Admin Watchdog] Round #${effectiveRound} spin/result exceeded 5s post-spin limit; forcing server recovery.`);
+          await syncAdminServerTimeProbe().catch(() => {});
+          adminState.lastSettledByAdminRound = 0;
+          await syncAdmin24x7Clock();
+        }
+      } catch (err) {
+        silentAdminAutoRecover("runAdminSpinWatchdog", err);
+      }
+    }
+
+    // 4. SELF-HEALING ADMIN TOOL HEALTH CHECK (EVERY 10 SECONDS)
+    async function runAdminSelfHealingHealthCheck() {
+      try {
+        ensureAdminToolHandlersBound();
+
+        // Recover disabled submit buttons if left stuck > 12s after modal/network issue
+        ["createPlayerBtn", "inlineCreatePlayerBtn", "confirmDeleteUserBtn"].forEach((id) => {
+          const btn = $(id);
+          if (btn && btn.disabled) {
+            if (!btn.dataset.disabledSince) {
+              btn.dataset.disabledSince = String(Date.now());
+            } else if (Date.now() - Number(btn.dataset.disabledSince) > 12000) {
+              btn.disabled = false;
+              delete btn.dataset.disabledSince;
+              if (id === "confirmDeleteUserBtn") btn.textContent = "🗑️ Delete";
+              else btn.textContent = "✅ Create User";
+            }
+          } else if (btn && btn.dataset.disabledSince) {
+            delete btn.dataset.disabledSince;
+          }
+        });
+
+        // Verify Firebase real-time sync freshness
+        if (db && navigator.onLine && Date.now() - toNum(adminState.lastRtdbSyncAtMs) > 20000) {
+          try { goOnline(db); } catch (_) {}
+          if (getSavedRtdbToken()) {
+            await refreshSnapshotViaRestToken().catch(() => {});
+          } else {
+            attachAdminRealtimeListeners();
+            const [pData, gsData, lrData] = await Promise.all([
+              executeAdminDirectRtdbOp("get", "players").catch(() => null),
+              executeAdminDirectRtdbOp("get", "gameState/currentRound").catch(() => null),
+              executeAdminDirectRtdbOp("get", "settings/liveRound").catch(() => null)
+            ]);
+            if (pData && typeof pData === "object") {
+              adminState.playersNodeMap = pData;
+              rebuildMergedAdminPlayers();
+            }
+            if (gsData && typeof gsData === "object") {
+              adminState.gameState = { ...adminState.gameState, ...gsData };
+            }
+            if (lrData && typeof lrData === "object") {
+              applyRemoteSettingsObject({ liveRound: lrData });
+            }
+            adminState.lastRtdbSyncAtMs = Date.now();
+          }
+        }
+
+        renderPlayers();
+        renderLiveRoundHeader();
+        renderMonitor();
+        renderDashboardAnalytics();
+        if (navigator.onLine) {
+          flushAdminOfflineQueue().catch(() => {});
+        }
+      } catch (err) {
+        silentAdminAutoRecover("runAdminSelfHealingHealthCheck", err);
+      }
+    }
+
+    window.addEventListener("online", () => {
+      adminState.reconnectAttempt = 0;
+      try { if (db) goOnline(db); } catch (_) {}
+      flushAdminOfflineQueue().catch(() => {});
+      if (getSavedRtdbToken()) refreshSnapshotViaRestToken().catch(() => {});
+    });
+
+    if (db) {
+      attachAdminRealtimeListeners();
     }
 
     const cachedInitialPlayers = loadPlayersFromLocalStorage();
@@ -3323,8 +4062,13 @@
       renderPlayers();
     }
     setInterval(syncAdmin24x7Clock, 500);
-    setInterval(updateLiveBadgesOnly, 5000);
-    setInterval(() => { if (getSavedRtdbToken()) refreshSnapshotViaRestToken(); }, 8000);
+    setInterval(runAdminSpinWatchdog, 1000);
+    setInterval(runAdminSelfHealingHealthCheck, 10000);
+    setInterval(() => {
+      renderMonitor();
+      updateLiveBadgesOnly();
+    }, 1000);
+    setInterval(() => { if (getSavedRtdbToken()) refreshSnapshotViaRestToken(); }, 2000);
     renderLockState();
     renderLiveRoundHeader();
     if (getSavedRtdbToken()) refreshSnapshotViaRestToken();
