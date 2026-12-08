@@ -1169,10 +1169,59 @@ class AdminRealtimeRepository(
       }
     }
 
+  data class RtdbAdminCredentials(
+    val username: String,
+    val salt: String,
+    val passwordHash: String,
+    val plainPassword: String,
+  )
+
+  suspend fun fetchRtdbAdminSecurity(
+    dbUrl: String,
+    authToken: String,
+  ): RtdbAdminCredentials? =
+    withContext(Dispatchers.IO) {
+      if (dbUrl.isBlank()) return@withContext null
+      runCatching {
+        val raw = httpRequest("GET", buildEndpoint(dbUrl, "settings", authToken), null).trim()
+        if (!raw.startsWith("{")) return@runCatching null
+        val root = JSONObject(raw)
+        val candidates =
+          listOfNotNull(
+            root.optJSONObject("adminSecurity"),
+            root.optJSONObject("admin"),
+            root.optJSONObject("adminCredentials"),
+            root,
+          )
+        for (node in candidates) {
+          val username =
+            node.optString("adminUsername")
+              .ifBlank { node.optString("username") }
+              .ifBlank { node.optString("adminId") }
+              .trim()
+          val salt = node.optString("passwordSalt").ifBlank { node.optString("salt") }.trim()
+          val hash = node.optString("passwordHash").ifBlank { node.optString("hash") }.trim()
+          val plain = node.optString("adminPassword").ifBlank { node.optString("password") }.trim()
+          if (username.isNotBlank() && (hash.isNotBlank() || plain.isNotBlank())) {
+            return@runCatching RtdbAdminCredentials(
+              username = username,
+              salt = salt,
+              passwordHash = hash,
+              plainPassword = plain,
+            )
+          }
+        }
+        null
+      }.getOrNull()
+    }
+
   suspend fun pushAdminSecurityMetadata(
     dbUrl: String,
     authToken: String,
     adminUsername: String,
+    passwordSalt: String = "",
+    passwordHash: String = "",
+    isDefault: Boolean = false,
   ): Result<Unit> =
     withContext(Dispatchers.IO) {
       runCatching {
@@ -1180,6 +1229,9 @@ class AdminRealtimeRepository(
         val payload =
           JSONObject().apply {
             put("adminUsername", adminUsername.trim().take(64))
+            if (passwordSalt.isNotBlank()) put("passwordSalt", passwordSalt)
+            if (passwordHash.isNotBlank()) put("passwordHash", passwordHash)
+            put("isDefault", isDefault)
             put("updatedAt", System.currentTimeMillis())
           }
         httpRequest(

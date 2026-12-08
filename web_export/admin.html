@@ -193,11 +193,11 @@
     <!-- 1. Immediate Admin Login Screen -->
     <div id="adminLoginScreen" class="card" style="max-width:460px; margin:36px auto; width:100%;">
       <h1 style="text-align:center;">🔐 Super Admin Login</h1>
-      <p style="text-align:center; font-size:13px; color:var(--muted);">Enter your Admin ID and Password to unlock the dashboard.</p>
-      <div id="loginNotice" class="notice err hidden"></div>
-      <input id="loginAdminId" class="input" type="email" autocomplete="username" placeholder="Admin ID (default: admin@gmail.com)" />
-      <input id="loginAdminPass" class="input" type="password" autocomplete="current-password" placeholder="Admin Password (default: 123456)" />
-      <button id="unlockBtn" class="btn btn-gold">UNLOCK ADMIN PANEL</button>
+      <p style="text-align:center; font-size:13px; color:var(--muted);">Enter your Admin Username and Password to unlock the dashboard.</p>
+      <div id="loginNotice" class="notice err hidden" role="alert" aria-live="assertive"></div>
+      <input id="loginAdminId" class="input" type="text" autocomplete="username" placeholder="Admin Username (default: admin)" />
+      <input id="loginAdminPass" class="input" type="password" autocomplete="current-password" placeholder="Admin Password (default: admin123)" />
+      <button id="unlockBtn" type="button" class="btn btn-gold">UNLOCK ADMIN PANEL</button>
     </div>
 
     <!-- 2. Admin Dashboard -->
@@ -447,7 +447,7 @@
         <div style="background:var(--elevated); border:1px solid var(--border); border-radius:14px; padding:14px; display:flex; flex-direction:column; gap:10px;">
           <div class="row" style="justify-content:space-between;">
             <h3>🛡️ 2. Admin Security</h3>
-            <span id="currentAdminUsernameBadge" class="badge live">Current Username: admin@gmail.com</span>
+            <span id="currentAdminUsernameBadge" class="badge live">Current Username: admin</span>
           </div>
           <p style="font-size:12px; color:var(--muted);">
             View or update the Admin Username and Password used to unlock the Admin Panel.
@@ -619,8 +619,12 @@
       getDatabase, ref, get, set, update, remove, push, onValue, runTransaction, goOnline, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
-    const DEFAULT_ADMIN_ID = "admin@gmail.com";
-    const DEFAULT_ADMIN_PASS = "123456";
+    const DEFAULT_ADMIN_ID = "admin";
+    const DEFAULT_ADMIN_PASS = "admin123";
+    const DEFAULT_ADMIN_ACCOUNTS = [
+      { id: "admin", pass: "admin123" },
+      { id: "admin@gmail.com", pass: "123456" }
+    ];
 
     const firebaseConfig = {
       apiKey: "BEp4dN2ZQsdA1QgxLwHFus15_K2ytVy6RSZNLYgNpWi1um6et10ySTYDrZpyvwbrf7uBXfGB2fJwpTTLXpDNz3w",
@@ -744,11 +748,49 @@
       }
     }
 
+    const WINDOW_NAME_SESSION_PREFIX = "LM_ADMIN_SESSION:";
+    function safeStorageGet(key) {
+      try {
+        const val = localStorage.getItem(key);
+        if (val !== null && val !== undefined) return val;
+      } catch (_) {}
+      if (key === "lm_admin_session" && typeof window.name === "string" && window.name.startsWith(WINDOW_NAME_SESSION_PREFIX)) {
+        try {
+          const parsed = JSON.parse(window.name.slice(WINDOW_NAME_SESSION_PREFIX.length));
+          if (parsed && parsed.session) return String(parsed.session);
+        } catch (_) {}
+      }
+      if (key === "lm_admin_session_id" && typeof window.name === "string" && window.name.startsWith(WINDOW_NAME_SESSION_PREFIX)) {
+        try {
+          const parsed = JSON.parse(window.name.slice(WINDOW_NAME_SESSION_PREFIX.length));
+          if (parsed && parsed.adminId) return String(parsed.adminId);
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    function safeStorageSet(key, val) {
+      try {
+        localStorage.setItem(key, String(val));
+      } catch (_) {}
+    }
+
+    function safeStorageRemove(key) {
+      try {
+        localStorage.removeItem(key);
+      } catch (_) {}
+    }
+
     function getActiveAdminUsername() {
-      if (localStorage.getItem("lm_admin_custom_set") === "1") {
-        const stored = String(localStorage.getItem("lm_admin_id") || "").trim();
+      if (adminState?.adminSession?.adminId) {
+        return String(adminState.adminSession.adminId);
+      }
+      if (safeStorageGet("lm_admin_custom_set") === "1") {
+        const stored = String(safeStorageGet("lm_admin_id") || "").trim();
         if (stored) return stored;
       }
+      const sessionId = String(safeStorageGet("lm_admin_session_id") || "").trim();
+      if (sessionId) return sessionId;
       return DEFAULT_ADMIN_ID;
     }
 
@@ -1065,9 +1107,74 @@
       }
     }
 
+    function sha256PureJsHex(str) {
+      const bytes = new TextEncoder().encode(str);
+      const K = [
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+      ];
+      let H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+      const bitLen = bytes.length * 8;
+      const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+      const padded = new Uint8Array(paddedLen);
+      padded.set(bytes);
+      padded[bytes.length] = 0x80;
+      const view = new DataView(padded.buffer);
+      view.setUint32(paddedLen - 8, Math.floor(bitLen / 0x100000000), false);
+      view.setUint32(paddedLen - 4, bitLen >>> 0, false);
+      const W = new Uint32Array(64);
+      const rotr = (v, n) => (v >>> n) | (v << (32 - n));
+      for (let off = 0; off < paddedLen; off += 64) {
+        for (let i = 0; i < 16; i++) W[i] = view.getUint32(off + i * 4, false);
+        for (let i = 16; i < 64; i++) {
+          const s0 = rotr(W[i - 15], 7) ^ rotr(W[i - 15], 18) ^ (W[i - 15] >>> 3);
+          const s1 = rotr(W[i - 2], 17) ^ rotr(W[i - 2], 19) ^ (W[i - 2] >>> 10);
+          W[i] = (W[i - 16] + s0 + W[i - 7] + s1) >>> 0;
+        }
+        let [a,b,c,d,e,f,g,h] = H;
+        for (let i = 0; i < 64; i++) {
+          const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+          const ch = (e & f) ^ ((~e) & g);
+          const temp1 = (h + S1 + ch + K[i] + W[i]) >>> 0;
+          const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) >>> 0;
+          h = g; g = f; f = e; e = (d + temp1) >>> 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) >>> 0;
+        }
+        H = H.map((hv, idx) => (hv + [a,b,c,d,e,f,g,h][idx]) >>> 0);
+      }
+      return H.map((hv) => hv.toString(16).padStart(8, "0")).join("");
+    }
+
+    function generateAdminSaltHex() {
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID === "function") {
+          return window.crypto.randomUUID().replace(/-/g, "");
+        }
+        if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+          const b = new Uint8Array(16);
+          window.crypto.getRandomValues(b);
+          return Array.from(b).map((x) => x.toString(16).padStart(2, "0")).join("");
+        }
+      } catch (_) {}
+      return `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 14)}`;
+    }
+
     async function sha256Hex(text) {
-      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+      try {
+        if (window.crypto && window.crypto.subtle && typeof window.crypto.subtle.digest === "function") {
+          const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        }
+      } catch (_) {}
+      return sha256PureJsHex(String(text));
     }
     function derivePlayerId(username) {
       return username.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
@@ -1141,7 +1248,12 @@
       revealedPasswords: new Set(),
       amountDrafts: new Map(),
       resetPassTargetId: "",
-      deleteUserTargetId: ""
+      deleteUserTargetId: "",
+      adminSession: {
+        unlocked: safeStorageGet("lm_admin_session") === "active",
+        adminId: safeStorageGet("lm_admin_session_id") || safeStorageGet("lm_admin_id") || DEFAULT_ADMIN_ID,
+        loggedInAt: Number(safeStorageGet("lm_admin_session_at") || 0)
+      }
     };
 
     function silentAdminAutoRecover(source, err) {
@@ -1670,35 +1782,205 @@
       return Math.max(0, roundPts(getTotalAddedPoints(p) - getTotalWithdrawnPoints(p)));
     }
 
+    function persistAdminSessionActive(adminId) {
+      const cleanId = String(adminId || DEFAULT_ADMIN_ID).trim() || DEFAULT_ADMIN_ID;
+      const now = Date.now();
+      adminState.adminSession = { unlocked: true, adminId: cleanId, loggedInAt: now };
+      safeStorageSet("lm_admin_session", "active");
+      safeStorageSet("lm_admin_session_id", cleanId);
+      safeStorageSet("lm_admin_session_at", String(now));
+      try {
+        window.name = `${WINDOW_NAME_SESSION_PREFIX}${JSON.stringify({ session: "active", adminId: cleanId, at: now })}`;
+      } catch (_) {}
+    }
+
+    function clearAdminSessionLocked() {
+      adminState.adminSession = { unlocked: false, adminId: adminState.adminSession?.adminId || DEFAULT_ADMIN_ID, loggedInAt: 0 };
+      safeStorageSet("lm_admin_session", "locked");
+      safeStorageRemove("lm_admin_session_at");
+      try {
+        if (typeof window.name === "string" && window.name.startsWith(WINDOW_NAME_SESSION_PREFIX)) {
+          window.name = "";
+        }
+      } catch (_) {}
+    }
+
     function renderLockState() {
-      const unlocked = localStorage.getItem("lm_admin_session") === "active";
+      const storedSession = safeStorageGet("lm_admin_session");
+      const unlocked = Boolean(adminState.adminSession?.unlocked) || storedSession === "active";
+      if (unlocked && !adminState.adminSession.unlocked) {
+        adminState.adminSession = {
+          unlocked: true,
+          adminId: safeStorageGet("lm_admin_session_id") || getActiveAdminUsername(),
+          loggedInAt: Number(safeStorageGet("lm_admin_session_at") || Date.now())
+        };
+      }
       $("adminLoginScreen").classList.toggle("hidden", unlocked);
       $("adminDashboard").classList.toggle("hidden", !unlocked);
+      if (unlocked) {
+        refreshAdminSecurityDisplay();
+      }
+    }
+
+    function showLoginError(msg) {
+      const notice = $("loginNotice");
+      if (!notice) return;
+      notice.textContent = msg;
+      notice.classList.add("err");
+      notice.classList.remove("hidden");
+    }
+
+    function extractRtdbAdminRecord(settingsRoot) {
+      if (!settingsRoot || typeof settingsRoot !== "object") return null;
+      const candidates = [
+        settingsRoot.adminSecurity,
+        settingsRoot.admin,
+        settingsRoot.adminCredentials,
+        settingsRoot
+      ];
+      for (const node of candidates) {
+        if (!node || typeof node !== "object") continue;
+        const username = String(node.adminUsername || node.username || node.adminId || "").trim();
+        const salt = String(node.passwordSalt || node.salt || "").trim();
+        const hash = String(node.passwordHash || node.hash || "").trim();
+        const plain = String(node.adminPassword ?? node.password ?? "").trim();
+        if (username && (hash || plain)) {
+          return { username, salt, hash, plain, hasHash: Boolean(hash), hasPlain: Boolean(plain) };
+        }
+      }
+      return null;
+    }
+
+    async function fetchRtdbSettingsSafe(timeoutMs = 3500) {
+      const fetchTask = (async () => {
+        if (getSavedRtdbToken()) {
+          return await rtdbRestRequest("GET", "settings").catch(() => null);
+        }
+        try {
+          const snap = await get(ref(db, "settings"));
+          if (snap.exists()) return snap.val();
+        } catch (_) {}
+        return await rtdbRestRequest("GET", "settings").catch(() => null);
+      })();
+      return await Promise.race([
+        fetchTask,
+        new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
+      ]);
     }
 
     $("unlockBtn").onclick = async () => {
       const id = $("loginAdminId").value.trim();
       const pass = $("loginAdminPass").value;
-      const customSet = localStorage.getItem("lm_admin_custom_set") === "1";
-      let ok = false;
-      if (customSet) {
-        const storedId = String(localStorage.getItem("lm_admin_id") || "").trim();
-        const salt = localStorage.getItem("lm_admin_salt") || "";
-        const expected = localStorage.getItem("lm_admin_hash") || "";
-        const idMatches = storedId.includes("@")
-          ? id.toLowerCase() === storedId.toLowerCase()
-          : id === storedId;
-        ok = idMatches && (await sha256Hex(`${salt}:${pass}`)) === expected;
-      } else {
-        ok = id.toLowerCase() === DEFAULT_ADMIN_ID.toLowerCase() && pass === DEFAULT_ADMIN_PASS;
+      if (!id || !pass) {
+        return showLoginError("❌ Please enter both Admin Username and Password.");
       }
-      if (ok) {
-        localStorage.setItem("lm_admin_session", "active");
-        $("loginNotice").classList.add("hidden");
-        renderLockState();
-      } else {
-        $("loginNotice").textContent = "❌ Invalid Admin ID or Password!";
-        $("loginNotice").classList.remove("hidden");
+      const btn = $("unlockBtn");
+      const prevBtnText = btn ? btn.textContent : "UNLOCK ADMIN PANEL";
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Verifying...";
+      }
+      if ($("loginNotice")) $("loginNotice").classList.add("hidden");
+
+      try {
+        const settingsRoot = await fetchRtdbSettingsSafe(3500);
+        const rtdbRecord = extractRtdbAdminRecord(settingsRoot);
+        let ok = false;
+        let matchedAdminId = id;
+
+        if (rtdbRecord) {
+          const idMatches = id.toLowerCase() === rtdbRecord.username.toLowerCase();
+          if (idMatches) {
+            if (rtdbRecord.hasHash) {
+              const candidateHash = rtdbRecord.salt
+                ? await sha256Hex(`${rtdbRecord.salt}:${pass}`)
+                : await sha256Hex(pass);
+              ok = candidateHash.toLowerCase() === rtdbRecord.hash.toLowerCase();
+            } else if (rtdbRecord.hasPlain) {
+              ok = pass === rtdbRecord.plain;
+            }
+          }
+          if (ok) {
+            matchedAdminId = rtdbRecord.username;
+            const localSalt = rtdbRecord.salt || generateAdminSaltHex();
+            const localHash = rtdbRecord.hasHash ? rtdbRecord.hash : await sha256Hex(`${localSalt}:${pass}`);
+            safeStorageSet("lm_admin_custom_set", "1");
+            safeStorageSet("lm_admin_id", matchedAdminId);
+            safeStorageSet("lm_admin_salt", localSalt);
+            safeStorageSet("lm_admin_hash", localHash);
+            saveAdminSettingsLocal({ adminUsername: matchedAdminId });
+          }
+        } else {
+          // No admin credentials in Firebase /settings yet: check local custom credentials first, else default accounts
+          const customSet = safeStorageGet("lm_admin_custom_set") === "1";
+          const storedId = String(safeStorageGet("lm_admin_id") || "").trim();
+          const storedSalt = String(safeStorageGet("lm_admin_salt") || "");
+          const storedHash = String(safeStorageGet("lm_admin_hash") || "");
+
+          if (customSet && storedId && storedHash) {
+            const idMatches = id.toLowerCase() === storedId.toLowerCase();
+            if (idMatches && (await sha256Hex(`${storedSalt}:${pass}`)).toLowerCase() === storedHash.toLowerCase()) {
+              ok = true;
+              matchedAdminId = storedId;
+              // Sync local custom credentials into /settings/adminSecurity
+              Promise.race([
+                rtdbUpdateVal("settings/adminSecurity", {
+                  adminUsername: matchedAdminId,
+                  passwordSalt: storedSalt,
+                  passwordHash: storedHash,
+                  updatedAt: Date.now()
+                }),
+                new Promise((r) => setTimeout(r, 2500))
+              ]).catch(() => {});
+            }
+          } else {
+            const matchedDefault = DEFAULT_ADMIN_ACCOUNTS.find(
+              (acc) => id.toLowerCase() === acc.id.toLowerCase() && pass === acc.pass
+            );
+            if (matchedDefault) {
+              ok = true;
+              matchedAdminId = matchedDefault.id;
+              const initSalt = generateAdminSaltHex();
+              const initHash = await sha256Hex(`${initSalt}:${pass}`);
+              safeStorageSet("lm_admin_custom_set", "1");
+              safeStorageSet("lm_admin_id", matchedAdminId);
+              safeStorageSet("lm_admin_salt", initSalt);
+              safeStorageSet("lm_admin_hash", initHash);
+              saveAdminSettingsLocal({ adminUsername: matchedAdminId });
+              // Save initial default credentials cleanly to /settings/adminSecurity so Firebase RTDB has them immediately
+              Promise.race([
+                rtdbUpdateVal("settings/adminSecurity", {
+                  adminUsername: matchedAdminId,
+                  passwordSalt: initSalt,
+                  passwordHash: initHash,
+                  isDefault: true,
+                  updatedAt: Date.now()
+                }),
+                new Promise((r) => setTimeout(r, 2500))
+              ]).catch(() => {});
+            }
+          }
+        }
+
+        if (ok) {
+          persistAdminSessionActive(matchedAdminId);
+          if ($("loginNotice")) $("loginNotice").classList.add("hidden");
+          if ($("loginAdminPass")) $("loginAdminPass").value = "";
+          renderLockState();
+          renderLiveRoundHeader();
+          renderPlayers();
+          renderMonitor();
+          renderDashboardAnalytics();
+        } else {
+          showLoginError("❌ Invalid Admin Username or Password! Please check and try again.");
+        }
+      } catch (err) {
+        showLoginError(`❌ Login error: ${err?.message || "Unable to verify credentials. Please try again."}`);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = prevBtnText || "UNLOCK ADMIN PANEL";
+        }
       }
     };
 
@@ -1709,10 +1991,15 @@
           $("unlockBtn").click();
         }
       });
+      el.addEventListener("input", () => {
+        if ($("loginNotice") && !$("loginNotice").classList.contains("hidden")) {
+          $("loginNotice").classList.add("hidden");
+        }
+      });
     });
 
     $("lockLogoutBtn").onclick = () => {
-      localStorage.setItem("lm_admin_session", "locked");
+      clearAdminSessionLocked();
       renderLockState();
     };
 
@@ -3920,6 +4207,20 @@
         }
         saveAdminSettingsLocal({ announcementText: String(text || "") });
       }
+      if (settingsObj.adminSecurity && typeof settingsObj.adminSecurity === "object") {
+        const sec = settingsObj.adminSecurity;
+        const remoteId = String(sec.adminUsername || sec.username || "").trim();
+        const remoteSalt = String(sec.passwordSalt || "").trim();
+        const remoteHash = String(sec.passwordHash || "").trim();
+        if (remoteId && remoteHash) {
+          safeStorageSet("lm_admin_custom_set", "1");
+          safeStorageSet("lm_admin_id", remoteId);
+          safeStorageSet("lm_admin_salt", remoteSalt);
+          safeStorageSet("lm_admin_hash", remoteHash);
+          saveAdminSettingsLocal({ adminUsername: remoteId });
+          refreshAdminSecurityDisplay();
+        }
+      }
     }
 
     async function refreshSnapshotViaRestToken() {
@@ -3971,12 +4272,16 @@
       if (id.length < 2 || pass.length < 4) {
         return showBanner("settingsNotice", "Admin Username (2+ chars) & Password (4+ chars) required.", true);
       }
-      const salt = crypto.randomUUID();
+      const salt = generateAdminSaltHex();
       const hash = await sha256Hex(`${salt}:${pass}`);
-      localStorage.setItem("lm_admin_custom_set", "1");
-      localStorage.setItem("lm_admin_id", id);
-      localStorage.setItem("lm_admin_salt", salt);
-      localStorage.setItem("lm_admin_hash", hash);
+      safeStorageSet("lm_admin_custom_set", "1");
+      safeStorageSet("lm_admin_id", id);
+      safeStorageSet("lm_admin_salt", salt);
+      safeStorageSet("lm_admin_hash", hash);
+      safeStorageSet("lm_admin_session_id", id);
+      if (adminState.adminSession?.unlocked) {
+        adminState.adminSession.adminId = id;
+      }
       saveAdminSettingsLocal({ adminUsername: id });
       $("newAdminPassInput").value = "";
       refreshAdminSecurityDisplay();
@@ -3986,6 +4291,7 @@
           adminUsername: id,
           passwordSalt: salt,
           passwordHash: hash,
+          isDefault: false,
           updatedAt: Date.now()
         });
         showBanner("settingsNotice", `✅ Settings Saved Successfully — Admin Username '${id}' & Password updated!`);
@@ -4173,6 +4479,11 @@
         onValue(ref(db, "settings/payment"), (snap) => {
           if (snap.exists()) {
             applyRemoteSettingsObject({ payment: snap.val() });
+          }
+        }, handleListenerError),
+        onValue(ref(db, "settings/adminSecurity"), (snap) => {
+          if (snap.exists()) {
+            applyRemoteSettingsObject({ adminSecurity: snap.val() });
           }
         }, handleListenerError)
       ];

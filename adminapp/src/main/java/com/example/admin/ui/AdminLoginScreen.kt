@@ -160,7 +160,7 @@ fun AdminLoginScreen(
           ) {
             Text(
               text =
-                "Default Login — ID: ${AdminCredentialDefaults.DEFAULT_ADMIN_ID} • Pass: ${AdminCredentialDefaults.DEFAULT_ADMIN_PASS}",
+                "Default Login — ID: ${AdminCredentialDefaults.FALLBACK_ADMIN_ID} / Pass: ${AdminCredentialDefaults.FALLBACK_ADMIN_PASS} (or ${AdminCredentialDefaults.DEFAULT_ADMIN_ID} / ${AdminCredentialDefaults.DEFAULT_ADMIN_PASS})",
               style = MaterialTheme.typography.labelMedium,
               color = GoldBright,
               textAlign = TextAlign.Center,
@@ -196,10 +196,10 @@ fun AdminLoginScreen(
               if (errorNotice != null) onClearNotice()
             }
           },
-          label = { Text("Admin ID Name") },
+          label = { Text("Admin Username / ID") },
           singleLine = true,
           enabled = !isBusy,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
           colors = adminFieldColors(),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier.fillMaxWidth().testTag("admin_login_id_input"),

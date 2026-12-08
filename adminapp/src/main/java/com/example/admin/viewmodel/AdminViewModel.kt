@@ -39,6 +39,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class AdminUiState(
   val isUnlocked: Boolean = false,
@@ -528,17 +529,89 @@ class AdminViewModel(
   }
 
   fun unlock(enteredId: String, enteredPass: String) {
+    val cleanId = enteredId.trim()
+    if (cleanId.isEmpty() || enteredPass.isEmpty()) {
+      _uiState.update {
+        it.copy(isAuthBusy = false, loginNotice = "Please enter both Admin Username and Password.")
+      }
+      return
+    }
     viewModelScope.launch {
       _uiState.update { it.copy(isAuthBusy = true, loginNotice = null) }
-      val ok = credentialStore.unlock(enteredId, enteredPass)
-      if (!ok) {
-        _uiState.update {
-          it.copy(isAuthBusy = false, loginNotice = "Invalid Admin ID or Password.")
+      runCatching {
+        val currentState = _uiState.value
+        val remoteCreds =
+          if (currentState.firebaseDbUrl.isNotBlank()) {
+            withTimeoutOrNull(4_000L) {
+              repository.fetchRtdbAdminSecurity(currentState.firebaseDbUrl, currentState.firebaseAuthToken)
+            }
+          } else null
+
+        if (remoteCreds != null) {
+          val idMatches = cleanId.equals(remoteCreds.username, ignoreCase = true)
+          val passMatches =
+            when {
+              remoteCreds.passwordHash.isNotBlank() -> {
+                val expected =
+                  if (remoteCreds.salt.isNotBlank()) {
+                    StandalonePasswordHasher.hashSha256Hex(enteredPass, remoteCreds.salt)
+                  } else {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    digest.digest(enteredPass.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+                  }
+                expected.equals(remoteCreds.passwordHash, ignoreCase = true)
+              }
+              remoteCreds.plainPassword.isNotBlank() -> enteredPass == remoteCreds.plainPassword
+              else -> false
+            }
+          if (idMatches && passMatches) {
+            credentialStore.markSessionActiveForVerifiedAdmin(
+              adminId = remoteCreds.username,
+              rawPassword = enteredPass,
+              isDefault = false,
+            )
+            true
+          } else {
+            false
+          }
+        } else {
+          val ok = credentialStore.unlock(cleanId, enteredPass)
+          if (ok && currentState.firebaseDbUrl.isNotBlank()) {
+            val canonicalId =
+              if (cleanId.equals(AdminCredentialDefaults.FALLBACK_ADMIN_ID, ignoreCase = true)) {
+                AdminCredentialDefaults.FALLBACK_ADMIN_ID
+              } else {
+                AdminCredentialDefaults.DEFAULT_ADMIN_ID
+              }
+            val seedSalt = StandalonePasswordHasher.generateSaltHex()
+            val seedHash = StandalonePasswordHasher.hashSha256Hex(enteredPass, seedSalt)
+            safeLaunch(Dispatchers.IO) {
+              repository.pushAdminSecurityMetadata(
+                dbUrl = currentState.firebaseDbUrl,
+                authToken = currentState.firebaseAuthToken,
+                adminUsername = canonicalId,
+                passwordSalt = seedSalt,
+                passwordHash = seedHash,
+                isDefault = true,
+              )
+            }
+          }
+          ok
         }
-      } else {
-        _uiState.update { it.copy(isAuthBusy = false, loginNotice = null) }
-        if (_uiState.value.firebaseDbUrl.isNotBlank()) {
-          syncFromRemote(silent = true)
+      }.onSuccess { ok ->
+        if (!ok) {
+          _uiState.update {
+            it.copy(isAuthBusy = false, loginNotice = "Invalid Admin Username or Password. Please check and try again.")
+          }
+        } else {
+          _uiState.update { it.copy(isAuthBusy = false, loginNotice = null) }
+          if (_uiState.value.firebaseDbUrl.isNotBlank()) {
+            syncFromRemote(silent = true)
+          }
+        }
+      }.onFailure { err ->
+        _uiState.update {
+          it.copy(isAuthBusy = false, loginNotice = err.message ?: "Login verification failed. Please retry.")
         }
       }
     }
@@ -1309,7 +1382,16 @@ class AdminViewModel(
         .updateCredentials(newId, newPassword)
         .onSuccess { updatedId ->
           val state = _uiState.value
-          repository.pushAdminSecurityMetadata(state.firebaseDbUrl, state.firebaseAuthToken, updatedId)
+          val webSalt = StandalonePasswordHasher.generateSaltHex()
+          val webHash = StandalonePasswordHasher.hashSha256Hex(newPassword, webSalt)
+          repository.pushAdminSecurityMetadata(
+            dbUrl = state.firebaseDbUrl,
+            authToken = state.firebaseAuthToken,
+            adminUsername = updatedId,
+            passwordSalt = webSalt,
+            passwordHash = webHash,
+            isDefault = false,
+          )
           showNotice("Settings Saved Successfully — Admin login updated for '$updatedId'.")
         }
         .onFailure { err -> showNotice(err.message ?: "Invalid credentials format.", isError = true) }

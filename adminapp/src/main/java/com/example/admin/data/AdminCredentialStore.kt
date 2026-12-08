@@ -24,6 +24,8 @@ private val Context.standaloneAdminDataStore: DataStore<Preferences> by
 object AdminCredentialDefaults {
   const val DEFAULT_ADMIN_ID = "admin@gmail.com"
   const val DEFAULT_ADMIN_PASS = "123456"
+  const val FALLBACK_ADMIN_ID = "admin"
+  const val FALLBACK_ADMIN_PASS = "admin123"
   const val DEFAULT_CREDS_VERSION = 2
   const val SESSION_ACTIVE = "active"
   const val SESSION_LOCKED = "locked"
@@ -134,13 +136,42 @@ class AdminCredentialStore(context: Context) {
     val storedId = prefs[KEY_ADMIN_ID] ?: AdminCredentialDefaults.DEFAULT_ADMIN_ID
     val salt = prefs[KEY_ADMIN_SALT].orEmpty()
     val hash = prefs[KEY_ADMIN_HASH].orEmpty()
-    val valid =
-      enteredId.trim().equals(storedId, ignoreCase = storedId.contains("@")) &&
+    val isDefaultActive = prefs[KEY_IS_DEFAULT] ?: true
+    val cleanId = enteredId.trim()
+    val matchesStored =
+      cleanId.equals(storedId, ignoreCase = true) &&
         StandalonePasswordHasher.verifyPbkdf2(enteredPassword, salt, hash)
+    val matchesFallbackDefault =
+      isDefaultActive &&
+        cleanId.equals(AdminCredentialDefaults.FALLBACK_ADMIN_ID, ignoreCase = true) &&
+        enteredPassword == AdminCredentialDefaults.FALLBACK_ADMIN_PASS
+    val valid = matchesStored || matchesFallbackDefault
     if (valid) {
-      dataStore.edit { mutable -> mutable[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE }
+      dataStore.edit { mutable ->
+        mutable[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE
+        if (matchesFallbackDefault) {
+          mutable[KEY_ADMIN_ID] = AdminCredentialDefaults.FALLBACK_ADMIN_ID
+        }
+      }
     }
     return valid
+  }
+
+  suspend fun markSessionActiveForVerifiedAdmin(
+    adminId: String,
+    rawPassword: String,
+    isDefault: Boolean,
+  ) {
+    val cleanId = adminId.trim().ifBlank { AdminCredentialDefaults.FALLBACK_ADMIN_ID }
+    val salt = StandalonePasswordHasher.generateSaltHex()
+    val pbkdf2Hash = StandalonePasswordHasher.hashPbkdf2Hex(rawPassword, salt)
+    dataStore.edit { prefs ->
+      prefs[KEY_ADMIN_ID] = cleanId
+      prefs[KEY_ADMIN_SALT] = salt
+      prefs[KEY_ADMIN_HASH] = pbkdf2Hash
+      prefs[KEY_IS_DEFAULT] = isDefault
+      prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE
+    }
   }
 
   suspend fun lock() {
