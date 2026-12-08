@@ -22,8 +22,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -349,7 +349,7 @@ fun AuthScreen(
             )
           } else {
             Icon(
-              imageVector = Icons.Filled.Login,
+              imageVector = Icons.AutoMirrored.Filled.Login,
               contentDescription = null,
               modifier = Modifier.size(20.dp),
             )

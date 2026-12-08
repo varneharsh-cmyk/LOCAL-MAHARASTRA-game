@@ -54,8 +54,8 @@ import com.example.ui.components.ChipSelectorSection
 import com.example.ui.components.CompactBettingPanel
 import com.example.ui.components.CompactLiveResultAndTimerCard
 import com.example.ui.components.CompactPlayerTopBar
-import com.example.ui.components.CompactResultAnnouncementPopup
 import com.example.ui.components.ConfettiOverlay
+import com.example.ui.components.ExpandedSpinWheelOverlay
 import com.example.ui.components.InviteFriendsCard
 import com.example.ui.components.InviteShareDispatcher
 import com.example.ui.components.LiveRoundCountdownBanner
@@ -120,7 +120,25 @@ fun LocalMaharashtraScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   var showMyHistoryDialog by remember { mutableStateOf(false) }
   var showSettingsDialog by remember { mutableStateOf(false) }
-  var dismissedResultSpinId by remember { mutableStateOf<Long?>(null) }
+  var holdExpandedRevealOverlay by remember { mutableStateOf(false) }
+  var wasSpinningLastFrame by remember { mutableStateOf(false) }
+
+  LaunchedEffect(state.isSpinning, state.lastOutcome?.spinId) {
+    if (state.isSpinning) {
+      wasSpinningLastFrame = true
+      holdExpandedRevealOverlay = true
+    } else if (wasSpinningLastFrame) {
+      wasSpinningLastFrame = false
+      if (state.lastOutcome != null) {
+        holdExpandedRevealOverlay = true
+        kotlinx.coroutines.delay(2750L)
+      }
+      holdExpandedRevealOverlay = false
+    } else if (!state.isSpinning && state.resultHoldSecondsRemaining <= 0) {
+      holdExpandedRevealOverlay = false
+    }
+  }
+  val showExpandedWheelOverlay = state.isSpinning || holdExpandedRevealOverlay
 
   val connectivityMonitor = remember(context) { NetworkConnectivityMonitor(context) }
   val isOnline by connectivityMonitor.isOnline.collectAsStateWithLifecycle()
@@ -237,7 +255,10 @@ fun LocalMaharashtraScreen(
               CompactPlayerTopBar(
                 walletBalance = state.walletBalance,
                 liveBalance = state.cloudWalletBalance,
+                winningCoins = state.winningCoins,
+                isMuted = state.isMuted,
                 strings = state.strings,
+                onToggleMute = viewModel::toggleMute,
                 onOpenSettings = { showSettingsDialog = true },
               )
               ReconnectStatusBanner(
@@ -262,12 +283,14 @@ fun LocalMaharashtraScreen(
                 isLast5SecondsLocked = state.isLast5SecondsLocked,
                 isLockedOverride = state.isLockedOverrideActive,
                 forcedWinningNumber = state.liveRoundSettings?.forcedWinningNumber,
-                lastWinningNumber = state.lastOutcome?.winningNumber,
+                lastWinningNumber = state.lastOutcome?.winningNumber ?: state.globalLiveResult ?: state.history.firstOrNull(),
                 strings = state.strings,
+                lockedNumbers = state.lockedNumbers,
               )
               WalletAndHistorySection(
                 walletBalance = state.walletBalance,
                 liveBalance = state.cloudWalletBalance,
+                winningCoins = state.winningCoins,
                 totalAddedBalance = state.totalAddedWalletBalance,
                 totalWithdrawn = state.totalWithdrawnWalletBalance,
                 activePlayerName = state.effectivePlayerName,
@@ -285,6 +308,7 @@ fun LocalMaharashtraScreen(
                 isSpinning = state.isSpinning,
                 lastOutcome = state.lastOutcome,
                 strings = state.strings,
+                driveSpinAnimation = !showExpandedWheelOverlay,
                 onPocketTick = viewModel::onWheelPocketTick,
                 onSpinFinished = viewModel::completeSpin,
               )
@@ -410,11 +434,14 @@ fun LocalMaharashtraScreen(
             strings = state.strings,
           )
 
-          // 1. Slim Top Bar (Wallet Balance Left + Settings ⚙️ Right)
+          // 1. Slim Top Bar (Wallet Balance Left + Mute + Settings ⚙️ Right)
           CompactPlayerTopBar(
             walletBalance = state.walletBalance,
             liveBalance = state.cloudWalletBalance,
+            winningCoins = state.winningCoins,
+            isMuted = state.isMuted,
             strings = state.strings,
+            onToggleMute = viewModel::toggleMute,
             onOpenSettings = { showSettingsDialog = true },
             modifier = Modifier.widthIn(max = 540.dp),
           )
@@ -430,7 +457,10 @@ fun LocalMaharashtraScreen(
             isLast5SecondsLocked = state.isLast5SecondsLocked,
             lastOutcome = state.lastOutcome,
             history = state.history,
+            lockedNumbers = state.lockedNumbers,
+            globalLiveResult = state.globalLiveResult,
             strings = state.strings,
+            driveSpinAnimation = !showExpandedWheelOverlay,
             onPocketTick = viewModel::onWheelPocketTick,
             onSpinFinished = viewModel::completeSpin,
             modifier = Modifier.widthIn(max = 540.dp),
@@ -470,22 +500,18 @@ fun LocalMaharashtraScreen(
       }
     }
 
-    if (!isWideScreen) {
-      val latestSpinId = state.lastOutcome?.spinId
-      val showResultPopup =
-        state.resultHoldSecondsRemaining > 0 &&
-          !state.isSpinning &&
-          state.lastOutcome != null &&
-          latestSpinId != null &&
-          dismissedResultSpinId != latestSpinId
-      CompactResultAnnouncementPopup(
-        visible = showResultPopup,
-        roundNumber = state.currentRoundNumber,
-        outcome = state.lastOutcome,
-        strings = state.strings,
-        onDismiss = { dismissedResultSpinId = latestSpinId },
-      )
-    }
+    ExpandedSpinWheelOverlay(
+      visible = showExpandedWheelOverlay,
+      roundNumber = state.currentRoundNumber,
+      isSpinning = state.isSpinning,
+      pendingWinningNumber = state.pendingWinningNumber,
+      outcome = state.lastOutcome,
+      isMuted = state.isMuted,
+      strings = state.strings,
+      onToggleMute = viewModel::toggleMute,
+      onPocketTick = viewModel::onWheelPocketTick,
+      onSpinFinished = viewModel::completeSpin,
+    )
 
     ConfettiOverlay(burstId = state.confettiBurstId)
 
@@ -500,6 +526,7 @@ fun LocalMaharashtraScreen(
       PlayerSettingsModalDialog(
         playerName = state.effectivePlayerName,
         liveBalance = state.cloudWalletBalance,
+        winningCoins = state.winningCoins,
         totalAddedBalance = state.totalAddedWalletBalance,
         totalWithdrawn = state.totalWithdrawnWalletBalance,
         language = state.language,

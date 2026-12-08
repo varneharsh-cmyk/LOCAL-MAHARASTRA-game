@@ -112,6 +112,8 @@ class AdminViewModel(
   @Volatile
   private var reconnectAttempt: Int = 0
   private var reconnectJob: Job? = null
+  private var globalSseJob: Job? = null
+  private var globalSseConfigKey: String = ""
   private val watchdogRandom = SecureRandom()
 
   private data class QueuedAdminAction(
@@ -169,6 +171,11 @@ class AdminViewModel(
         }
         if (session.isUnlocked && session.firebaseDbUrl.isNotBlank()) {
           syncFromRemote(silent = true)
+          ensureGlobalSseObserver(session.firebaseDbUrl, session.firebaseAuthToken)
+        } else {
+          globalSseJob?.cancel()
+          globalSseJob = null
+          globalSseConfigKey = ""
         }
       }
     }
@@ -346,7 +353,9 @@ class AdminViewModel(
         val dur = state.settings.roundDurationSeconds.coerceIn(10, 300)
         val cycleMs = (dur + 8) * 1000L
         val nowServer = getServerNowMs()
-        val forced = state.settings.forcedWinningNumber?.takeIf { it in 0..36 && state.settings.mode == "LOCKED" }
+        val forced =
+          state.settings.lockedNumbers.firstOrNull()?.takeIf { it in 0..36 }
+            ?: state.settings.forcedWinningNumber?.takeIf { it in 0..36 && state.settings.mode == "LOCKED" }
         val excluded = AdminDomainRules.computeAutoExcludedNumbers(state.roundBets, effectiveRound, state.liveBets).toSet()
         val unfollowed = (0..36).filterNot { it in excluded }
         val winner =
@@ -370,6 +379,7 @@ class AdminViewModel(
             cur.copy(
               mode = "AUTO",
               forcedWinningNumber = null,
+              lockedNumbers = emptyList(),
               roundNumber = nextRound,
               roundStartedAtMs = nextStart,
               lastWinningNumber = winner,
@@ -464,6 +474,42 @@ class AdminViewModel(
           }
         }
     }
+  }
+
+  private fun ensureGlobalSseObserver(dbUrl: String, authToken: String) {
+    val cleanUrl = dbUrl.trim()
+    if (cleanUrl.isBlank()) return
+    val key = "$cleanUrl|${authToken.trim()}"
+    if (globalSseConfigKey == key && globalSseJob?.isActive == true) return
+    globalSseConfigKey = key
+    globalSseJob?.cancel()
+    globalSseJob =
+      safeLaunch(Dispatchers.IO) {
+        var backoffMs = 2_000L
+        while (isActive) {
+          try {
+            repository.streamGlobalGameStateSse(
+              dbUrl = cleanUrl,
+              authToken = authToken,
+              isActiveCheck = { isActive },
+              onEvent = {
+                syncFromRemote(silent = true)
+              },
+            )
+            backoffMs = 2_000L
+          } catch (ce: CancellationException) {
+            throw ce
+          } catch (err: Exception) {
+            val msg = err.message.orEmpty()
+            if (msg.contains("401") || msg.contains("403")) {
+              delay(15_000L)
+            } else {
+              delay(backoffMs)
+              backoffMs = (backoffMs * 2).coerceAtMost(15_000L)
+            }
+          }
+        }
+      }
   }
 
   private fun scheduleAdminReconnectBackoff() {
@@ -625,28 +671,64 @@ class AdminViewModel(
       showNotice("Enter a valid winning number between 0 and 36.", isError = true)
       return
     }
+    val existingLocked =
+      _uiState.value.settings.lockedNumbers.ifEmpty {
+        listOfNotNull(_uiState.value.settings.forcedWinningNumber?.takeIf { it in 0..36 })
+      }
+    val nextLocked = (existingLocked + num).distinct().sorted()
+    val primaryForced = nextLocked.firstOrNull() ?: num
     updateSettings { cur ->
-      cur.copy(mode = "LOCKED", forcedWinningNumber = num)
+      cur.copy(
+        mode = "LOCKED",
+        forcedWinningNumber = primaryForced,
+        lockedNumbers = nextLocked,
+      )
     }
     launchQueuedAdminAction(
       queueKey = "forced_number",
-      successNotice = "Locked #$num (bypasses exclusion filter for next round only, then resets to null).",
+      successNotice = "Locked globally: ${nextLocked.joinToString(", ") { "#$it" }} (synced to all active users).",
       queuedNotice = "Locked #$num locally & queued for auto-sync when online.",
     ) { dbUrl, authToken ->
-      repository.pushForcedNumber(dbUrl, authToken, num)
+      repository.pushForcedNumber(dbUrl, authToken, primaryForced, nextLocked)
+    }
+  }
+
+  fun removeLockedNumber(number: Int) {
+    val currentLocked =
+      _uiState.value.settings.lockedNumbers.ifEmpty {
+        listOfNotNull(_uiState.value.settings.forcedWinningNumber?.takeIf { it in 0..36 })
+      }
+    val remaining = currentLocked.filterNot { it == number }.distinct().sorted()
+    val nextForced = remaining.firstOrNull()
+    val nextMode = if (remaining.isNotEmpty()) "LOCKED" else "AUTO"
+    updateSettings { cur ->
+      cur.copy(
+        mode = nextMode,
+        forcedWinningNumber = nextForced,
+        lockedNumbers = remaining,
+      )
+    }
+    launchQueuedAdminAction(
+      queueKey = "forced_number",
+      successNotice =
+        if (remaining.isEmpty()) "Cleared global locked numbers — Auto Mode active for all users."
+        else "Updated global locked numbers: ${remaining.joinToString(", ") { "#$it" }}",
+      queuedNotice = "Updated locked numbers locally & queued for auto-sync.",
+    ) { dbUrl, authToken ->
+      repository.pushForcedNumber(dbUrl, authToken, nextForced, remaining)
     }
   }
 
   fun resetToAutoMode() {
     updateSettings { cur ->
-      cur.copy(mode = "AUTO", forcedWinningNumber = null)
+      cur.copy(mode = "AUTO", forcedWinningNumber = null, lockedNumbers = emptyList())
     }
     launchQueuedAdminAction(
       queueKey = "forced_number",
       successNotice = "🔄 Restarted Regular Auto Mode! Overrides & temporary locks cleared without stopping timers or live users.",
       queuedNotice = "Switched to Auto Mode locally & queued for auto-sync when online.",
     ) { dbUrl, authToken ->
-      repository.pushForcedNumber(dbUrl, authToken, null)
+      repository.pushForcedNumber(dbUrl, authToken, null, emptyList())
     }
   }
 

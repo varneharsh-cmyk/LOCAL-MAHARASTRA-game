@@ -2,6 +2,7 @@ package com.example.admin.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -90,11 +92,17 @@ fun AdminMonitorTab(
   recentSpins: List<AdminSpinRecord>,
   onLockWinningNumber: (String) -> Unit,
   onResetToAutoMode: () -> Unit,
+  onRemoveLockedNumber: (Int) -> Unit = {},
 ) {
   var forcedNumberInput by remember(settings.forcedWinningNumber) {
     mutableStateOf(settings.forcedWinningNumber?.toString().orEmpty())
   }
-  val isLockedMode = settings.mode == "LOCKED" && settings.forcedWinningNumber != null
+  val activeLockedList =
+    settings.lockedNumbers.ifEmpty {
+      listOfNotNull(settings.forcedWinningNumber?.takeIf { it in 0..36 })
+    }
+  val isLockedMode =
+    activeLockedList.isNotEmpty() || (settings.mode == "LOCKED" && settings.forcedWinningNumber != null)
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
     // Live Round Status Card
@@ -184,7 +192,7 @@ fun AdminMonitorTab(
         ) {
           Text(
             text =
-              if (isLockedMode) "🔒 LOCKED MODE — Next Winner Forced to #${settings.forcedWinningNumber}"
+              if (isLockedMode) "🔒 LOCKED MODE — Global Locked: ${activeLockedList.joinToString(", ") { "#$it" }}"
               else "🎲 24/7 AUTO RANDOM MODE (0–36)",
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = if (isLockedMode) CreamText else EmeraldBright,
@@ -291,7 +299,7 @@ fun AdminMonitorTab(
         Text(
           text =
             if (isLockedMode) {
-              "⚡ Manual Override #${settings.forcedWinningNumber} bypasses auto-exclusion for this round only, then resets to null."
+              "⚡ Global Locked (${activeLockedList.joinToString(", ") { "#$it" }}) synced live to all active players until round finishes or cleared."
             } else if (excludedBetNumbers.isNotEmpty()) {
               "🛡️ Auto-Excluded from RNG (${excludedBetNumbers.size} user-bet): ${excludedBetNumbers.joinToString(", ")}"
             } else {
@@ -301,6 +309,50 @@ fun AdminMonitorTab(
           color = if (isLockedMode) GoldBright else MutedGoldText,
           modifier = Modifier.testTag("admin_exclusion_status_text"),
         )
+        if (activeLockedList.isNotEmpty()) {
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .testTag("admin_global_locked_chips_row"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Text(
+              text = "🔒 Global Locked:",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = GoldBright,
+            )
+            activeLockedList.forEach { num ->
+              Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = CrimsonTileDark,
+                modifier =
+                  Modifier
+                    .border(1.dp, GoldBright.copy(alpha = 0.75f), RoundedCornerShape(999.dp))
+                    .clickable { onRemoveLockedNumber(num) },
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                  Text(
+                    text = "#$num",
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.ExtraBold),
+                    color = CreamText,
+                  )
+                  Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Unlock number $num",
+                    tint = GoldBright,
+                    modifier = Modifier.size(14.dp),
+                  )
+                }
+              }
+            }
+          }
+        }
         Button(
           onClick = { onLockWinningNumber(forcedNumberInput) },
           colors =
@@ -593,7 +645,7 @@ private fun LiveActiveSessionHistoryCard(
           visibleBets.take(40).forEachIndexed { idx, bet ->
             val owner = sessionLookup[bet.playerId]
             val isPending = bet.status.contains("PENDING", ignoreCase = true)
-            val isWon = bet.status.contains("WON", ignoreCase = true)
+            val isWon = !isPending && (bet.status.contains("WON", ignoreCase = true) || bet.winAmount > 0L)
             val statusLabel =
               when {
                 isPending -> "LIVE / PENDING"

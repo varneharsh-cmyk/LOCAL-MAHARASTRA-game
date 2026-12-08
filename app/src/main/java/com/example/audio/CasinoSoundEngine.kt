@@ -30,6 +30,7 @@ class CasinoSoundEngine {
   private val spinStartPcm: ShortArray by lazy { synthesizeSpinStart() }
   private val winFanfarePcm: ShortArray by lazy { synthesizeWinFanfare(big = false) }
   private val bigWinFanfarePcm: ShortArray by lazy { synthesizeWinFanfare(big = true) }
+  private val resultRevealChimePcm: ShortArray by lazy { synthesizeResultRevealChime() }
   private val lossThudPcm: ShortArray by lazy { synthesizeLossThud() }
 
   fun playChipClick() {
@@ -50,6 +51,10 @@ class CasinoSoundEngine {
 
   fun playWinFanfare(isBigWin: Boolean) {
     playAsync(if (isBigWin) bigWinFanfarePcm else winFanfarePcm, volume = 0.85f)
+  }
+
+  fun playResultRevealChime() {
+    playAsync(resultRevealChimePcm, volume = 0.72f)
   }
 
   fun playLossThud() {
@@ -166,6 +171,29 @@ class CasinoSoundEngine {
       }
     }
 
+    return ShortArray(totalSamples) { i ->
+      (buffer[i] * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    }
+  }
+
+  private fun synthesizeResultRevealChime(): ShortArray {
+    val notes = doubleArrayOf(587.33, 783.99, 987.77, 1174.66)
+    val noteDur = 0.07
+    val tailDur = 0.28
+    val totalSamples = (sampleRate * (notes.size * noteDur + tailDur)).toInt()
+    val buffer = DoubleArray(totalSamples)
+    notes.forEachIndexed { idx, freq ->
+      val startSample = (idx * noteDur * sampleRate).toInt()
+      val len = ((noteDur + tailDur) * sampleRate).toInt()
+      for (j in 0 until len) {
+        val pos = startSample + j
+        if (pos >= totalSamples) break
+        val t = j.toDouble() / sampleRate
+        val env = exp(-t * 6.5) * (1.0 - exp(-t * 180.0))
+        val wave = sin(2.0 * PI * freq * t) * 0.72 + sin(2.0 * PI * freq * 2.0 * t) * 0.22
+        buffer[pos] += wave * env * 0.45
+      }
+    }
     return ShortArray(totalSamples) { i ->
       (buffer[i] * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
     }

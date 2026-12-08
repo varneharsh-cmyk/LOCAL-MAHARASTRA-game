@@ -57,6 +57,7 @@ data class RouletteUiState(
   val activePlayerId: String? = null,
   val activePlayerName: String = "",
   val rtdbSyncedLiveBalance: Long? = null,
+  val rtdbSyncedWinningCoins: Long? = null,
   val rtdbSyncedTotalAdded: Long? = null,
   val rtdbSyncedTotalWithdrawn: Long? = null,
   val isCloudSyncing: Boolean = false,
@@ -74,6 +75,8 @@ data class RouletteUiState(
   val lastOutcome: SpinOutcome? = null,
   val history: List<Int> = emptyList(),
   val recentSpins: List<SpinRecord> = emptyList(),
+  val lockedNumbers: List<Int> = emptyList(),
+  val globalLiveResult: Int? = null,
   val language: AppLanguage = AppLanguage.ENGLISH,
   val isMuted: Boolean = false,
   val toastMessage: String? = null,
@@ -143,6 +146,9 @@ data class RouletteUiState(
   val cloudWalletBalance: Long
     get() = rtdbSyncedLiveBalance ?: activePlayer?.balance ?: profileWalletBalance
 
+  val winningCoins: Long
+    get() = rtdbSyncedWinningCoins ?: 0L
+
   val totalAddedWalletBalance: Long
     get() = rtdbSyncedTotalAdded ?: activePlayer?.totalDeposited ?: 0L
 
@@ -152,8 +158,9 @@ data class RouletteUiState(
   val totalBet: Long
     get() = numberBets.values.sum() + evenBet + oddBet + redBet + blackBet + rangeBets.values.sum()
 
+  // Live balance in RTDB (users/$userId/liveBalance) is deducted immediately on bet placement.
   val walletBalance: Long
-    get() = (cloudWalletBalance - totalBet).coerceAtLeast(0L)
+    get() = cloudWalletBalance.coerceAtLeast(0L)
 
   val isResultHoldActive: Boolean
     get() = resultHoldSecondsRemaining > 0 && !isSpinning
@@ -176,9 +183,7 @@ data class RouletteUiState(
 
   val isInsufficientBalance: Boolean
     get() =
-      cloudWalletBalance <= 0L ||
-        (totalBet > 0L && totalBet > cloudWalletBalance) ||
-        (totalBet == 0L && cloudWalletBalance < selectedChip)
+      totalBet == 0L && (cloudWalletBalance <= 0L || cloudWalletBalance < selectedChip)
 
   val insufficientBalanceMessage: String
     get() {
@@ -209,8 +214,9 @@ data class RouletteUiState(
 
   val isLockedOverrideActive: Boolean
     get() =
-      liveRoundSettings?.mode == "LOCKED" &&
-        (liveRoundSettings.forcedWinningNumber ?: -1) in 0..36
+      lockedNumbers.isNotEmpty() ||
+        (liveRoundSettings?.mode == "LOCKED" &&
+          (liveRoundSettings.forcedWinningNumber ?: -1) in 0..36)
 
   val currentRoundNumber: Long
     get() = (liveRoundSettings?.roundNumber ?: 1L).coerceAtLeast(1L)

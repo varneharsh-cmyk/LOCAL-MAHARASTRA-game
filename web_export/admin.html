@@ -279,6 +279,7 @@
           <button id="lockNumberBtn" class="btn btn-gold">✅ Lock Winning Number</button>
           <button id="autoModeBtn" class="btn btn-green">🔄 Restart / Regular Mode</button>
         </div>
+        <div id="lockedNumbersBar" class="row hidden" style="gap:6px; align-items:center; flex-wrap:wrap;"></div>
         <div id="monitorNotice" class="notice hidden"></div>
 
         <hr style="border-color:var(--border);" />
@@ -651,7 +652,7 @@
     const DEFAULT_RTDB_BASE_URL = firebaseConfig.databaseURL.trim().replace(/\/+$/, "");
     const SETTINGS_STORAGE_KEY = "lm_admin_settings_store";
     const ADMIN_AUTH_RULE = "auth != null && (auth.token.isAdmin === true || auth.token.role == 'admin' || auth.token.admin === true || auth.token.email == 'admin@gmail.com' || root.child('admins').child(auth.uid).val() === true)";
-    const PROTECTED_USER_VALIDATE = `!newData.exists() ? (${ADMIN_AUTH_RULE}) : (newData.hasChildren(['userId', 'username']) && ((${ADMIN_AUTH_RULE}) || (((!newData.child('totalAddedBalance').exists() && !data.child('totalAddedBalance').exists()) || newData.child('totalAddedBalance').val() === data.child('totalAddedBalance').val()) && ((!newData.child('totalAddedPoints').exists() && !data.child('totalAddedPoints').exists()) || newData.child('totalAddedPoints').val() === data.child('totalAddedPoints').val()) && ((!newData.child('totalDeposited').exists() && !data.child('totalDeposited').exists()) || newData.child('totalDeposited').val() === data.child('totalDeposited').val()) && ((!newData.child('totalWithdrawn').exists() && !data.child('totalWithdrawn').exists()) || newData.child('totalWithdrawn').val() === data.child('totalWithdrawn').val()) && ((!newData.child('totalWithdrawnPoints').exists() && !data.child('totalWithdrawnPoints').exists()) || newData.child('totalWithdrawnPoints').val() === data.child('totalWithdrawnPoints').val()) && ((!newData.child('isAdmin').exists() && !data.child('isAdmin').exists()) || newData.child('isAdmin').val() === data.child('isAdmin').val()))))`;
+    const PROTECTED_USER_VALIDATE = `!newData.exists() ? (${ADMIN_AUTH_RULE}) : (newData.hasChildren(['userId', 'username']) && (!newData.child('liveBalance').exists() || (newData.child('liveBalance').isNumber() && newData.child('liveBalance').val() >= 0)) && (!newData.child('totalWinningCoins').exists() || (newData.child('totalWinningCoins').isNumber() && newData.child('totalWinningCoins').val() >= 0)) && ((${ADMIN_AUTH_RULE}) || (((!newData.child('totalAddedBalance').exists() && !data.child('totalAddedBalance').exists()) || newData.child('totalAddedBalance').val() === data.child('totalAddedBalance').val()) && ((!newData.child('totalAddedPoints').exists() && !data.child('totalAddedPoints').exists()) || newData.child('totalAddedPoints').val() === data.child('totalAddedPoints').val()) && ((!newData.child('totalDeposited').exists() && !data.child('totalDeposited').exists()) || newData.child('totalDeposited').val() === data.child('totalDeposited').val()) && ((!newData.child('totalWithdrawn').exists() && !data.child('totalWithdrawn').exists()) || newData.child('totalWithdrawn').val() === data.child('totalWithdrawn').val()) && ((!newData.child('totalWithdrawnPoints').exists() && !data.child('totalWithdrawnPoints').exists()) || newData.child('totalWithdrawnPoints').val() === data.child('totalWithdrawnPoints').val()) && ((!newData.child('isAdmin').exists() && !data.child('isAdmin').exists()) || newData.child('isAdmin').val() === data.child('isAdmin').val()))))`;
     const RECOMMENDED_RTDB_RULES = JSON.stringify({
       rules: {
         admins: {
@@ -675,6 +676,9 @@
           }
         },
         resultsHistory: { ".read": true, ".write": true },
+        results: { ".read": true, ".write": true },
+        bets: { ".read": true, ".write": true },
+        global_game_state: { ".read": true, ".write": true },
         players: {
           ".read": true,
           "$playerId": {
@@ -703,7 +707,7 @@
           ".read": true,
           "$playerId": {
             "$txId": {
-              ".write": `(${ADMIN_AUTH_RULE}) || (newData.exists() && (newData.child('type').val() == 'BET' || newData.child('type').val() == 'WIN'))`
+              ".write": `(${ADMIN_AUTH_RULE}) || (newData.exists() && (newData.child('type').val() == 'BET' || newData.child('type').val() == 'WIN' || newData.child('type').val() == 'REFUND'))`
             }
           }
         }
@@ -1113,9 +1117,12 @@
       activeSessionBets: {},
       spins: [],
       resultsHistoryRows: [],
+      globalLiveResults: [],
+      lockedNumbers: [],
       mergedResults: [],
       liveRound: {},
       gameState: {},
+      globalGameState: {},
       serverTimeOffsetMs: 0,
       lastSettledByAdminRound: 0,
       adminAutoSettleBusy: false,
@@ -1207,10 +1214,125 @@
       syncPlayersToLocalStorage(adminState.players);
     }
 
+    function parseLockedNumbers(raw) {
+      const set = new Set();
+      const addVal = (v) => {
+        if (v === null || v === undefined || String(v).trim() === "") return;
+        const n = Number(v);
+        if (Number.isInteger(n) && n >= 0 && n <= 36) set.add(n);
+      };
+      if (Array.isArray(raw)) {
+        raw.forEach(addVal);
+      } else if (raw && typeof raw === "object") {
+        Object.values(raw).forEach(addVal);
+      } else {
+        addVal(raw);
+      }
+      return Array.from(set).sort((a, b) => a - b);
+    }
+
+    function normalizeLiveResultsArray(raw) {
+      const items = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
+      const out = [];
+      items.forEach((item) => {
+        if (!item || typeof item !== "object") return;
+        const n = Number(item.winningNumber ?? item.number ?? item.result);
+        if (!Number.isInteger(n) || n < 0 || n > 36) return;
+        const rn = toNum(item.roundNumber || item.round_id || item.roundId || 0);
+        const ts = toNum(item.createdAt || item.timestamp || 0);
+        out.push({
+          roundNumber: rn,
+          winningNumber: n,
+          color: String(item.color || adminTileColor(n).toUpperCase()),
+          createdAt: ts
+        });
+      });
+      return out;
+    }
+
+    function buildUpdatedLiveResults(existingList, newRecord) {
+      const byRound = new Map();
+      const unkeyed = [];
+      [newRecord, ...(existingList || [])].forEach((row) => {
+        if (!row || typeof row !== "object") return;
+        const n = Number(row.winningNumber);
+        if (!Number.isInteger(n) || n < 0 || n > 36) return;
+        const rn = toNum(row.roundNumber || 0);
+        const ts = toNum(row.createdAt || 0);
+        const clean = {
+          roundNumber: rn,
+          winningNumber: n,
+          color: String(row.color || adminTileColor(n).toUpperCase()),
+          createdAt: ts
+        };
+        if (rn > 0) {
+          const prev = byRound.get(rn);
+          if (!prev || ts >= prev.createdAt) byRound.set(rn, clean);
+        } else {
+          unkeyed.push(clean);
+        }
+      });
+      return [...byRound.values(), ...unkeyed]
+        .sort((a, b) => (b.roundNumber - a.roundNumber) || (b.createdAt - a.createdAt))
+        .slice(0, 20);
+    }
+
+    function applyGlobalGameState(ggs) {
+      if (!ggs || typeof ggs !== "object") return;
+      adminState.globalGameState = { ...adminState.globalGameState, ...ggs };
+      const nextLocked = ggs.locked_numbers !== undefined
+        ? parseLockedNumbers(ggs.locked_numbers)
+        : (ggs.mode === "AUTO" ? [] : parseLockedNumbers(
+            ggs.forcedWinningNumber !== undefined && ggs.forcedWinningNumber !== null
+              ? ggs.forcedWinningNumber
+              : ggs.admin_forced_number
+          ));
+      adminState.lockedNumbers = nextLocked;
+
+      const listFromGlobal = normalizeLiveResultsArray(ggs.live_results);
+      const singleFromGlobal = normalizeLiveResultsArray(ggs.live_result ? [ggs.live_result] : []);
+      if (listFromGlobal.length || singleFromGlobal.length) {
+        let merged = [...listFromGlobal];
+        singleFromGlobal.forEach((rec) => {
+          merged = buildUpdatedLiveResults(merged, rec);
+        });
+        adminState.globalLiveResults = merged;
+      }
+
+      const roundPatch = {};
+      if (ggs.roundNumber !== undefined) roundPatch.roundNumber = toNum(ggs.roundNumber);
+      if (ggs.status !== undefined) roundPatch.status = ggs.status;
+      if (ggs.startTime !== undefined) roundPatch.startTime = toNum(ggs.startTime);
+      if (ggs.bettingEndTime !== undefined) roundPatch.bettingEndTime = toNum(ggs.bettingEndTime);
+      if (ggs.cycleEndTime !== undefined) roundPatch.cycleEndTime = toNum(ggs.cycleEndTime);
+      if (ggs.roundDurationSeconds !== undefined) roundPatch.roundDurationSeconds = toNum(ggs.roundDurationSeconds);
+      if (ggs.winningNumber !== undefined) roundPatch.winningNumber = ggs.winningNumber;
+      if (ggs.winningRoundNumber !== undefined) roundPatch.winningRoundNumber = toNum(ggs.winningRoundNumber);
+      if (ggs.mode !== undefined) roundPatch.mode = ggs.mode;
+      if (ggs.forcedWinningNumber !== undefined) roundPatch.forcedWinningNumber = ggs.forcedWinningNumber;
+      if (ggs.admin_forced_number !== undefined) roundPatch.admin_forced_number = ggs.admin_forced_number;
+      adminState.gameState = { ...adminState.gameState, ...roundPatch };
+
+      const livePatch = { ...adminState.liveRound };
+      if (ggs.mode !== undefined) livePatch.mode = ggs.mode;
+      if (ggs.forcedWinningNumber !== undefined) livePatch.forcedWinningNumber = ggs.forcedWinningNumber;
+      if (ggs.admin_forced_number !== undefined) livePatch.admin_forced_number = ggs.admin_forced_number;
+      if (ggs.roundDurationSeconds !== undefined) livePatch.roundDurationSeconds = toNum(ggs.roundDurationSeconds);
+      if (ggs.gameEnabled !== undefined) livePatch.gameEnabled = ggs.gameEnabled !== false;
+      if (ggs.maintenanceMode !== undefined) livePatch.maintenanceMode = Boolean(ggs.maintenanceMode);
+      if (ggs.maintenanceMessage !== undefined) livePatch.maintenanceMessage = String(ggs.maintenanceMessage || "");
+      adminState.liveRound = livePatch;
+      rebuildMergedResults();
+    }
+
     function rebuildMergedResults() {
       const byRound = new Map();
       const unkeyed = [];
-      const combined = [...(adminState.resultsHistoryRows || []), ...(adminState.spins || [])];
+      const combined = [
+        ...(adminState.globalLiveResults || []),
+        ...(adminState.resultsHistoryRows || []),
+        ...(adminState.spins || [])
+      ];
       combined.forEach((s) => {
         if (!s || typeof s !== "object") return;
         const n = Number(s.winningNumber);
@@ -1233,6 +1355,9 @@
     }
 
     function pickRoundWinningNumber24x7(liveCfg, roundBetsList, roundNo) {
+      const lockedList = parseLockedNumbers(
+        liveCfg.locked_numbers !== undefined ? liveCfg.locked_numbers : adminState.lockedNumbers
+      );
       const rawForced =
         liveCfg.admin_forced_number !== undefined && liveCfg.admin_forced_number !== null
           ? liveCfg.admin_forced_number
@@ -1246,21 +1371,29 @@
         parsedForced >= 0 &&
         parsedForced <= 36 &&
         (liveCfg.mode === "LOCKED" ||
-          (liveCfg.admin_forced_number !== undefined && liveCfg.admin_forced_number !== null))
+          (liveCfg.admin_forced_number !== undefined && liveCfg.admin_forced_number !== null) ||
+          lockedList.length > 0)
       ) {
         return parsedForced;
+      }
+      if (lockedList.length > 0) {
+        return lockedList[lockedList.length - 1];
       }
 
       const exposure = new Map();
       for (let i = 0; i <= 36; i++) exposure.set(i, 0);
       const followedSet = new Set();
-      (roundBetsList || []).forEach((b) => {
+      const liveForRound =
+        adminState.liveBetsMap && adminState.liveBetsMap[String(roundNo)] && typeof adminState.liveBetsMap[String(roundNo)] === "object"
+          ? Object.values(adminState.liveBetsMap[String(roundNo)])
+          : [];
+      [...(roundBetsList || []), ...liveForRound].forEach((b) => {
         if (!b || typeof b !== "object") return;
         const rid = toNum(b.round_id ?? b.roundId ?? b.roundNumber ?? roundNo);
         const st = String(b.status || "PENDING").trim().toUpperCase();
-        const num = Number(b.selected_number ?? b.selectedNumber ?? b.number);
-        const amt = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? 0);
-        if (rid === roundNo && st === "PENDING" && Number.isInteger(num) && num >= 0 && num <= 36 && amt > 0) {
+        const num = parseSingleNumberFromBet(b);
+        const amt = toNum(b.coins_bet ?? b.coinsBet ?? b.amount ?? b.bet_amount ?? 0);
+        if (rid === roundNo && st === "PENDING" && num !== null && amt > 0) {
           followedSet.add(num);
           exposure.set(num, toNum(exposure.get(num)) + amt);
         }
@@ -1423,6 +1556,7 @@
           try {
             const mergedCfg = {
               ...adminState.liveRound,
+              locked_numbers: adminState.lockedNumbers,
               admin_forced_number:
                 adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null
                   ? adminState.liveRound.admin_forced_number
@@ -1432,7 +1566,7 @@
                   ? adminState.liveRound.forcedWinningNumber
                   : adminState.gameState.forcedWinningNumber,
               mode:
-                adminState.liveRound.mode === "LOCKED" || adminState.gameState.mode === "LOCKED"
+                adminState.liveRound.mode === "LOCKED" || adminState.gameState.mode === "LOCKED" || adminState.lockedNumbers.length > 0
                   ? "LOCKED"
                   : (adminState.liveRound.mode || "AUTO")
             };
@@ -1447,10 +1581,15 @@
               color: adminTileColor(winner).toUpperCase(),
               createdAt: nowServer
             };
+            const nextLiveResultsList = buildUpdatedLiveResults(
+              [...(adminState.globalLiveResults || []), ...(adminState.resultsHistoryRows || [])],
+              resPayload
+            );
             const nextLivePatch = {
               mode: "AUTO",
               forcedWinningNumber: null,
               admin_forced_number: null,
+              locked_numbers: [],
               temporaryRoundLock: null,
               temporaryFilterOverride: null,
               roundNumber: nextRound,
@@ -1469,15 +1608,29 @@
               mode: "AUTO",
               forcedWinningNumber: null,
               admin_forced_number: null,
+              locked_numbers: [],
               updatedAt: nowServer
+            };
+            const nextGlobalPatch = {
+              ...nextGamePatch,
+              gameEnabled: adminState.liveRound.gameEnabled !== false,
+              maintenanceMode: Boolean(adminState.liveRound.maintenanceMode),
+              maintenanceMessage: String(adminState.liveRound.maintenanceMessage || ""),
+              live_result: resPayload,
+              live_results: nextLiveResultsList
             };
 
             await Promise.all([
               rtdbSetVal(`resultsHistory/round_${effectiveRound}`, resPayload).catch(() => {}),
+              rtdbSetVal(`results/round_${effectiveRound}`, { ...resPayload, roundId: effectiveRound }).catch(() => {}),
+              rtdbUpdateVal("global_game_state", nextGlobalPatch).catch(() => {}),
               rtdbUpdateVal("settings/liveRound", nextLivePatch).catch(() => {}),
               rtdbUpdateVal("gameState/currentRound", nextGamePatch).catch(() => {})
             ]);
             adminState.lastSettledByAdminRound = effectiveRound;
+            adminState.globalLiveResults = nextLiveResultsList;
+            adminState.lockedNumbers = [];
+            adminState.globalGameState = { ...adminState.globalGameState, ...nextGlobalPatch };
             adminState.liveRound = { ...adminState.liveRound, ...nextLivePatch };
             adminState.gameState = { ...adminState.gameState, ...nextGamePatch };
             adminState.resultsHistoryRows = [
@@ -2246,22 +2399,60 @@
         rawForced !== null && rawForced !== undefined && String(rawForced).trim() !== ""
           ? Number(rawForced)
           : NaN;
+      const globalLockedList = parseLockedNumbers(
+        adminState.lockedNumbers && adminState.lockedNumbers.length
+          ? adminState.lockedNumbers
+          : (Number.isInteger(forcedNum) && forcedNum >= 0 && forcedNum <= 36 ? [forcedNum] : [])
+      );
       const locked =
-        Number.isInteger(forcedNum) &&
-        forcedNum >= 0 &&
-        forcedNum <= 36 &&
-        (adminState.liveRound.mode === "LOCKED" ||
-          (adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null));
+        globalLockedList.length > 0 ||
+        (Number.isInteger(forcedNum) &&
+          forcedNum >= 0 &&
+          forcedNum <= 36 &&
+          (adminState.liveRound.mode === "LOCKED" ||
+            (adminState.liveRound.admin_forced_number !== undefined && adminState.liveRound.admin_forced_number !== null)));
+      const primaryLocked = Number.isInteger(forcedNum) && forcedNum >= 0 && forcedNum <= 36
+        ? forcedNum
+        : (globalLockedList.length > 0 ? globalLockedList[globalLockedList.length - 1] : null);
 
       $("exclusionStatusText").textContent = locked
-        ? `⚡ Admin Manual Override Active (#${forcedNum}): Bypasses auto-exclusion filter for Round #${currentRoundId} only, then auto-resets to null.`
+        ? `⚡ Global Admin Lock Active (${globalLockedList.map((n) => `#${n}`).join(", ") || `#${primaryLocked}`}): Synced to ALL users for Round #${currentRoundId}, auto-resets after spin.`
         : excluded.length > 0
           ? `🛡️ Auto-Excluded from RNG (${excluded.length} user-bet): ${excluded.join(", ")}`
           : "🎲 Regular Auto Mode: No pending single-number bets — all 0–36 eligible.";
 
       const badge = $("modeBadge");
       badge.className = `badge ${locked ? "locked" : "live"}`;
-      badge.textContent = locked ? `LOCKED OVERRIDE: Next Spin → #${forcedNum}` : "Regular 24/7 Auto Mode";
+      badge.textContent = locked
+        ? `GLOBAL LOCKED: ${globalLockedList.map((n) => `#${n}`).join(", ") || `#${primaryLocked}`}`
+        : "Regular 24/7 Auto Mode";
+
+      const lockedBar = $("lockedNumbersBar");
+      if (lockedBar) {
+        clearEl(lockedBar);
+        if (!globalLockedList.length) {
+          lockedBar.classList.add("hidden");
+        } else {
+          lockedBar.classList.remove("hidden");
+          const lbl = document.createElement("span");
+          lbl.style.fontSize = "11px";
+          lbl.style.fontWeight = "800";
+          lbl.style.color = "var(--gold-bright)";
+          lbl.textContent = "🔒 Global Locked Numbers:";
+          lockedBar.appendChild(lbl);
+          globalLockedList.forEach((n) => {
+            const chip = document.createElement("button");
+            chip.type = "button";
+            chip.className = `num-pill ${adminTileColor(n)}`;
+            chip.style.cursor = "pointer";
+            chip.style.border = "1px solid var(--gold-bright)";
+            chip.title = `Click to unlock #${n}`;
+            chip.textContent = `#${n} ✕`;
+            chip.onclick = () => removeLockedNumber(n);
+            lockedBar.appendChild(chip);
+          });
+        }
+      }
     }
 
     function formatClockTime(ms) {
@@ -2331,6 +2522,7 @@
             betType: String(bet.bet_type || "NUM"),
             betAmount: betAmt,
             status,
+            outcome: String(bet.outcome || "").toUpperCase(),
             winAmount: winAmt,
             winningNumber: bet.winning_number,
             placedAt: toNum(bet.placed_at ?? bet.updated_at ?? 0),
@@ -2488,7 +2680,7 @@
           sPill.className = "status-pending";
           sPill.textContent = "LIVE / PENDING";
           tdStatus.appendChild(sPill);
-        } else if (row.status === "WON" && row.winAmount > 0) {
+        } else if ((row.status.includes("WON") || row.outcome === "WON" || row.winAmount > 0) && row.winAmount > 0) {
           sPill.className = "status-won";
           sPill.textContent = `+${formatCoins(row.winAmount)}`;
           tdStatus.appendChild(sPill);
@@ -3155,6 +3347,7 @@
           livePoints: initialCoins,
           liveBalance: initialCoins,
           balance: initialCoins,
+          totalWinningCoins: 0,
           isAdmin: true,
           createdByAdmin: adminId,
           updatedByAdmin: adminId,
@@ -3238,29 +3431,60 @@
       isModal: false
     });
 
+    async function writeGlobalLockState(nextLockedList, primaryNum) {
+      const now = Date.now();
+      const curRound = Math.max(1, toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1));
+      const cleanList = parseLockedNumbers(nextLockedList);
+      const isLocked = cleanList.length > 0;
+      const finalPrimary = isLocked
+        ? (Number.isInteger(primaryNum) && cleanList.includes(primaryNum) ? primaryNum : cleanList[cleanList.length - 1])
+        : null;
+      const lockPatch = {
+        mode: isLocked ? "LOCKED" : "AUTO",
+        forcedWinningNumber: finalPrimary,
+        admin_forced_number: finalPrimary,
+        locked_numbers: cleanList,
+        updatedAt: now
+      };
+      adminState.lockedNumbers = cleanList;
+      adminState.liveRound = { ...adminState.liveRound, ...lockPatch };
+      adminState.gameState = { ...adminState.gameState, ...lockPatch, roundNumber: curRound };
+      adminState.globalGameState = { ...adminState.globalGameState, ...lockPatch, roundNumber: curRound };
+      renderMonitor();
+
+      await Promise.all([
+        rtdbUpdateVal("global_game_state", { roundNumber: curRound, ...lockPatch }),
+        rtdbUpdateVal("settings/liveRound", lockPatch),
+        rtdbUpdateVal("gameState/currentRound", { roundNumber: curRound, ...lockPatch })
+      ]);
+      return { cleanList, finalPrimary };
+    }
+
+    async function removeLockedNumber(num) {
+      if (!db) return;
+      try {
+        const nextList = parseLockedNumbers(adminState.lockedNumbers).filter((x) => x !== num);
+        await writeGlobalLockState(nextList, nextList.length ? nextList[nextList.length - 1] : null);
+        showBanner(
+          "monitorNotice",
+          nextList.length
+            ? `🔓 Unlocked #${num}. Remaining global locks: ${nextList.map((n) => `#${n}`).join(", ")}`
+            : `🔄 Unlocked #${num}. Back to Regular 24/7 Auto Mode.`
+        );
+      } catch (err) {
+        showBanner("monitorNotice", formatPermissionError(err), true);
+      }
+    }
+
     const onLockNumberClick = async () => {
       if (!db) return;
       const num = parseInt($("forcedNumInput").value, 10);
       if (Number.isNaN(num) || num < 0 || num > 36) return showBanner("monitorNotice", "Enter a valid number (0–36).", true);
       try {
-        const now = Date.now();
-        const lockPatch = {
-          mode: "LOCKED",
-          forcedWinningNumber: num,
-          admin_forced_number: num,
-          updatedAt: now
-        };
-        await Promise.all([
-          rtdbUpdateVal("settings/liveRound", lockPatch),
-          rtdbUpdateVal("gameState/currentRound", {
-            roundNumber: Math.max(1, toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1)),
-            mode: "LOCKED",
-            forcedWinningNumber: num,
-            admin_forced_number: num,
-            updatedAt: now
-          })
-        ]);
-        showBanner("monitorNotice", `✅ Locked #${num} (bypasses user-bet exclusions for next round only, then resets to null).`);
+        const nextList = parseLockedNumbers([...(adminState.lockedNumbers || []), num]);
+        await writeGlobalLockState(nextList, num);
+        $("forcedNumInput").value = "";
+        showBanner("monitorNotice", `✅ Globally Locked ${nextList.map((n) => `#${n}`).join(", ")} for ALL users (resets after next spin).`);
       } catch (err) {
         showBanner("monitorNotice", formatPermissionError(err), true);
       }
@@ -3274,28 +3498,39 @@
         const dur = Math.max(10, Math.min(300, toNum(adminState.liveRound.roundDurationSeconds || adminState.gameState.roundDurationSeconds || 30)));
         const curRound = Math.max(1, toNum(adminState.gameState.roundNumber || adminState.liveRound.roundNumber || 1));
         const curStart = toNum(adminState.gameState.startTime || adminState.liveRound.roundStartedAt || 0) || now;
+        const resetPatch = {
+          mode: "AUTO",
+          forcedWinningNumber: null,
+          admin_forced_number: null,
+          locked_numbers: [],
+          roundNumber: curRound,
+          roundDurationSeconds: dur,
+          updatedAt: now
+        };
+        adminState.lockedNumbers = [];
+        adminState.liveRound = { ...adminState.liveRound, ...resetPatch, roundStartedAt: curStart };
+        adminState.gameState = { ...adminState.gameState, ...resetPatch, startTime: curStart };
+        adminState.globalGameState = { ...adminState.globalGameState, ...resetPatch, startTime: curStart };
+        renderMonitor();
         await Promise.all([
+          rtdbUpdateVal("global_game_state", {
+            ...resetPatch,
+            startTime: curStart,
+            bettingEndTime: curStart + dur * 1000,
+            cycleEndTime: curStart + (dur + PHASE2_TOTAL_SEC) * 1000
+          }),
           rtdbUpdateVal("settings/liveRound", {
-            mode: "AUTO",
-            forcedWinningNumber: null,
-            admin_forced_number: null,
+            ...resetPatch,
             temporaryRoundLock: null,
             temporaryFilterOverride: null,
-            roundNumber: curRound,
-            roundStartedAt: curStart,
-            updatedAt: now
+            roundStartedAt: curStart
           }),
           rtdbUpdateVal("gameState/currentRound", {
-            roundNumber: curRound,
-            startTime: curStart,
-            roundDurationSeconds: dur,
-            mode: "AUTO",
-            forcedWinningNumber: null,
-            admin_forced_number: null,
-            updatedAt: now
+            ...resetPatch,
+            startTime: curStart
           })
         ]);
-        showBanner("monitorNotice", "🔄 Restarted Regular 24/7 Auto Mode! Manual overrides & temporary locks cleared; active timers and live users continue uninterrupted.");
+        showBanner("monitorNotice", "🔄 Restarted Regular 24/7 Auto Mode! Global locked numbers cleared; active timers and live users continue uninterrupted.");
       } catch (err) {
         showBanner("monitorNotice", formatPermissionError(err), true);
       }
@@ -3316,17 +3551,24 @@
         updatedAt: now
       };
       saveAdminSettingsLocal(gamePayload);
+      const timingPatch = {
+        roundNumber: curRound,
+        roundDurationSeconds: dur,
+        startTime: now,
+        bettingEndTime: now + dur * 1000,
+        cycleEndTime: now + (dur + PHASE2_TOTAL_SEC) * 1000,
+        updatedAt: now
+      };
       try {
         await Promise.all([
+          rtdbUpdateVal("global_game_state", {
+            ...timingPatch,
+            gameEnabled: gamePayload.gameEnabled,
+            maintenanceMode: gamePayload.maintenanceMode,
+            maintenanceMessage: gamePayload.maintenanceMessage
+          }),
           rtdbUpdateVal("settings/liveRound", gamePayload),
-          rtdbUpdateVal("gameState/currentRound", {
-            roundNumber: curRound,
-            roundDurationSeconds: dur,
-            startTime: now,
-            bettingEndTime: now + dur * 1000,
-            cycleEndTime: now + (dur + PHASE2_TOTAL_SEC) * 1000,
-            updatedAt: now
-          })
+          rtdbUpdateVal("gameState/currentRound", timingPatch)
         ]);
         showBanner("settingsNotice", "✅ Settings Saved Successfully — Game & 24/7 Timer synced live!");
       } catch (err) {
@@ -3699,10 +3941,13 @@
           adminState.spins = root.spins ? Object.values(root.spins) : [];
           adminState.resultsHistoryRows = root.resultsHistory ? Object.values(root.resultsHistory) : [];
           if (root.gameState && root.gameState.currentRound) {
-            adminState.gameState = root.gameState.currentRound;
+            adminState.gameState = { ...adminState.gameState, ...root.gameState.currentRound };
           }
           if (root.settings) {
             applyRemoteSettingsObject(root.settings);
+          }
+          if (root.global_game_state && typeof root.global_game_state === "object") {
+            applyGlobalGameState(root.global_game_state);
           }
           rebuildMergedResults();
           renderPlayers();
@@ -3890,6 +4135,15 @@
           renderLiveRoundHeader();
           renderDashboardAnalytics();
         }, handleListenerError),
+        onValue(ref(db, "global_game_state"), (snap) => {
+          adminState.lastRtdbSyncAtMs = Date.now();
+          if (snap.exists()) {
+            applyGlobalGameState(snap.val() || {});
+            renderLiveRoundHeader();
+            renderMonitor();
+            renderDashboardAnalytics();
+          }
+        }, handleListenerError),
         onValue(ref(db, "gameState/currentRound"), (snap) => {
           adminState.lastRtdbSyncAtMs = Date.now();
           if (snap.exists()) {
@@ -4014,8 +4268,9 @@
             await refreshSnapshotViaRestToken().catch(() => {});
           } else {
             attachAdminRealtimeListeners();
-            const [pData, gsData, lrData] = await Promise.all([
+            const [pData, ggsData, gsData, lrData] = await Promise.all([
               executeAdminDirectRtdbOp("get", "players").catch(() => null),
+              executeAdminDirectRtdbOp("get", "global_game_state").catch(() => null),
               executeAdminDirectRtdbOp("get", "gameState/currentRound").catch(() => null),
               executeAdminDirectRtdbOp("get", "settings/liveRound").catch(() => null)
             ]);
@@ -4028,6 +4283,9 @@
             }
             if (lrData && typeof lrData === "object") {
               applyRemoteSettingsObject({ liveRound: lrData });
+            }
+            if (ggsData && typeof ggsData === "object") {
+              applyGlobalGameState(ggsData);
             }
             adminState.lastRtdbSyncAtMs = Date.now();
           }

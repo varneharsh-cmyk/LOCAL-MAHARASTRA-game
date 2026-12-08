@@ -210,6 +210,7 @@ data class LocalizedStrings(
   val betConfirmedToastTemplate: String,
   val logoutRedButton: String,
   val shareInviteShort: String,
+  val winningCoinsLabel: String = "Winning Coins",
 )
 
 object GameStrings {
@@ -419,6 +420,7 @@ object GameStrings {
       betConfirmedToastTemplate = "✅ Bet confirmed for Round #%d (%s)!",
       logoutRedButton = "Logout",
       shareInviteShort = "Share",
+      winningCoinsLabel = "Winning Coins",
     )
 
   private val hindi =
@@ -627,6 +629,7 @@ object GameStrings {
       betConfirmedToastTemplate = "✅ राउंड #%d के लिए दांव कन्फर्म (%s)!",
       logoutRedButton = "लॉग आउट",
       shareInviteShort = "शेयर",
+      winningCoinsLabel = "जीत के कॉइन",
     )
 
   private val marathi =
@@ -835,6 +838,7 @@ object GameStrings {
       betConfirmedToastTemplate = "✅ राउंड #%d साठी पैज कन्फर्म (%s)!",
       logoutRedButton = "लॉग आऊट",
       shareInviteShort = "शेअर",
+      winningCoinsLabel = "जिंकलेली नाणी",
     )
 
   fun forLanguage(language: AppLanguage): LocalizedStrings =

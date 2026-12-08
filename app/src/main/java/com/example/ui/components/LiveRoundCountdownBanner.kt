@@ -76,6 +76,7 @@ fun LiveRoundCountdownBanner(
   lastWinningNumber: Int?,
   strings: LocalizedStrings,
   modifier: Modifier = Modifier,
+  lockedNumbers: List<Int> = emptyList(),
 ) {
   val isResultHold = resultHoldSecondsRemaining > 0 && !isSpinning
 
@@ -229,8 +230,11 @@ fun LiveRoundCountdownBanner(
             )
             Text(
               text =
-                if (isLockedOverride && forcedWinningNumber != null) "LOCK #$forcedWinningNumber"
-                else "24/7 AUTO",
+                when {
+                  lockedNumbers.isNotEmpty() -> "LOCK ${lockedNumbers.joinToString(",") { "#$it" }}"
+                  isLockedOverride && forcedWinningNumber != null -> "LOCK #$forcedWinningNumber"
+                  else -> "24/7 AUTO"
+                },
               style =
                 MaterialTheme.typography.labelSmall.copy(
                   fontFamily = JetBrainsMonoFontFamily,

@@ -1,7 +1,10 @@
 package com.example.admin
 
 import android.os.Bundle
+import android.os.Looper
+import android.util.Log
 import androidx.activity.ComponentActivity
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -66,14 +69,34 @@ class AdminMainActivity : ComponentActivity() {
   }
 
   private fun installSelfHealingThreadGuard() {
-    val previous = Thread.getDefaultUncaughtExceptionHandler()
-    val mainThread = android.os.Looper.getMainLooper().thread
-    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-      if (thread != mainThread) {
-        android.util.Log.e("AdminMainActivity", "Recovered background thread exception on ${thread.name}", throwable)
-      } else {
-        previous?.uncaughtException(thread, throwable)
-      }
+    installProcessThreadGuard()
+  }
+
+  companion object {
+    private val threadGuardInstalled = AtomicBoolean(false)
+
+    internal fun installProcessThreadGuard() {
+      if (!threadGuardInstalled.compareAndSet(false, true)) return
+      val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+      lateinit var guardHandler: Thread.UncaughtExceptionHandler
+      guardHandler =
+        Thread.UncaughtExceptionHandler { thread, throwable ->
+          val mainThread = runCatching { Looper.getMainLooper()?.thread }.getOrNull()
+          val isRecoverableBackgroundError =
+            throwable !is Error && mainThread != null && thread !== mainThread
+          if (isRecoverableBackgroundError) {
+            Log.e(
+              "AdminMainActivity",
+              "Recovered background thread exception on ${thread.name}",
+              throwable,
+            )
+          } else if (previousHandler != null && previousHandler !== guardHandler) {
+            previousHandler.uncaughtException(thread, throwable)
+          } else {
+            thread.threadGroup?.uncaughtException(thread, throwable)
+          }
+        }
+      Thread.setDefaultUncaughtExceptionHandler(guardHandler)
     }
   }
 }

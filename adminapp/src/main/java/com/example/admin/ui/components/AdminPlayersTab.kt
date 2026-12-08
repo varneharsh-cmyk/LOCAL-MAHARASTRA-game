@@ -23,8 +23,8 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.LockReset
-import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
@@ -815,7 +815,7 @@ fun AdminPlayersTab(
                     .testTag("admin_force_logout_${player.id}"),
               ) {
                 Icon(
-                  imageVector = Icons.Filled.Logout,
+                  imageVector = Icons.AutoMirrored.Filled.Logout,
                   contentDescription = null,
                   tint = MutedGoldText,
                   modifier = Modifier.size(15.dp),

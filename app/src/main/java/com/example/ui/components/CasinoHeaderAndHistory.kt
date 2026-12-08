@@ -390,6 +390,7 @@ fun TopLast10ResultsStrip(
 fun WalletAndHistorySection(
   walletBalance: Long,
   liveBalance: Long = walletBalance,
+  winningCoins: Long = 0L,
   totalAddedBalance: Long = 0L,
   totalWithdrawn: Long = 0L,
   activePlayerName: String?,
@@ -511,6 +512,12 @@ fun WalletAndHistorySection(
             value = RouletteRules.formatRupees(liveBalance),
             valueColor = GoldBright,
             modifier = Modifier.weight(1f),
+          )
+          WalletStatPill(
+            label = strings.winningCoinsLabel,
+            value = RouletteRules.formatRupees(winningCoins),
+            valueColor = EmeraldBright,
+            modifier = Modifier.weight(1f).testTag("wallet_winning_coins_text"),
           )
         }
 

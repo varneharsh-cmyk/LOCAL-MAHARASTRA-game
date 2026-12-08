@@ -77,7 +77,10 @@ import com.example.ui.theme.VelvetElevated
 fun CompactPlayerTopBar(
   walletBalance: Long,
   liveBalance: Long,
+  winningCoins: Long = 0L,
+  isMuted: Boolean = false,
   strings: LocalizedStrings,
+  onToggleMute: () -> Unit = {},
   onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -125,7 +128,7 @@ fun CompactPlayerTopBar(
           )
           Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Text(
               text = RouletteRules.formatRupees(walletBalance),
@@ -139,7 +142,7 @@ fun CompactPlayerTopBar(
               modifier = Modifier.testTag("wallet_balance_text"),
             )
             Text(
-              text = "${strings.liveBalanceLabel}: ${RouletteRules.formatRupees(liveBalance)}",
+              text = "Main: ${RouletteRules.formatRupees(liveBalance)}",
               style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
               color = EmeraldBright,
               modifier =
@@ -147,12 +150,40 @@ fun CompactPlayerTopBar(
                   .clip(RoundedCornerShape(6.dp))
                   .background(EmeraldFeltDark)
                   .border(0.8.dp, EmeraldBright.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                  .padding(horizontal = 5.dp, vertical = 1.dp),
+                  .padding(horizontal = 5.dp, vertical = 1.dp)
+                  .testTag("main_coins_badge"),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+              text = "Win: ${RouletteRules.formatRupees(winningCoins)}",
+              style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+              color = GoldBright,
+              modifier =
+                Modifier
+                  .clip(RoundedCornerShape(6.dp))
+                  .background(GoldDeep.copy(alpha = 0.25f))
+                  .border(0.8.dp, GoldBright.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                  .padding(horizontal = 5.dp, vertical = 1.dp)
+                  .testTag("winning_coins_text"),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
           }
         }
+      }
+
+      IconButton(
+        onClick = onToggleMute,
+        modifier = Modifier.minimumInteractiveComponentSize().testTag("top_bar_sound_toggle"),
+      ) {
+        Icon(
+          imageVector =
+            if (isMuted) Icons.AutoMirrored.Filled.VolumeOff
+            else Icons.AutoMirrored.Filled.VolumeUp,
+          contentDescription = stringResource(R.string.cd_sound_toggle),
+          tint = if (isMuted) MutedGoldText else GoldBright,
+        )
       }
 
       IconButton(
@@ -173,6 +204,7 @@ fun CompactPlayerTopBar(
 fun PlayerSettingsModalDialog(
   playerName: String?,
   liveBalance: Long,
+  winningCoins: Long = 0L,
   totalAddedBalance: Long,
   totalWithdrawn: Long,
   language: AppLanguage,
@@ -237,29 +269,45 @@ fun PlayerSettingsModalDialog(
           }
         }
 
-        // Wallet Summary + Admin Note
-        Row(
+        // Wallet Summary (2x2 Grid) + Admin Note
+        Column(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          SettingsStatPill(
-            label = strings.totalAddedLabel,
-            value = RouletteRules.formatRupees(totalAddedBalance),
-            valueColor = EmeraldBright,
-            modifier = Modifier.weight(1f),
-          )
-          SettingsStatPill(
-            label = strings.totalWithdrawnLabel,
-            value = RouletteRules.formatRupees(totalWithdrawn),
-            valueColor = CrimsonBright,
-            modifier = Modifier.weight(1f),
-          )
-          SettingsStatPill(
-            label = strings.liveBalanceLabel,
-            value = RouletteRules.formatRupees(liveBalance),
-            valueColor = GoldBright,
-            modifier = Modifier.weight(1f),
-          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            SettingsStatPill(
+              label = strings.totalAddedLabel,
+              value = RouletteRules.formatRupees(totalAddedBalance),
+              valueColor = EmeraldBright,
+              modifier = Modifier.weight(1f),
+            )
+            SettingsStatPill(
+              label = strings.totalWithdrawnLabel,
+              value = RouletteRules.formatRupees(totalWithdrawn),
+              valueColor = CrimsonBright,
+              modifier = Modifier.weight(1f),
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            SettingsStatPill(
+              label = strings.liveBalanceLabel,
+              value = RouletteRules.formatRupees(liveBalance),
+              valueColor = GoldBright,
+              modifier = Modifier.weight(1f),
+            )
+            SettingsStatPill(
+              label = strings.winningCoinsLabel,
+              value = RouletteRules.formatRupees(winningCoins),
+              valueColor = EmeraldBright,
+              modifier = Modifier.weight(1f).testTag("settings_winning_coins_text"),
+            )
+          }
         }
 
         Surface(

@@ -338,6 +338,7 @@ fun AdminDashboardScreen(
                 recentSpins = state.recentSpins,
                 onLockWinningNumber = viewModel::lockWinningNumber,
                 onResetToAutoMode = viewModel::resetToAutoMode,
+                onRemoveLockedNumber = viewModel::removeLockedNumber,
               )
             1 ->
               AdminPlayersTab(

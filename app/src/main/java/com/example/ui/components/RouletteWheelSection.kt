@@ -4,9 +4,11 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -14,6 +16,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -39,6 +43,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +61,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -121,7 +128,10 @@ fun CompactLiveResultAndTimerCard(
   isLast5SecondsLocked: Boolean,
   lastOutcome: SpinOutcome?,
   history: List<Int>,
+  lockedNumbers: List<Int> = emptyList(),
+  globalLiveResult: Int? = null,
   strings: LocalizedStrings,
+  driveSpinAnimation: Boolean = true,
   onPocketTick: () -> Unit,
   onSpinFinished: (Int) -> Unit,
   modifier: Modifier = Modifier,
@@ -154,6 +164,9 @@ fun CompactLiveResultAndTimerCard(
       isResultHold -> "${resultHoldSecondsRemaining}s"
       else -> String.format(Locale.US, "%02ds", roundSecondsRemaining)
     }
+  val activeHighlightNumber =
+    if (!isSpinning) (lastOutcome?.winningNumber ?: globalLiveResult ?: history.firstOrNull())
+    else null
 
   Surface(
     shape = RoundedCornerShape(14.dp),
@@ -181,10 +194,13 @@ fun CompactLiveResultAndTimerCard(
       RouletteWheelCanvas(
         wheelDiameter = 94.dp,
         pendingWinningNumber = pendingWinningNumber,
-        isSpinning = isSpinning,
+        isSpinning = isSpinning && driveSpinAnimation,
         lastOutcome = lastOutcome,
+        highlightWinningNumber = activeHighlightNumber,
+        driveSpinAnimation = driveSpinAnimation,
         onPocketTick = onPocketTick,
         onSpinFinished = onSpinFinished,
+        modifier = Modifier.alpha(if (driveSpinAnimation) 1f else 0.15f),
       )
 
       Column(
@@ -197,13 +213,39 @@ fun CompactLiveResultAndTimerCard(
           verticalAlignment = Alignment.CenterVertically,
         ) {
           Column(modifier = Modifier.weight(1f)) {
-            Text(
-              text = "Round #$currentRoundNumber • 24/7 AUTO",
-              style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-              color = MutedGoldText,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+              Text(
+                text = "Round #$currentRoundNumber • 24/7 AUTO",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                color = MutedGoldText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              if (lockedNumbers.isNotEmpty()) {
+                Text(
+                  text = "🔒 ${lockedNumbers.joinToString(",") { "#$it" }}",
+                  style =
+                    MaterialTheme.typography.labelSmall.copy(
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                      fontSize = 9.sp,
+                    ),
+                  color = GoldBright,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier =
+                    Modifier
+                      .clip(RoundedCornerShape(5.dp))
+                      .background(RoyalVelvetBlack.copy(alpha = 0.7f))
+                      .border(0.8.dp, GoldBright.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                      .padding(horizontal = 4.dp, vertical = 1.dp)
+                      .testTag("global_locked_numbers_badge"),
+                )
+              }
+            }
             Text(
               text = phaseLabel,
               style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, fontWeight = FontWeight.ExtraBold),
@@ -239,6 +281,7 @@ fun CompactLiveResultAndTimerCard(
         )
 
         // Compact Live Result Summary Pill
+        val fallbackLiveWin = globalLiveResult ?: history.firstOrNull()
         val outcomeText =
           when {
             isSpinning -> strings.spinningLabel
@@ -255,6 +298,15 @@ fun CompactLiveResultAndTimerCard(
               } else {
                 "🎯 ${strings.resultPrefix}: #${winNum} ($colorName)"
               }
+            }
+            fallbackLiveWin != null && fallbackLiveWin in 0..36 -> {
+              val colorName =
+                when (RouletteRules.tileColorFor(fallbackLiveWin)) {
+                  TileColor.EMERALD -> "GREEN"
+                  TileColor.RED -> "RED"
+                  TileColor.SLATE -> "BLACK"
+                }
+              "🎯 ${strings.resultPrefix}: #${fallbackLiveWin} ($colorName)"
             }
             else -> strings.emptyHistoryHint
           }
@@ -326,6 +378,7 @@ fun RouletteWheelSection(
   isSpinning: Boolean,
   lastOutcome: SpinOutcome?,
   strings: LocalizedStrings,
+  driveSpinAnimation: Boolean = true,
   onPocketTick: () -> Unit,
   onSpinFinished: (Int) -> Unit,
   modifier: Modifier = Modifier,
@@ -342,8 +395,10 @@ fun RouletteWheelSection(
       RouletteWheelCanvas(
         wheelDiameter = wheelDiameter,
         pendingWinningNumber = pendingWinningNumber,
-        isSpinning = isSpinning,
+        isSpinning = isSpinning && driveSpinAnimation,
         lastOutcome = lastOutcome,
+        highlightWinningNumber = if (!isSpinning) lastOutcome?.winningNumber else null,
+        driveSpinAnimation = driveSpinAnimation,
         onPocketTick = onPocketTick,
         onSpinFinished = onSpinFinished,
       )
@@ -366,15 +421,30 @@ private fun RouletteWheelCanvas(
   pendingWinningNumber: Int?,
   isSpinning: Boolean,
   lastOutcome: SpinOutcome?,
+  highlightWinningNumber: Int? = null,
+  driveSpinAnimation: Boolean = true,
   onPocketTick: () -> Unit,
   onSpinFinished: (Int) -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val wheelRotation = remember { Animatable(0f) }
   var ballProgress by remember { mutableFloatStateOf(0f) }
   val ballAnim = remember { Animatable(0f) }
 
-  LaunchedEffect(isSpinning, pendingWinningNumber) {
-    if (isSpinning && pendingWinningNumber != null) {
+  LaunchedEffect(highlightWinningNumber, isSpinning) {
+    if (!isSpinning && highlightWinningNumber != null && highlightWinningNumber in 0..36) {
+      val sweep = 360f / RouletteRules.POCKET_COUNT
+      val desiredMod = ((360f - highlightWinningNumber * sweep) % 360f + 360f) % 360f
+      val currMod = ((wheelRotation.value % 360f) + 360f) % 360f
+      val diff = kotlin.math.abs(currMod - desiredMod)
+      if (diff > 0.5f && diff < 359.5f) {
+        wheelRotation.snapTo(desiredMod)
+      }
+    }
+  }
+
+  LaunchedEffect(isSpinning, pendingWinningNumber, driveSpinAnimation) {
+    if (driveSpinAnimation && isSpinning && pendingWinningNumber != null) {
       val sweep = 360f / RouletteRules.POCKET_COUNT
       val currentDeg = wheelRotation.value
       val desiredMod = ((360f - pendingWinningNumber * sweep) % 360f + 360f) % 360f
@@ -383,23 +453,28 @@ private fun RouletteWheelCanvas(
       val targetDeg = currentDeg + 6f * 360f + deltaMod
 
       var lastTickStep = (currentDeg / sweep).toInt()
+      var lastTickSoundMs = 0L
 
       ballAnim.snapTo(0f)
       coroutineScope {
         launch {
           ballAnim.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 4000, easing = WheelSpinEasing),
+            animationSpec = tween(durationMillis = 3800, easing = WheelSpinEasing),
           )
         }
         wheelRotation.animateTo(
           targetValue = targetDeg,
-          animationSpec = tween(durationMillis = 4000, easing = WheelSpinEasing),
+          animationSpec = tween(durationMillis = 3800, easing = WheelSpinEasing),
         ) {
           val step = (value / sweep).toInt()
           if (step != lastTickStep) {
             lastTickStep = step
-            onPocketTick()
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (nowMs - lastTickSoundMs >= 28L) {
+              lastTickSoundMs = nowMs
+              onPocketTick()
+            }
           }
           ballProgress = ballAnim.value
         }
@@ -422,8 +497,9 @@ private fun RouletteWheelCanvas(
 
   Box(
     modifier =
-      Modifier.size(wheelDiameter)
-        .shadow(if (isSpinning) 14.dp else 8.dp, CircleShape)
+      modifier
+        .size(wheelDiameter)
+        .shadow(if (isSpinning) 16.dp else 8.dp, CircleShape)
         .semantics { contentDescription = wheelCd },
     contentAlignment = Alignment.Center,
   ) {
@@ -544,6 +620,7 @@ private fun RouletteWheelCanvas(
               TileColor.RED -> CrimsonTile
               TileColor.SLATE -> SlateTile
             }
+          val isWinnerPocket = !isSpinning && highlightWinningNumber == num
           drawArc(
             color = pocketColor,
             startAngle = startAngle,
@@ -552,6 +629,16 @@ private fun RouletteWheelCanvas(
             topLeft = Offset(center.x - wheelRadius, center.y - wheelRadius),
             size = Size(wheelRadius * 2f, wheelRadius * 2f),
           )
+          if (isWinnerPocket) {
+            drawArc(
+              color = GoldBright.copy(alpha = 0.48f),
+              startAngle = startAngle,
+              sweepAngle = sweep,
+              useCenter = true,
+              topLeft = Offset(center.x - wheelRadius, center.y - wheelRadius),
+              size = Size(wheelRadius * 2f, wheelRadius * 2f),
+            )
+          }
           // Gold pocket fret divider
           val rad = (startAngle * PI / 180.0).toFloat()
           val startPt =
@@ -565,10 +652,10 @@ private fun RouletteWheelCanvas(
               center.y + wheelRadius * sin(rad),
             )
           drawLine(
-            color = GoldBright.copy(alpha = 0.8f),
+            color = if (isWinnerPocket) Color(0xFFFFF59D) else GoldBright.copy(alpha = 0.8f),
             start = startPt,
             end = endPt,
-            strokeWidth = 1.1.dp.toPx(),
+            strokeWidth = if (isWinnerPocket) 2.dp.toPx() else 1.1.dp.toPx(),
           )
 
           // Number label inside outer ring of pocket
@@ -580,7 +667,7 @@ private fun RouletteWheelCanvas(
                 text = labelText,
                 style =
                   TextStyle(
-                    color = CreamText,
+                    color = if (isWinnerPocket) Color(0xFFFFF59D) else CreamText,
                     fontSize = (wheelRadius * 0.105f / density).sp,
                     fontWeight = FontWeight.ExtraBold,
                     fontFamily = JetBrainsMonoFontFamily,
@@ -640,7 +727,7 @@ private fun RouletteWheelCanvas(
         } else {
           -90f
         }
-      if (isSpinning || lastOutcome != null) {
+      if (isSpinning || lastOutcome != null || highlightWinningNumber != null) {
         val ballRad = (ballAngleDeg * PI / 180.0).toFloat()
         val ballPos =
           Offset(
@@ -1097,6 +1184,196 @@ fun CompactResultAnnouncementPopup(
             color = CreamText.copy(alpha = 0.85f),
             textAlign = TextAlign.Center,
           )
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun ExpandedSpinWheelOverlay(
+  visible: Boolean,
+  roundNumber: Long,
+  isSpinning: Boolean,
+  pendingWinningNumber: Int?,
+  outcome: SpinOutcome?,
+  isMuted: Boolean,
+  strings: LocalizedStrings,
+  onToggleMute: () -> Unit,
+  onPocketTick: () -> Unit,
+  onSpinFinished: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val backdropAlpha by
+    animateFloatAsState(
+      targetValue = if (visible) 0.82f else 0f,
+      animationSpec = tween(durationMillis = 360),
+      label = "expanded_wheel_backdrop_alpha",
+    )
+
+  AnimatedVisibility(
+    visible = visible,
+    enter =
+      fadeIn(tween(260)) +
+        scaleIn(initialScale = 0.34f, animationSpec = tween(420, easing = FastOutSlowInEasing)) +
+        slideInVertically(animationSpec = tween(420, easing = FastOutSlowInEasing)) { -it / 3 },
+    exit =
+      fadeOut(tween(340)) +
+        scaleOut(targetScale = 0.34f, animationSpec = tween(460, easing = FastOutSlowInEasing)) +
+        slideOutVertically(animationSpec = tween(460, easing = FastOutSlowInEasing)) { -it / 3 },
+    modifier = modifier.fillMaxSize().testTag("expanded_spin_wheel_overlay"),
+  ) {
+    BoxWithConstraints(
+      modifier =
+        Modifier
+          .fillMaxSize()
+          .background(Color.Black.copy(alpha = backdropAlpha))
+          .clickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
+            onClick = {},
+          )
+          .padding(horizontal = 16.dp, vertical = 20.dp),
+      contentAlignment = Alignment.Center,
+    ) {
+      val wheelSize = minOf(maxWidth * 0.80f, maxHeight * 0.44f, 296.dp)
+      val revealNum = if (!isSpinning) outcome?.winningNumber else null
+
+      IconButton(
+        onClick = onToggleMute,
+        modifier =
+          Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = 12.dp, end = 4.dp)
+            .clip(CircleShape)
+            .background(VelvetCard.copy(alpha = 0.88f))
+            .border(1.2.dp, RoyalGold.copy(alpha = 0.7f), CircleShape)
+            .minimumInteractiveComponentSize()
+            .testTag("overlay_sound_toggle"),
+      ) {
+        Icon(
+          imageVector =
+            if (isMuted) Icons.AutoMirrored.Filled.VolumeOff
+            else Icons.AutoMirrored.Filled.VolumeUp,
+          contentDescription = stringResource(R.string.cd_sound_toggle),
+          tint = if (isMuted) MutedGoldText else GoldBright,
+        )
+      }
+
+      Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Surface(
+          shape = RoundedCornerShape(999.dp),
+          color = VelvetCard.copy(alpha = 0.92f),
+          modifier = Modifier.border(1.2.dp, GoldBright.copy(alpha = 0.75f), RoundedCornerShape(999.dp)),
+        ) {
+          Text(
+            text =
+              if (isSpinning) "🎰 ROUND #$roundNumber • SPINNING..."
+              else "🏆 ROUND #$roundNumber • RESULT #${revealNum ?: "--"}",
+            style =
+              MaterialTheme.typography.labelLarge.copy(
+                fontFamily = CinzelFontFamily,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.8.sp,
+              ),
+            color = GoldBright,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+          )
+        }
+
+        RouletteWheelCanvas(
+          wheelDiameter = wheelSize,
+          pendingWinningNumber = pendingWinningNumber,
+          isSpinning = isSpinning,
+          lastOutcome = outcome,
+          highlightWinningNumber = revealNum,
+          driveSpinAnimation = true,
+          onPocketTick = onPocketTick,
+          onSpinFinished = onSpinFinished,
+        )
+
+        AnimatedVisibility(
+          visible = !isSpinning && outcome != null,
+          enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.85f, animationSpec = tween(260)),
+          exit = fadeOut(tween(180)),
+        ) {
+          val safeOutcome = outcome ?: return@AnimatedVisibility
+          val ballColor =
+            when (RouletteRules.tileColorFor(safeOutcome.winningNumber)) {
+              TileColor.EMERALD -> EmeraldBright
+              TileColor.RED -> CrimsonTile
+              TileColor.SLATE -> SlateTile
+            }
+          val colorLabel =
+            when (RouletteRules.tileColorFor(safeOutcome.winningNumber)) {
+              TileColor.EMERALD -> "GREEN"
+              TileColor.RED -> strings.redBadge
+              TileColor.SLATE -> strings.blackBadge
+            }
+          val isWin = safeOutcome.payoutWon > 0L
+
+          Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = if (isWin) EmeraldFeltDark else VelvetCard,
+            modifier =
+              Modifier
+                .fillMaxWidth()
+                .widthIn(max = 330.dp)
+                .shadow(16.dp, RoundedCornerShape(18.dp))
+                .border(2.dp, GoldBright, RoundedCornerShape(18.dp))
+                .testTag("expanded_wheel_result_card"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              Box(
+                modifier =
+                  Modifier
+                    .size(48.dp)
+                    .shadow(8.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(ballColor)
+                    .border(2.5.dp, GoldBright, CircleShape),
+                contentAlignment = Alignment.Center,
+              ) {
+                Text(
+                  text = safeOutcome.winningNumber.toString(),
+                  style =
+                    MaterialTheme.typography.titleLarge.copy(
+                      fontFamily = JetBrainsMonoFontFamily,
+                      fontWeight = FontWeight.ExtraBold,
+                    ),
+                  color = CreamText,
+                )
+              }
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text =
+                    if (isWin) "🏆 ${strings.winBannerPrefix} +${RouletteRules.formatRupees(safeOutcome.payoutWon)}"
+                    else "🎯 ${strings.winningNumberLabel}: #${safeOutcome.winningNumber} ($colorLabel)",
+                  style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                  color = if (isWin) GoldBright else CreamText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text =
+                    if (isWin) "#${safeOutcome.winningNumber} ($colorLabel) • Credited to Wallet"
+                    else strings.noWinSub,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = CreamText.copy(alpha = 0.85f),
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
         }
       }
     }
