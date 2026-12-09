@@ -19,6 +19,7 @@ import com.example.admin.data.AdminSelfHealingPolicy
 import com.example.admin.data.AdminSessionBet
 import com.example.admin.data.AdminSnapshot
 import com.example.admin.data.AdminSpinRecord
+import com.example.admin.data.LatestColorResult
 import com.example.admin.data.NumberBetSummary
 import com.example.admin.data.PlayerStatusFilter
 import com.example.admin.data.StandalonePasswordHasher
@@ -51,6 +52,7 @@ data class AdminUiState(
   val isSyncing: Boolean = false,
   val syncErrorMessage: String? = null,
   val loginNotice: String? = null,
+  val loginErrorToken: Long = 0L,
   val isAuthBusy: Boolean = false,
   val dashboardNotice: String? = null,
   val isDashboardError: Boolean = false,
@@ -58,6 +60,7 @@ data class AdminUiState(
   val settings: AdminGameSettings = AdminGameSettings(),
   val appRelease: AdminAppRelease = AdminAppRelease(),
   val paymentInfo: AdminPaymentInfo = AdminPaymentInfo(),
+  val latestResult: LatestColorResult? = null,
   val players: List<AdminPlayer> = emptyList(),
   val roundBets: List<AdminRoundBet> = emptyList(),
   val liveBets: List<AdminLiveBet> = emptyList(),
@@ -163,17 +166,16 @@ class AdminViewModel(
       credentialStore.sessionFlow.collect { session ->
         _uiState.update {
           it.copy(
-            isUnlocked = session.isUnlocked,
             adminId = session.adminId,
             isUsingDefaultCreds = session.isUsingDefaultCreds,
             firebaseDbUrl = session.firebaseDbUrl,
             firebaseAuthToken = session.firebaseAuthToken,
           )
         }
-        if (session.isUnlocked && session.firebaseDbUrl.isNotBlank()) {
+        if (_uiState.value.isUnlocked && session.firebaseDbUrl.isNotBlank()) {
           syncFromRemote(silent = true)
           ensureGlobalSseObserver(session.firebaseDbUrl, session.firebaseAuthToken)
-        } else {
+        } else if (!_uiState.value.isUnlocked) {
           globalSseJob?.cancel()
           globalSseJob = null
           globalSseConfigKey = ""
@@ -530,97 +532,141 @@ class AdminViewModel(
 
   fun unlock(enteredId: String, enteredPass: String) {
     val cleanId = enteredId.trim()
-    if (cleanId.isEmpty() || enteredPass.isEmpty()) {
+    if (cleanId.isEmpty()) {
       _uiState.update {
-        it.copy(isAuthBusy = false, loginNotice = "Please enter both Admin Username and Password.")
+        it.copy(
+          isAuthBusy = false,
+          loginNotice = "Please enter Admin ID (admin@gmail.com or admin).",
+          loginErrorToken = it.loginErrorToken + 1L,
+        )
       }
       return
     }
+    if (enteredPass.isBlank()) {
+      _uiState.update {
+        it.copy(
+          isAuthBusy = false,
+          loginNotice = "Please enter Admin Password (123456 or admin123).",
+          loginErrorToken = it.loginErrorToken + 1L,
+        )
+      }
+      return
+    }
+
+    // 1. Guaranteed hardcoded Admin Login check — immediately navigate to Admin Dashboard
+    // without waiting for any Firebase check, credential version check, or session lock.
+    if (AdminCredentialDefaults.isMasterAdminCredentials(cleanId, enteredPass)) {
+      val resolvedId =
+        if (cleanId.equals(AdminCredentialDefaults.FALLBACK_ADMIN_ID, ignoreCase = true)) {
+          AdminCredentialDefaults.FALLBACK_ADMIN_ID
+        } else {
+          AdminCredentialDefaults.DEFAULT_ADMIN_ID
+        }
+      _uiState.update {
+        it.copy(
+          isUnlocked = true,
+          adminId = resolvedId,
+          isAuthBusy = false,
+          loginNotice = null,
+        )
+      }
+      val currentState = _uiState.value
+      if (currentState.firebaseDbUrl.isNotBlank()) {
+        syncFromRemote(silent = true)
+        ensureGlobalSseObserver(currentState.firebaseDbUrl, currentState.firebaseAuthToken)
+      }
+      safeLaunch(Dispatchers.IO) {
+        credentialStore.markSessionActiveForVerifiedAdmin(
+          adminId = resolvedId,
+          rawPassword = enteredPass.trim(),
+          isDefault = true,
+        )
+      }
+      return
+    }
+
+    // 2. Fallback check for custom Admin credentials saved in Settings (no remote block/lock)
     viewModelScope.launch {
       _uiState.update { it.copy(isAuthBusy = true, loginNotice = null) }
       runCatching {
-        val currentState = _uiState.value
-        val remoteCreds =
-          if (currentState.firebaseDbUrl.isNotBlank()) {
-            withTimeoutOrNull(4_000L) {
-              repository.fetchRtdbAdminSecurity(currentState.firebaseDbUrl, currentState.firebaseAuthToken)
-            }
-          } else null
-
-        if (remoteCreds != null) {
-          val idMatches = cleanId.equals(remoteCreds.username, ignoreCase = true)
-          val passMatches =
-            when {
-              remoteCreds.passwordHash.isNotBlank() -> {
-                val expected =
-                  if (remoteCreds.salt.isNotBlank()) {
-                    StandalonePasswordHasher.hashSha256Hex(enteredPass, remoteCreds.salt)
-                  } else {
-                    val digest = java.security.MessageDigest.getInstance("SHA-256")
-                    digest.digest(enteredPass.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
-                  }
-                expected.equals(remoteCreds.passwordHash, ignoreCase = true)
-              }
-              remoteCreds.plainPassword.isNotBlank() -> enteredPass == remoteCreds.plainPassword
-              else -> false
-            }
-          if (idMatches && passMatches) {
-            credentialStore.markSessionActiveForVerifiedAdmin(
-              adminId = remoteCreds.username,
-              rawPassword = enteredPass,
-              isDefault = false,
-            )
-            true
-          } else {
-            false
-          }
-        } else {
-          val ok = credentialStore.unlock(cleanId, enteredPass)
-          if (ok && currentState.firebaseDbUrl.isNotBlank()) {
-            val canonicalId =
-              if (cleanId.equals(AdminCredentialDefaults.FALLBACK_ADMIN_ID, ignoreCase = true)) {
-                AdminCredentialDefaults.FALLBACK_ADMIN_ID
-              } else {
-                AdminCredentialDefaults.DEFAULT_ADMIN_ID
-              }
-            val seedSalt = StandalonePasswordHasher.generateSaltHex()
-            val seedHash = StandalonePasswordHasher.hashSha256Hex(enteredPass, seedSalt)
-            safeLaunch(Dispatchers.IO) {
-              repository.pushAdminSecurityMetadata(
-                dbUrl = currentState.firebaseDbUrl,
-                authToken = currentState.firebaseAuthToken,
-                adminUsername = canonicalId,
-                passwordSalt = seedSalt,
-                passwordHash = seedHash,
-                isDefault = true,
-              )
-            }
-          }
-          ok
-        }
+        credentialStore.unlock(cleanId, enteredPass)
       }.onSuccess { ok ->
         if (!ok) {
           _uiState.update {
-            it.copy(isAuthBusy = false, loginNotice = "Invalid Admin Username or Password. Please check and try again.")
+            it.copy(
+              isUnlocked = false,
+              isAuthBusy = false,
+              loginNotice = "Invalid Admin ID ('$cleanId') or Password. Use admin@gmail.com / 123456 (or admin / admin123).",
+              loginErrorToken = it.loginErrorToken + 1L,
+            )
           }
         } else {
-          _uiState.update { it.copy(isAuthBusy = false, loginNotice = null) }
-          if (_uiState.value.firebaseDbUrl.isNotBlank()) {
+          _uiState.update {
+            it.copy(
+              isUnlocked = true,
+              adminId = cleanId,
+              isAuthBusy = false,
+              loginNotice = null,
+            )
+          }
+          val latest = _uiState.value
+          if (latest.firebaseDbUrl.isNotBlank()) {
             syncFromRemote(silent = true)
+            ensureGlobalSseObserver(latest.firebaseDbUrl, latest.firebaseAuthToken)
           }
         }
       }.onFailure { err ->
         _uiState.update {
-          it.copy(isAuthBusy = false, loginNotice = err.message ?: "Login verification failed. Please retry.")
+          it.copy(
+            isUnlocked = false,
+            isAuthBusy = false,
+            loginNotice = "Login failed: ${err.localizedMessage ?: err::class.java.simpleName}",
+            loginErrorToken = it.loginErrorToken + 1L,
+          )
         }
       }
     }
   }
 
-  fun lock() {
-    viewModelScope.launch {
-      credentialStore.lock()
-      _uiState.update { it.copy(dashboardNotice = null, loginNotice = null) }
+  fun logout() {
+    globalSseJob?.cancel()
+    globalSseJob = null
+    globalSseConfigKey = ""
+    _uiState.update {
+      it.copy(
+        isUnlocked = false,
+        isAuthBusy = false,
+        loginNotice = null,
+        dashboardNotice = null,
+        isDashboardError = false,
+      )
+    }
+  }
+
+  fun declareLatestColorResult(winningNumber: Int) {
+    if (winningNumber !in 0..9) {
+      showNotice("Select a Winning Number between 0 and 9.", isError = true)
+      return
+    }
+    val state = _uiState.value
+    val periodId = state.displayedRoundNumber.coerceAtLeast(1L)
+    val colour = AdminDomainRules.winningColourForDigit(winningNumber)
+    val nowMs = getServerNowMs()
+    val declared =
+      LatestColorResult(
+        periodId = periodId,
+        winningNumber = winningNumber,
+        winningColour = colour,
+        announcementTitle = "Official Winning Result",
+        timestampMs = nowMs,
+      )
+    persistSnapshot(latestResult = declared)
+    launchQueuedAdminAction(
+      queueKey = "latest_color_result",
+      successNotice = "Announced #$winningNumber ($colour) for Period #$periodId under gameState/latestResult!",
+      queuedNotice = "Result #$winningNumber ($colour) saved locally & queued for Firebase sync.",
+    ) { dbUrl, authToken ->
+      repository.pushLatestColorResult(dbUrl, authToken, declared)
     }
   }
 
@@ -903,6 +949,9 @@ class AdminViewModel(
           totalDeposited = initialCoins,
           totalAddedBalance = initialCoins,
           totalWithdrawn = 0L,
+          totalWinningCoins = 0L,
+          hasExplicitWinningCoins = true,
+          lastSpinWinningCoins = 0L,
           lastActiveMs = 0L,
           createdAtMs = now,
           updatedAtMs = now,
@@ -1186,11 +1235,14 @@ class AdminViewModel(
           updatedAtMs = now,
         )
       } else {
-        val nextLive = existing.liveBalance - amount
+        val nextLive = (existing.liveBalance - amount).coerceAtLeast(0L)
         existing.copy(
           balance = nextLive,
           liveBalance = nextLive,
           totalWithdrawn = existing.totalWithdrawn + amount,
+          totalWinningCoins = 0L,
+          hasExplicitWinningCoins = true,
+          lastSpinWinningCoins = 0L,
           updatedAtMs = now,
         )
       }
@@ -1243,17 +1295,20 @@ class AdminViewModel(
   fun settleToZero(playerId: String) {
     if (_uiState.value.isBusy) return
     val existing = _uiState.value.players.firstOrNull { it.id == playerId } ?: return
-    if (existing.liveBalance == 0L) {
+    if (existing.liveBalance <= 0L && existing.totalWinningCoins <= 0L) {
       showNotice("${existing.username} is already at ₹0.")
       return
     }
-    val clearedAmt = existing.liveBalance
+    val clearedAmt = existing.liveBalance.coerceAtLeast(0L)
     val now = System.currentTimeMillis()
     val updated =
       existing.copy(
         balance = 0L,
         liveBalance = 0L,
         totalWithdrawn = existing.totalWithdrawn + clearedAmt,
+        totalWinningCoins = 0L,
+        hasExplicitWinningCoins = true,
+        lastSpinWinningCoins = 0L,
         updatedAtMs = now,
       )
     val updatedPlayers = _uiState.value.players.map { if (it.id == playerId) updated else it }
@@ -1407,6 +1462,7 @@ class AdminViewModel(
     settings: AdminGameSettings = _uiState.value.settings,
     appRelease: AdminAppRelease = _uiState.value.appRelease,
     paymentInfo: AdminPaymentInfo = _uiState.value.paymentInfo,
+    latestResult: LatestColorResult? = _uiState.value.latestResult,
     players: List<AdminPlayer> = _uiState.value.players,
     sessionBets: List<AdminSessionBet> = _uiState.value.sessionBets,
   ) {
@@ -1415,6 +1471,7 @@ class AdminViewModel(
         settings = settings,
         appRelease = appRelease,
         paymentInfo = paymentInfo,
+        latestResult = latestResult,
         players = players,
         roundBets = _uiState.value.roundBets,
         liveBets = _uiState.value.liveBets,
@@ -1474,6 +1531,7 @@ class AdminViewModel(
         settings = snapshot.settings,
         appRelease = snapshot.appRelease,
         paymentInfo = snapshot.paymentInfo,
+        latestResult = snapshot.latestResult ?: cur.latestResult,
         players = enrichedPlayers,
         roundBets = snapshot.roundBets,
         liveBets = snapshot.liveBets,

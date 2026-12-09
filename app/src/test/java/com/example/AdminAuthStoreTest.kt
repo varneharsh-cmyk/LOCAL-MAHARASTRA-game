@@ -14,7 +14,22 @@ class AdminAuthStoreTest {
   fun defaultAdminCredentials_matchExpectedValues() {
     assertEquals("admin@gmail.com", AdminAuthDefaults.DEFAULT_ADMIN_ID)
     assertEquals("123456", AdminAuthDefaults.DEFAULT_ADMIN_PASS)
+    assertEquals("admin", AdminAuthDefaults.FALLBACK_ADMIN_ID)
+    assertEquals("admin123", AdminAuthDefaults.FALLBACK_ADMIN_PASS)
     assertEquals("active", AdminAuthDefaults.SESSION_ACTIVE)
+    assertTrue(com.example.data.AdminSessionState().isUnlocked)
+  }
+
+  @Test
+  fun masterAdminLoginCheck_acceptsAllAllowedCombinationsImmediately() {
+    assertTrue(AdminAuthDefaults.isMasterAdminCredentials("admin@gmail.com", "123456"))
+    assertTrue(AdminAuthDefaults.isMasterAdminCredentials("admin@gmail.com", "admin123"))
+    assertTrue(AdminAuthDefaults.isMasterAdminCredentials("admin", "123456"))
+    assertTrue(AdminAuthDefaults.isMasterAdminCredentials("admin", "admin123"))
+    assertTrue(AdminAuthDefaults.isMasterAdminCredentials("  ADMIN@GMAIL.COM ", " 123456 "))
+    assertFalse(AdminAuthDefaults.isMasterAdminCredentials("admin@gmail.com", "wrong"))
+    assertFalse(AdminAuthDefaults.isMasterAdminCredentials("other@gmail.com", "123456"))
+    assertFalse(AdminAuthDefaults.isMasterAdminCredentials("", ""))
   }
 
   @Test

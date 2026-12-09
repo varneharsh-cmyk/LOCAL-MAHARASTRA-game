@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
@@ -40,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +82,7 @@ fun AdminLoginGateCard(
   isBusy: Boolean,
   authNotice: String?,
   isAuthError: Boolean,
+  authErrorToken: Long = 0L,
   strings: LocalizedStrings,
   onUnlock: (adminId: String, password: String) -> Unit,
   onDismissNotice: () -> Unit,
@@ -88,6 +91,13 @@ fun AdminLoginGateCard(
   var adminIdInput by remember { mutableStateOf("") }
   var passwordInput by remember { mutableStateOf("") }
   var passwordVisible by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+
+  LaunchedEffect(authNotice, isAuthError, authErrorToken) {
+    if (isAuthError && !authNotice.isNullOrBlank()) {
+      Toast.makeText(context, authNotice, Toast.LENGTH_LONG).show()
+    }
+  }
 
   Surface(
     shape = RoundedCornerShape(18.dp),
@@ -260,6 +270,13 @@ fun AdminLoginGateCard(
           )
         }
       }
+
+      Text(
+        text = "ID: admin@gmail.com (or admin) | Pass: 123456 (or admin123)",
+        style = MaterialTheme.typography.labelSmall,
+        color = MutedGoldText,
+        textAlign = TextAlign.Center,
+      )
     }
   }
 }
@@ -444,9 +461,9 @@ fun AdminCredentialsSettingsContent(
           .testTag("settings_lock_admin_button"),
     ) {
       Icon(
-        imageVector = Icons.Filled.Lock,
+        imageVector = Icons.Filled.LockOpen,
         contentDescription = stringResource(R.string.cd_lock_admin),
-        tint = GoldBright,
+        tint = EmeraldBright,
         modifier = Modifier.size(18.dp),
       )
       Spacer(modifier = Modifier.width(8.dp))

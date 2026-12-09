@@ -15,6 +15,7 @@ import com.example.model.AppLanguage
 import com.example.model.AppReleaseInfo
 import com.example.model.BetValidationRejection
 import com.example.model.LastRoundBetSnapshot
+import com.example.model.OfficialWinningResult
 import com.example.model.PendingRtdbWrite
 import com.example.model.RangeGroup
 import com.example.model.ReferralInviteHelper
@@ -69,6 +70,7 @@ class RouletteViewModel(
   initialSessionId: String = "",
   initialLoginTimestampMs: Long = 0L,
   initialLiveBalance: Long? = null,
+  initialWinningCoins: Long = 0L,
   initialTotalAdded: Long? = null,
   initialTotalWithdrawn: Long? = null,
   initialReferralCode: String = "",
@@ -88,9 +90,10 @@ class RouletteViewModel(
         activePlayerName = initialPlayerName.ifBlank { currentUserId },
         currentSessionId = initialSessionId,
         loginTimestampMs = initialLoginTimestampMs,
-        rtdbSyncedLiveBalance = initialLiveBalance,
-        rtdbSyncedTotalAdded = initialTotalAdded,
-        rtdbSyncedTotalWithdrawn = initialTotalWithdrawn,
+        rtdbSyncedLiveBalance = (initialLiveBalance ?: 0L).coerceAtLeast(0L),
+        rtdbSyncedWinningCoins = initialWinningCoins.coerceAtLeast(0L),
+        rtdbSyncedTotalAdded = (initialTotalAdded ?: 0L).coerceAtLeast(0L),
+        rtdbSyncedTotalWithdrawn = (initialTotalWithdrawn ?: 0L).coerceAtLeast(0L),
         backendReferralCode = initialReferralCode.takeIf { it.isNotBlank() },
         isCloudSyncing = false,
       )
@@ -334,12 +337,48 @@ class RouletteViewModel(
                     val path = envelope?.optString("path", "") ?: ""
                     val rawData = envelope?.opt("data")
                     if (!walletTxMutex.isLocked && !_uiState.value.isSpinning) {
-                      if (eventType == "put" && path == "/" && rawData is JSONObject) {
-                        applyUserNodeJsonToState(activePid, rawData)
-                      } else {
-                        val refreshed = fetchRtdbPlayerBalances(activePid)
-                        if (refreshed != null && !walletTxMutex.isLocked && !_uiState.value.isSpinning) {
-                          applySyncedBalancesToState(activePid, refreshed)
+                      when {
+                        eventType == "put" && path == "/" && (rawData == null || rawData == JSONObject.NULL) -> {
+                          applySyncedBalancesToState(
+                            activePid,
+                            RtdbPlayerBalances(
+                              liveBalance = 0L,
+                              totalWinningCoins = 0L,
+                              totalAddedBalance = 0L,
+                              totalWithdrawn = 0L,
+                              updatedAtMs = System.currentTimeMillis(),
+                            ),
+                          )
+                          clearLocalBalanceCacheAsync()
+                        }
+                        (eventType == "put" || eventType == "patch") && path == "/" && rawData is JSONObject -> {
+                          applyUserNodeJsonToState(activePid, rawData)
+                        }
+                        path in listOf("/coins", "/liveBalance", "/wallet_coins", "/balance", "/livePoints") -> {
+                          val nextCoins =
+                            when (rawData) {
+                              is Number -> rawData.toLong().coerceAtLeast(0L)
+                              is String -> rawData.trim().toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                              else -> 0L
+                            }
+                          applyLiveBalanceToState(activePid, nextCoins)
+                          if (nextCoins <= 0L) clearLocalBalanceCacheAsync()
+                        }
+                        path in listOf("/winningCoins", "/totalWinningCoins", "/winning_coins") -> {
+                          val nextWin =
+                            when (rawData) {
+                              is Number -> rawData.toLong().coerceAtLeast(0L)
+                              is String -> rawData.trim().toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                              else -> 0L
+                            }
+                          applyWinningCoinsToState(activePid, nextWin)
+                          if (nextWin <= 0L) clearLocalBalanceCacheAsync()
+                        }
+                        else -> {
+                          val refreshed = fetchRtdbPlayerBalances(activePid)
+                          if (refreshed != null && !walletTxMutex.isLocked && !_uiState.value.isSpinning) {
+                            applySyncedBalancesToState(activePid, refreshed)
+                          }
                         }
                       }
                     }
@@ -603,6 +642,11 @@ class RouletteViewModel(
     val rtdbControl = fetchRtdbGameAndSettingsControl(preloadedGlobal = globalObj)
     val rtdbHistory = fetchRtdbResultsHistory()
     val rtdbSpins = fetchRtdbRecentSpins()
+    val rtdbLatestDeclared = fetchRtdbLatestColorResult()
+
+    if (rtdbLatestDeclared != null) {
+      _uiState.update { it.copy(latestDeclaredResult = rtdbLatestDeclared) }
+    }
 
     if (rtdbControl != null) {
       lastRtdbSyncSuccessMs = System.currentTimeMillis()
@@ -2141,17 +2185,35 @@ class RouletteViewModel(
           emptyList()
         }
       val allowOptimisticWinCredit = payout > 0L && !settledRtdbRoundNumbers.contains(spunRoundNumber)
+      val lostAllCoins = payout == 0L && newBalance <= 0L
+      if (lostAllCoins) {
+        clearLocalBalanceCacheAsync()
+      }
       current.copy(
         profileWalletBalance =
-          if (spunPlayerId == null && allowOptimisticWinCredit) newBalance
-          else current.profileWalletBalance,
+          when {
+            lostAllCoins -> 0L
+            spunPlayerId == null && allowOptimisticWinCredit -> newBalance
+            else -> current.profileWalletBalance
+          },
         rtdbSyncedLiveBalance =
-          if (current.rtdbSyncedLiveBalance != null && allowOptimisticWinCredit) newBalance
-          else current.rtdbSyncedLiveBalance,
+          when {
+            lostAllCoins -> 0L
+            current.rtdbSyncedLiveBalance != null && allowOptimisticWinCredit -> newBalance
+            else -> current.rtdbSyncedLiveBalance
+          },
         rtdbSyncedWinningCoins =
-          if (allowOptimisticWinCredit) (current.rtdbSyncedWinningCoins ?: 0L) + payout
-          else current.rtdbSyncedWinningCoins,
-        lmPlayers = updatedPlayers,
+          when {
+            lostAllCoins -> 0L
+            allowOptimisticWinCredit -> (current.rtdbSyncedWinningCoins ?: 0L) + payout
+            else -> current.rtdbSyncedWinningCoins
+          },
+        lmPlayers =
+          if (lostAllCoins && spunPlayerId != null) {
+            updatedPlayers.map { p -> if (p.id == spunPlayerId) p.copy(balance = 0L) else p }
+          } else {
+            updatedPlayers
+          },
         numberBets = emptyMap(),
         evenBet = 0L,
         oddBet = 0L,
@@ -2367,36 +2429,126 @@ class RouletteViewModel(
   }
 
   fun unlockAdminPanel(enteredId: String, enteredPassword: String) {
+    val cleanId = enteredId.trim()
+    if (cleanId.isEmpty()) {
+      _uiState.update {
+        it.copy(
+          isAdminAuthBusy = false,
+          adminAuthNotice = "Please enter Admin ID (admin@gmail.com or admin).",
+          isAdminAuthError = true,
+          adminAuthErrorToken = it.adminAuthErrorToken + 1L,
+        )
+      }
+      return
+    }
+    if (enteredPassword.isBlank()) {
+      _uiState.update {
+        it.copy(
+          isAdminAuthBusy = false,
+          adminAuthNotice = "Please enter Admin Password (123456 or admin123).",
+          isAdminAuthError = true,
+          adminAuthErrorToken = it.adminAuthErrorToken + 1L,
+        )
+      }
+      return
+    }
+
+    // Guaranteed immediate admin check (no remote lock or version block)
+    if (com.example.data.AdminAuthDefaults.isMasterAdminCredentials(cleanId, enteredPassword)) {
+      soundEngine.playChipClick()
+      _uiState.update { current ->
+        current.copy(
+          isAdminAuthBusy = false,
+          isAdminUnlocked = true,
+          adminAuthNotice = null,
+          isAdminAuthError = false,
+        )
+      }
+      return
+    }
+
     val state = _uiState.value
     if (state.isAdminAuthBusy) return
     val authRepo = adminAuthRepository ?: return
     soundEngine.playChipClick()
     _uiState.update { it.copy(isAdminAuthBusy = true, adminAuthNotice = null, isAdminAuthError = false) }
     viewModelScope.launch {
-      val unlocked = authRepo.unlockAdmin(enteredId, enteredPassword)
-      _uiState.update { current ->
-        current.copy(
-          isAdminAuthBusy = false,
-          isAdminUnlocked = unlocked,
-          adminAuthNotice = if (unlocked) null else current.strings.invalidAdminCredentialsMsg,
-          isAdminAuthError = !unlocked,
-        )
+      runCatching {
+        authRepo.unlockAdmin(cleanId, enteredPassword)
+      }.onSuccess { unlocked ->
+        _uiState.update { current ->
+          current.copy(
+            isAdminAuthBusy = false,
+            isAdminUnlocked = unlocked,
+            adminAuthNotice =
+              if (unlocked) null
+              else "Invalid Admin ID ('$cleanId') or Password. Use admin@gmail.com / 123456 (or admin / admin123).",
+            isAdminAuthError = !unlocked,
+            adminAuthErrorToken = if (unlocked) current.adminAuthErrorToken else current.adminAuthErrorToken + 1L,
+          )
+        }
+      }.onFailure { err ->
+        _uiState.update { current ->
+          current.copy(
+            isAdminAuthBusy = false,
+            isAdminUnlocked = false,
+            adminAuthNotice = "Login failed: ${err.localizedMessage ?: err::class.java.simpleName}",
+            isAdminAuthError = true,
+            adminAuthErrorToken = current.adminAuthErrorToken + 1L,
+          )
+        }
       }
     }
   }
 
   fun lockAdminPanel() {
-    val authRepo = adminAuthRepository ?: return
     soundEngine.playChipClick()
-    viewModelScope.launch {
-      authRepo.lockAdmin()
-      _uiState.update { current ->
-        current.copy(
-          isAdminUnlocked = false,
-          adminAuthNotice = current.strings.adminLockedNotice,
-          isAdminAuthError = false,
-        )
-      }
+    _uiState.update { current ->
+      current.copy(
+        isAdminUnlocked = false,
+        adminAuthNotice = null,
+        isAdminAuthError = false,
+      )
+    }
+  }
+
+  fun declareLatestColorResult(winningNumber: Int) {
+    val state = _uiState.value
+    if (state.isMonitorBusy) return
+    if (winningNumber !in 0..9) {
+      _uiState.update { it.copy(adminMonitorNotice = "Please choose a winning number between 0 and 9.") }
+      return
+    }
+    soundEngine.playChipClick()
+    val periodId = state.currentRoundNumber
+    val winningColour = RouletteRules.winningColourForDigit(winningNumber)
+    val nowMs = getServerNowMs()
+    val resultObj =
+      OfficialWinningResult(
+        periodId = periodId,
+        winningNumber = winningNumber,
+        winningColour = winningColour,
+        announcementTitle = "Official Winning Result",
+        timestampMs = nowMs,
+      )
+    _uiState.update {
+      it.copy(
+        isMonitorBusy = true,
+        latestDeclaredResult = resultObj,
+        adminMonitorNotice = "Announced #$winningNumber ($winningColour) for Period #$periodId",
+      )
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+      val payload =
+        JSONObject().apply {
+          put("periodId", periodId)
+          put("winningNumber", winningNumber)
+          put("winningColour", winningColour)
+          put("announcementTitle", "Official Winning Result")
+          put("timestamp", nowMs)
+        }.toString()
+      httpWriteJsonQueued("PUT", "${ReferralInviteHelper.RTDB_BASE_URL}/gameState/latestResult.json", payload)
+      _uiState.update { it.copy(isMonitorBusy = false) }
     }
   }
 
@@ -2587,6 +2739,30 @@ class RouletteViewModel(
     val maintenanceMode: Boolean,
     val maintenanceMessage: String,
   )
+
+  private suspend fun fetchRtdbLatestColorResult(): OfficialWinningResult? =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        val raw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/gameState/latestResult.json")
+        if (!raw.trim().startsWith("{")) return@runCatching null
+        val obj = JSONObject(raw)
+        val num = obj.optInt("winningNumber", -1)
+        if (num !in 0..9) return@runCatching null
+        val colour =
+          obj.optString("winningColour", "").trim().ifBlank {
+            RouletteRules.winningColourForDigit(num)
+          }
+        OfficialWinningResult(
+          periodId = obj.optLong("periodId", 1L).coerceAtLeast(1L),
+          winningNumber = num,
+          winningColour = colour,
+          announcementTitle =
+            obj.optString("announcementTitle", "Official Winning Result")
+              .ifBlank { "Official Winning Result" },
+          timestampMs = obj.optLong("timestamp", 0L).coerceAtLeast(0L),
+        )
+      }.getOrNull()
+    }
 
   private suspend fun fetchRtdbGlobalGameStateJson(): JSONObject? =
     withContext(Dispatchers.IO) {
@@ -3320,8 +3496,16 @@ class RouletteViewModel(
     }
   }
 
+  private fun clearLocalBalanceCacheAsync() {
+    val store = playerSessionStore ?: return
+    safeLaunch(Dispatchers.IO) {
+      store.clearCachedBalancesLocal()
+    }
+  }
+
   private fun applyLiveBalanceToState(playerId: String, liveBalance: Long) {
     val safeBal = liveBalance.coerceAtLeast(0L)
+    if (safeBal <= 0L) clearLocalBalanceCacheAsync()
     _uiState.update { cur ->
       if (cur.effectivePlayerId != playerId && sanitizeRtdbKey(cur.effectivePlayerId) != sanitizeRtdbKey(playerId)) {
         return@update cur
@@ -3342,7 +3526,21 @@ class RouletteViewModel(
     }
   }
 
+  private fun applyWinningCoinsToState(playerId: String, winningCoins: Long) {
+    val safeWin = winningCoins.coerceAtLeast(0L)
+    if (safeWin <= 0L) clearLocalBalanceCacheAsync()
+    _uiState.update { cur ->
+      if (cur.effectivePlayerId != playerId && sanitizeRtdbKey(cur.effectivePlayerId) != sanitizeRtdbKey(playerId)) {
+        return@update cur
+      }
+      cur.copy(rtdbSyncedWinningCoins = safeWin)
+    }
+  }
+
   private fun applySyncedBalancesToState(playerId: String, syncedBalances: RtdbPlayerBalances) {
+    val safeLive = syncedBalances.liveBalance.coerceAtLeast(0L)
+    val safeWin = syncedBalances.totalWinningCoins.coerceAtLeast(0L)
+    if (safeLive <= 0L || safeWin <= 0L) clearLocalBalanceCacheAsync()
     _uiState.update { cur ->
       if (cur.effectivePlayerId != playerId && sanitizeRtdbKey(cur.effectivePlayerId) != sanitizeRtdbKey(playerId)) {
         return@update cur
@@ -3352,9 +3550,9 @@ class RouletteViewModel(
           cur.lmPlayers.map { p ->
             if (p.id == cur.activePlayerId) {
               p.copy(
-                balance = syncedBalances.liveBalance,
-                totalDeposited = syncedBalances.totalAddedBalance,
-                totalWithdrawn = syncedBalances.totalWithdrawn,
+                balance = safeLive,
+                totalDeposited = syncedBalances.totalAddedBalance.coerceAtLeast(0L),
+                totalWithdrawn = syncedBalances.totalWithdrawn.coerceAtLeast(0L),
               )
             } else p
           }
@@ -3362,24 +3560,18 @@ class RouletteViewModel(
           cur.lmPlayers
         }
       cur.copy(
-        rtdbSyncedLiveBalance = syncedBalances.liveBalance,
-        rtdbSyncedWinningCoins = syncedBalances.totalWinningCoins,
-        rtdbSyncedTotalAdded = syncedBalances.totalAddedBalance,
-        rtdbSyncedTotalWithdrawn = syncedBalances.totalWithdrawn,
+        rtdbSyncedLiveBalance = safeLive,
+        rtdbSyncedWinningCoins = safeWin,
+        rtdbSyncedTotalAdded = syncedBalances.totalAddedBalance.coerceAtLeast(0L),
+        rtdbSyncedTotalWithdrawn = syncedBalances.totalWithdrawn.coerceAtLeast(0L),
         lmPlayers = updatedPlayers,
       )
     }
   }
 
   private fun applyUserNodeJsonToState(playerId: String, uObj: JSONObject) {
-    val live =
-      listOf("liveBalance", "livePoints", "balance", "coins")
-        .firstOrNull { uObj.has(it) && !uObj.isNull(it) }
-        ?.let { uObj.optLong(it, 0L).coerceAtLeast(0L) }
-    val winCoins =
-      if (uObj.has("totalWinningCoins") && !uObj.isNull("totalWinningCoins")) {
-        uObj.optLong("totalWinningCoins", 0L).coerceAtLeast(0L)
-      } else null
+    val live = PlayerAuthRules.readFirstLongOrNull(uObj, *PlayerAuthRules.COINS_KEYS)
+    val winCoins = PlayerAuthRules.readFirstLongOrNull(uObj, *PlayerAuthRules.WINNING_COINS_KEYS)
     val added =
       listOf("totalAddedBalance", "totalAddedPoints", "totalDeposited")
         .firstOrNull { uObj.has(it) && !uObj.isNull(it) }
@@ -3388,14 +3580,17 @@ class RouletteViewModel(
       listOf("totalWithdrawn", "totalWithdrawnPoints")
         .firstOrNull { uObj.has(it) && !uObj.isNull(it) }
         ?.let { uObj.optLong(it, 0L).coerceAtLeast(0L) }
+    if ((live != null && live <= 0L) || (winCoins != null && winCoins <= 0L)) {
+      clearLocalBalanceCacheAsync()
+    }
     _uiState.update { cur ->
       if (cur.effectivePlayerId != playerId && sanitizeRtdbKey(cur.effectivePlayerId) != sanitizeRtdbKey(playerId)) {
         return@update cur
       }
-      val nextLive = live ?: cur.rtdbSyncedLiveBalance
-      val nextWin = winCoins ?: cur.rtdbSyncedWinningCoins
+      val nextLive = (live ?: cur.rtdbSyncedLiveBalance ?: 0L).coerceAtLeast(0L)
+      val nextWin = (winCoins ?: cur.rtdbSyncedWinningCoins ?: 0L).coerceAtLeast(0L)
       val updatedPlayers =
-        if (cur.activePlayerId != null && nextLive != null) {
+        if (cur.activePlayerId != null) {
           cur.lmPlayers.map { p ->
             if (p.id == cur.activePlayerId) p.copy(balance = nextLive) else p
           }
@@ -3539,16 +3734,7 @@ class RouletteViewModel(
     val txRes =
       httpRtdbRunTransaction("users/$safePid") { cur ->
         val base = buildSafeUserTxBase(cur, safePid, playerName)
-        val currBal =
-          listOf("liveBalance", "livePoints", "balance", "coins")
-            .firstNotNullOfOrNull { k ->
-              when {
-                base.has(k) && !base.isNull(k) -> base.optLong(k, 0L)
-                playerFallback != null && playerFallback.has(k) && !playerFallback.isNull(k) ->
-                  playerFallback.optLong(k, 0L)
-                else -> null
-              }
-            }?.coerceAtLeast(0L) ?: 0L
+        val currBal = PlayerAuthRules.resolveCoinsBalance(base, playerFallback)
         latestSeenBal = currBal
         if (currBal < amount) {
           return@httpRtdbRunTransaction false to null
@@ -3559,10 +3745,11 @@ class RouletteViewModel(
             base.optLong("totalCoinsBet", 0L).coerceAtLeast(0L),
             playerFallback?.optLong("totalCoinsBet", 0L)?.coerceAtLeast(0L) ?: 0L,
           )
-        base.put("liveBalance", nextBal)
-        base.put("livePoints", nextBal)
-        base.put("balance", nextBal)
         base.put("coins", nextBal)
+        base.put("liveBalance", nextBal)
+        base.put("wallet_coins", nextBal)
+        base.put("balance", nextBal)
+        base.put("livePoints", nextBal)
         base.put("totalCoinsBet", prevBet + amount)
         base.put("updatedAt", System.currentTimeMillis())
         true to base
@@ -3570,15 +3757,16 @@ class RouletteViewModel(
     return when (txRes) {
       is RtdbTxResult.Committed -> {
         val committed = txRes.value ?: JSONObject()
-        val nextBal = committed.optLong("liveBalance", 0L).coerceAtLeast(0L)
+        val nextBal = PlayerAuthRules.readFirstLong(committed, *PlayerAuthRules.COINS_KEYS)
         val totalBet = committed.optLong("totalCoinsBet", 0L).coerceAtLeast(0L)
         val nowMs = System.currentTimeMillis()
         val pPatch =
           JSONObject().apply {
-            put("liveBalance", nextBal)
-            put("livePoints", nextBal)
-            put("balance", nextBal)
             put("coins", nextBal)
+            put("liveBalance", nextBal)
+            put("wallet_coins", nextBal)
+            put("balance", nextBal)
+            put("livePoints", nextBal)
             put("totalCoinsBet", totalBet)
             put("updatedAt", nowMs)
           }.toString()
@@ -3611,37 +3799,30 @@ class RouletteViewModel(
     val txRes =
       httpRtdbRunTransaction("users/$safePid") { cur ->
         val base = buildSafeUserTxBase(cur, safePid, playerName)
-        val currBal =
-          listOf("liveBalance", "livePoints", "balance", "coins")
-            .firstNotNullOfOrNull { k ->
-              when {
-                base.has(k) && !base.isNull(k) -> base.optLong(k, 0L)
-                playerFallback != null && playerFallback.has(k) && !playerFallback.isNull(k) ->
-                  playerFallback.optLong(k, 0L)
-                else -> null
-              }
-            }?.coerceAtLeast(0L) ?: 0L
-        val nextBal = currBal + amount
+        val currBal = PlayerAuthRules.resolveCoinsBalance(base, playerFallback)
+        val nextBal = (currBal + amount).coerceAtLeast(0L)
         val prevBet = base.optLong("totalCoinsBet", 0L).coerceAtLeast(0L)
-        base.put("liveBalance", nextBal)
-        base.put("livePoints", nextBal)
-        base.put("balance", nextBal)
         base.put("coins", nextBal)
+        base.put("liveBalance", nextBal)
+        base.put("wallet_coins", nextBal)
+        base.put("balance", nextBal)
+        base.put("livePoints", nextBal)
         base.put("totalCoinsBet", (prevBet - amount).coerceAtLeast(0L))
         base.put("updatedAt", System.currentTimeMillis())
         true to base
       }
     if (txRes is RtdbTxResult.Committed) {
       val committed = txRes.value ?: return null
-      val nextBal = committed.optLong("liveBalance", 0L).coerceAtLeast(0L)
+      val nextBal = PlayerAuthRules.readFirstLong(committed, *PlayerAuthRules.COINS_KEYS)
       val totalBet = committed.optLong("totalCoinsBet", 0L).coerceAtLeast(0L)
       val nowMs = System.currentTimeMillis()
       val pPatch =
         JSONObject().apply {
-          put("liveBalance", nextBal)
-          put("livePoints", nextBal)
-          put("balance", nextBal)
           put("coins", nextBal)
+          put("liveBalance", nextBal)
+          put("wallet_coins", nextBal)
+          put("balance", nextBal)
+          put("livePoints", nextBal)
           put("totalCoinsBet", totalBet)
           put("updatedAt", nowMs)
         }.toString()
@@ -3675,32 +3856,25 @@ class RouletteViewModel(
     val txRes =
       httpRtdbRunTransaction("users/$safePid") { cur ->
         val base = buildSafeUserTxBase(cur, safePid, playerName)
-        val currBal =
-          listOf("liveBalance", "livePoints", "balance", "coins")
-            .firstNotNullOfOrNull { k ->
-              when {
-                base.has(k) && !base.isNull(k) -> base.optLong(k, 0L)
-                playerFallback != null && playerFallback.has(k) && !playerFallback.isNull(k) ->
-                  playerFallback.optLong(k, 0L)
-                else -> null
-              }
-            }?.coerceAtLeast(0L) ?: 0L
-        val currWin =
+        val currBal = PlayerAuthRules.resolveCoinsBalance(base, playerFallback)
+        val currWin = PlayerAuthRules.resolveWinningCoinsBalance(base, playerFallback)
+        val nextBal = if (won > 0L) (currBal + won).coerceAtLeast(0L) else currBal.coerceAtLeast(0L)
+        // Strict loss reset: whenever balance hits 0 (all coins lost), reset both coins and winningCoins to 0.
+        val nextWin =
           when {
-            base.has("totalWinningCoins") && !base.isNull("totalWinningCoins") ->
-              base.optLong("totalWinningCoins", 0L)
-            playerFallback != null && playerFallback.has("totalWinningCoins") ->
-              playerFallback.optLong("totalWinningCoins", 0L)
-            else -> 0L
-          }.coerceAtLeast(0L)
-        val nextBal = if (won > 0L) currBal + won else currBal
-        val nextWin = if (won > 0L) currWin + won else currWin
-        base.put("liveBalance", nextBal)
-        base.put("livePoints", nextBal)
-        base.put("balance", nextBal)
+            nextBal <= 0L -> 0L
+            won > 0L -> (currWin + won).coerceAtLeast(0L)
+            else -> currWin.coerceAtLeast(0L)
+          }
         base.put("coins", nextBal)
+        base.put("liveBalance", nextBal)
+        base.put("wallet_coins", nextBal)
+        base.put("balance", nextBal)
+        base.put("livePoints", nextBal)
+        base.put("winningCoins", nextWin)
         base.put("totalWinningCoins", nextWin)
-        base.put("lastSpinWinningCoins", won)
+        base.put("winning_coins", nextWin)
+        base.put("lastSpinWinningCoins", if (nextBal <= 0L) 0L else won)
         base.put("lastSpinStake", settledStake.coerceAtLeast(0L))
         base.put("lastSpinRoundId", roundNumber)
         base.put("updatedAt", System.currentTimeMillis())
@@ -3708,17 +3882,23 @@ class RouletteViewModel(
       }
     if (txRes is RtdbTxResult.Committed) {
       val committed = txRes.value ?: return
-      val nextBal = committed.optLong("liveBalance", 0L).coerceAtLeast(0L)
-      val nextWin = committed.optLong("totalWinningCoins", 0L).coerceAtLeast(0L)
+      val nextBal = PlayerAuthRules.readFirstLong(committed, *PlayerAuthRules.COINS_KEYS)
+      val nextWin = PlayerAuthRules.readFirstLong(committed, *PlayerAuthRules.WINNING_COINS_KEYS)
+      if (nextBal <= 0L || nextWin <= 0L) {
+        clearLocalBalanceCacheAsync()
+      }
       val nowMs = System.currentTimeMillis()
       val pPatch =
         JSONObject().apply {
-          put("liveBalance", nextBal)
-          put("livePoints", nextBal)
-          put("balance", nextBal)
           put("coins", nextBal)
+          put("liveBalance", nextBal)
+          put("wallet_coins", nextBal)
+          put("balance", nextBal)
+          put("livePoints", nextBal)
+          put("winningCoins", nextWin)
           put("totalWinningCoins", nextWin)
-          put("lastSpinWinningCoins", won)
+          put("winning_coins", nextWin)
+          put("lastSpinWinningCoins", if (nextBal <= 0L) 0L else won)
           put("lastSpinStake", settledStake.coerceAtLeast(0L))
           put("lastSpinRoundId", roundNumber)
           put("updatedAt", nowMs)
@@ -3747,6 +3927,7 @@ class RouletteViewModel(
         cur.copy(
           rtdbSyncedLiveBalance = nextBal,
           rtdbSyncedWinningCoins = nextWin,
+          profileWalletBalance = if (cur.activePlayerId == null) nextBal else cur.profileWalletBalance,
           lmPlayers = updatedPlayers,
         )
       }
@@ -4089,31 +4270,23 @@ class RouletteViewModel(
         val uRaw = httpGetJson("${ReferralInviteHelper.RTDB_BASE_URL}/users/$safeId.json")
         val pObj = if (pRaw.trim().startsWith("{")) JSONObject(pRaw) else null
         val uObj = if (uRaw.trim().startsWith("{")) JSONObject(uRaw) else null
-        val chosen =
-          when {
-            pObj != null && uObj != null -> {
-              if (uObj.optLong("updatedAt", 0L) >= pObj.optLong("updatedAt", 0L)) uObj else pObj
-            }
-            uObj != null -> uObj
-            pObj != null -> pObj
-            else -> return@runCatching null
-          }
-        val fallback = if (chosen === uObj) pObj else uObj
-        fun readLong(vararg keys: String): Long? {
-          for (obj in listOfNotNull(chosen, fallback)) {
-            for (k in keys) {
-              if (obj.has(k) && !obj.isNull(k)) {
-                return obj.optLong(k, 0L).coerceAtLeast(0L)
-              }
-            }
-          }
-          return null
+        if (uObj == null && pObj == null) {
+          return@runCatching RtdbPlayerBalances(0L, 0L, 0L, 0L, 0L)
         }
-        val live = readLong("liveBalance", "livePoints", "balance", "coins") ?: return@runCatching null
-        val winCoins = readLong("totalWinningCoins") ?: 0L
-        val added = readLong("totalAddedBalance", "totalAddedPoints", "totalDeposited") ?: 0L
-        val withdrawn = readLong("totalWithdrawn", "totalWithdrawnPoints") ?: 0L
-        val updatedAt = chosen.optLong("updatedAt", 0L)
+        // Always prioritize users/{userId}/coins & users/{userId}/winningCoins so Console or Admin edits apply immediately.
+        val live = PlayerAuthRules.resolveCoinsBalance(uObj, pObj)
+        val winCoins = PlayerAuthRules.resolveWinningCoinsBalance(uObj, pObj)
+        val added =
+          (PlayerAuthRules.readFirstLongOrNull(uObj, "totalAddedBalance", "totalAddedPoints", "totalDeposited")
+            ?: PlayerAuthRules.readFirstLongOrNull(pObj, "totalAddedBalance", "totalAddedPoints", "totalDeposited")
+            ?: 0L)
+            .coerceAtLeast(0L)
+        val withdrawn =
+          (PlayerAuthRules.readFirstLongOrNull(uObj, "totalWithdrawn", "totalWithdrawnPoints")
+            ?: PlayerAuthRules.readFirstLongOrNull(pObj, "totalWithdrawn", "totalWithdrawnPoints")
+            ?: 0L)
+            .coerceAtLeast(0L)
+        val updatedAt = maxOf(uObj?.optLong("updatedAt", 0L) ?: 0L, pObj?.optLong("updatedAt", 0L) ?: 0L)
         RtdbPlayerBalances(
           liveBalance = live,
           totalWinningCoins = winCoins,
@@ -4756,6 +4929,387 @@ class RouletteViewModel(
 
   fun clearLedgerNotice() {
     _uiState.update { it.copy(ledgerNotice = null) }
+  }
+
+  fun createPlayerInLedger(rawUsername: String, rawInitialCoins: String = "0") {
+    val state = _uiState.value
+    if (state.isLedgerBusy) return
+    val trimmed = rawUsername.trim()
+    if (trimmed.length !in 2..32) {
+      _uiState.update { it.copy(ledgerNotice = state.strings.invalidUsernameMsg) }
+      return
+    }
+    val initialCoins = rawInitialCoins.trim().toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    val playerId =
+      trimmed.lowercase(Locale.US)
+        .replace(Regex("[^a-z0-9]+"), "_")
+        .trim('_')
+        .ifBlank { "player_${System.currentTimeMillis() % 10000}" }
+    if (state.lmPlayers.any { it.id.equals(playerId, ignoreCase = true) || it.username.equals(trimmed, ignoreCase = true) }) {
+      _uiState.update { it.copy(ledgerNotice = state.strings.duplicatePlayerMsg) }
+      return
+    }
+    soundEngine.playChipClick()
+    _uiState.update { it.copy(isLedgerBusy = true, ledgerNotice = null) }
+    viewModelScope.launch {
+      if (hasFirestoreAuth) {
+        repository.createPlayerInLedger(currentUserId, trimmed)
+        if (initialCoins > 0L) {
+          repository.adjustPlayerBalance(currentUserId, playerId, initialCoins, isDeposit = true)
+        }
+      }
+      val nowMs = getServerNowMs()
+      withContext(Dispatchers.IO) {
+        val playerPayload =
+          JSONObject().apply {
+            put("username", trimmed)
+            put("coins", initialCoins)
+            put("liveBalance", initialCoins)
+            put("wallet_coins", initialCoins)
+            put("balance", initialCoins)
+            put("livePoints", initialCoins)
+            put("winningCoins", 0L)
+            put("totalWinningCoins", 0L)
+            put("winning_coins", 0L)
+            put("totalDeposited", initialCoins)
+            put("totalWithdrawn", 0L)
+            put("createdAt", nowMs)
+            put("updatedAt", nowMs)
+          }.toString()
+        val userPayload =
+          JSONObject().apply {
+            put("username", trimmed)
+            put("coins", initialCoins)
+            put("liveBalance", initialCoins)
+            put("wallet_coins", initialCoins)
+            put("balance", initialCoins)
+            put("livePoints", initialCoins)
+            put("winningCoins", 0L)
+            put("totalWinningCoins", 0L)
+            put("winning_coins", 0L)
+            put("totalAddedBalance", initialCoins)
+            put("totalWithdrawn", 0L)
+            put("updatedAt", nowMs)
+          }.toString()
+        httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/players/$playerId.json", playerPayload)
+        httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/users/$playerId.json", userPayload)
+      }
+      val createdPlayer =
+        com.example.data.LmPlayer(
+          id = playerId,
+          userId = currentUserId,
+          username = trimmed,
+          balance = initialCoins,
+          totalDeposited = initialCoins,
+          totalWithdrawn = 0L,
+        )
+      _uiState.update { current ->
+        val nextList =
+          if (current.lmPlayers.any { it.id == playerId }) current.lmPlayers
+          else (listOf(createdPlayer) + current.lmPlayers)
+        current.copy(
+          isLedgerBusy = false,
+          lmPlayers = nextList,
+          ledgerNotice = String.format(Locale.US, current.strings.playerCreatedTemplate, trimmed),
+        )
+      }
+    }
+  }
+
+  fun depositToPlayer(playerId: String, rawAmount: String) {
+    val state = _uiState.value
+    if (state.isLedgerBusy) return
+    val amount = rawAmount.trim().toLongOrNull() ?: 0L
+    if (amount <= 0L) {
+      _uiState.update { it.copy(ledgerNotice = state.strings.invalidAmountMsg) }
+      return
+    }
+    soundEngine.playChipClick()
+    _uiState.update { it.copy(isLedgerBusy = true, ledgerNotice = null) }
+    viewModelScope.launch {
+      val safePid = sanitizeRtdbKey(playerId)
+      val existing = state.lmPlayers.firstOrNull { it.id == playerId }
+      val username = existing?.username ?: playerId
+      if (hasFirestoreAuth) {
+        repository.adjustPlayerBalance(currentUserId, playerId, amount, isDeposit = true)
+      }
+      val nowMs = getServerNowMs()
+      var resolvedBalance = ((existing?.balance ?: 0L) + amount).coerceAtLeast(0L)
+      var resolvedDeposited = ((existing?.totalDeposited ?: 0L) + amount).coerceAtLeast(0L)
+      withContext(Dispatchers.IO) {
+        val playerFallback = fetchPlayerFallbackJson(safePid)
+        val txRes =
+          httpRtdbRunTransaction("users/$safePid") { cur ->
+            val base = buildSafeUserTxBase(cur, safePid, username)
+            val currBal = PlayerAuthRules.resolveCoinsBalance(base, playerFallback)
+            val currAdded =
+              (PlayerAuthRules.readFirstLongOrNull(base, "totalAddedBalance", "totalAddedPoints", "totalDeposited")
+                ?: existing?.totalDeposited
+                ?: 0L)
+                .coerceAtLeast(0L)
+            val nextBal = (currBal + amount).coerceAtLeast(0L)
+            val nextAdded = (currAdded + amount).coerceAtLeast(0L)
+            resolvedBalance = nextBal
+            resolvedDeposited = nextAdded
+            base.put("coins", nextBal)
+            base.put("liveBalance", nextBal)
+            base.put("wallet_coins", nextBal)
+            base.put("balance", nextBal)
+            base.put("livePoints", nextBal)
+            base.put("totalAddedBalance", nextAdded)
+            base.put("updatedAt", nowMs)
+            true to base
+          }
+        if (txRes !is RtdbTxResult.Committed) {
+          val userPatch =
+            JSONObject().apply {
+              put("coins", resolvedBalance)
+              put("liveBalance", resolvedBalance)
+              put("wallet_coins", resolvedBalance)
+              put("balance", resolvedBalance)
+              put("livePoints", resolvedBalance)
+              put("totalAddedBalance", resolvedDeposited)
+              put("updatedAt", nowMs)
+            }.toString()
+          httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json", userPatch)
+        }
+        val playerPatch =
+          JSONObject().apply {
+            put("coins", resolvedBalance)
+            put("liveBalance", resolvedBalance)
+            put("wallet_coins", resolvedBalance)
+            put("balance", resolvedBalance)
+            put("livePoints", resolvedBalance)
+            put("totalDeposited", resolvedDeposited)
+            put("updatedAt", nowMs)
+          }.toString()
+        httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json", playerPatch)
+      }
+      _uiState.update { current ->
+        val updatedPlayers =
+          current.lmPlayers.map {
+            if (it.id == playerId) it.copy(balance = resolvedBalance, totalDeposited = resolvedDeposited) else it
+          }
+        val formattedAdded = RouletteRules.formatRupees(amount).removePrefix("₹")
+        val formattedBal = RouletteRules.formatRupees(resolvedBalance).removePrefix("₹")
+        val isSelf = current.effectivePlayerId == playerId || sanitizeRtdbKey(current.effectivePlayerId) == safePid
+        current.copy(
+          isLedgerBusy = false,
+          lmPlayers = updatedPlayers,
+          rtdbSyncedLiveBalance = if (isSelf) resolvedBalance else current.rtdbSyncedLiveBalance,
+          rtdbSyncedTotalAdded = if (isSelf) resolvedDeposited else current.rtdbSyncedTotalAdded,
+          ledgerNotice = String.format(Locale.US, current.strings.playerDepositedTemplate, formattedAdded, username, formattedBal),
+        )
+      }
+    }
+  }
+
+  fun withdrawFromPlayer(playerId: String, rawAmount: String) {
+    val state = _uiState.value
+    if (state.isLedgerBusy) return
+    val amount = rawAmount.trim().toLongOrNull() ?: 0L
+    if (amount <= 0L) {
+      _uiState.update { it.copy(ledgerNotice = state.strings.invalidAmountMsg) }
+      return
+    }
+    val existing = state.lmPlayers.firstOrNull { it.id == playerId }
+    val currentBal = existing?.balance ?: 0L
+    if (currentBal < amount) {
+      _uiState.update { it.copy(ledgerNotice = state.strings.insufficientPlayerBalanceMsg) }
+      return
+    }
+    soundEngine.playChipClick()
+    _uiState.update { it.copy(isLedgerBusy = true, ledgerNotice = null) }
+    viewModelScope.launch {
+      val safePid = sanitizeRtdbKey(playerId)
+      var resolvedBalance = (currentBal - amount).coerceAtLeast(0L)
+      var resolvedWithdrawn = (existing?.totalWithdrawn ?: 0L) + amount
+      val username = existing?.username ?: playerId
+      if (hasFirestoreAuth) {
+        repository.adjustPlayerBalance(currentUserId, playerId, amount, isDeposit = false)
+      }
+      val nowMs = getServerNowMs()
+      withContext(Dispatchers.IO) {
+        val playerFallback = fetchPlayerFallbackJson(safePid)
+        val txRes =
+          httpRtdbRunTransaction("users/$safePid") { cur ->
+            val base = buildSafeUserTxBase(cur, safePid, username)
+            val liveCurr = PlayerAuthRules.resolveCoinsBalance(base, playerFallback)
+            val prevWithdrawn =
+              (PlayerAuthRules.readFirstLongOrNull(base, "totalWithdrawn", "totalWithdrawnPoints")
+                ?: existing?.totalWithdrawn
+                ?: 0L)
+                .coerceAtLeast(0L)
+            val nextBal = (liveCurr - amount).coerceAtLeast(0L)
+            val deducted = minOf(liveCurr, amount)
+            val nextWithdrawn = prevWithdrawn + deducted
+            resolvedBalance = nextBal
+            resolvedWithdrawn = nextWithdrawn
+            base.put("coins", nextBal)
+            base.put("liveBalance", nextBal)
+            base.put("wallet_coins", nextBal)
+            base.put("balance", nextBal)
+            base.put("livePoints", nextBal)
+            base.put("winningCoins", 0L)
+            base.put("totalWinningCoins", 0L)
+            base.put("winning_coins", 0L)
+            base.put("lastSpinWinningCoins", 0L)
+            base.put("totalWithdrawn", nextWithdrawn)
+            base.put("updatedAt", nowMs)
+            true to base
+          }
+        if (txRes !is RtdbTxResult.Committed) {
+          val userPatch =
+            JSONObject().apply {
+              put("coins", resolvedBalance)
+              put("liveBalance", resolvedBalance)
+              put("wallet_coins", resolvedBalance)
+              put("balance", resolvedBalance)
+              put("livePoints", resolvedBalance)
+              put("winningCoins", 0L)
+              put("totalWinningCoins", 0L)
+              put("winning_coins", 0L)
+              put("lastSpinWinningCoins", 0L)
+              put("totalWithdrawn", resolvedWithdrawn)
+              put("updatedAt", nowMs)
+            }.toString()
+          httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json", userPatch)
+        }
+        val playerPatch =
+          JSONObject().apply {
+            put("coins", resolvedBalance)
+            put("liveBalance", resolvedBalance)
+            put("wallet_coins", resolvedBalance)
+            put("balance", resolvedBalance)
+            put("livePoints", resolvedBalance)
+            put("winningCoins", 0L)
+            put("totalWinningCoins", 0L)
+            put("winning_coins", 0L)
+            put("lastSpinWinningCoins", 0L)
+            put("totalWithdrawn", resolvedWithdrawn)
+            put("updatedAt", nowMs)
+          }.toString()
+        httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json", playerPatch)
+      }
+      clearLocalBalanceCacheAsync()
+      _uiState.update { current ->
+        val updatedPlayers =
+          current.lmPlayers.map {
+            if (it.id == playerId) it.copy(balance = resolvedBalance, totalWithdrawn = resolvedWithdrawn) else it
+          }
+        val formattedOut = RouletteRules.formatRupees(amount).removePrefix("₹")
+        val formattedBal = RouletteRules.formatRupees(resolvedBalance).removePrefix("₹")
+        val isSelf = current.effectivePlayerId == playerId || sanitizeRtdbKey(current.effectivePlayerId) == safePid
+        current.copy(
+          isLedgerBusy = false,
+          lmPlayers = updatedPlayers,
+          rtdbSyncedLiveBalance = if (isSelf) resolvedBalance else current.rtdbSyncedLiveBalance,
+          rtdbSyncedWinningCoins = if (isSelf) 0L else current.rtdbSyncedWinningCoins,
+          rtdbSyncedTotalWithdrawn = if (isSelf) resolvedWithdrawn else current.rtdbSyncedTotalWithdrawn,
+          ledgerNotice = String.format(Locale.US, current.strings.playerWithdrawnTemplate, formattedOut, username, formattedBal),
+        )
+      }
+    }
+  }
+
+  fun settlePlayerToZero(playerId: String) {
+    val state = _uiState.value
+    if (state.isLedgerBusy) return
+    val existing = state.lmPlayers.firstOrNull { it.id == playerId }
+    val currentBal = existing?.balance ?: 0L
+    if (currentBal <= 0L) {
+      _uiState.update { it.copy(ledgerNotice = state.strings.alreadyZeroMsg) }
+      return
+    }
+    soundEngine.playChipClick()
+    _uiState.update { it.copy(isLedgerBusy = true, ledgerNotice = null) }
+    viewModelScope.launch {
+      val safePid = sanitizeRtdbKey(playerId)
+      var resolvedWithdrawn = (existing?.totalWithdrawn ?: 0L) + currentBal
+      var settledAmt = currentBal
+      val username = existing?.username ?: playerId
+      if (hasFirestoreAuth) {
+        repository.clearAndSettleToZero(currentUserId, playerId)
+      }
+      val nowMs = getServerNowMs()
+      withContext(Dispatchers.IO) {
+        val playerFallback = fetchPlayerFallbackJson(safePid)
+        val txRes =
+          httpRtdbRunTransaction("users/$safePid") { cur ->
+            val base = buildSafeUserTxBase(cur, safePid, username)
+            val liveCurr = PlayerAuthRules.resolveCoinsBalance(base, playerFallback)
+            val prevWithdrawn =
+              (PlayerAuthRules.readFirstLongOrNull(base, "totalWithdrawn", "totalWithdrawnPoints")
+                ?: existing?.totalWithdrawn
+                ?: 0L)
+                .coerceAtLeast(0L)
+            settledAmt = liveCurr
+            val nextWithdrawn = prevWithdrawn + liveCurr
+            resolvedWithdrawn = nextWithdrawn
+            base.put("coins", 0L)
+            base.put("liveBalance", 0L)
+            base.put("wallet_coins", 0L)
+            base.put("balance", 0L)
+            base.put("livePoints", 0L)
+            base.put("winningCoins", 0L)
+            base.put("totalWinningCoins", 0L)
+            base.put("winning_coins", 0L)
+            base.put("lastSpinWinningCoins", 0L)
+            base.put("totalWithdrawn", nextWithdrawn)
+            base.put("updatedAt", nowMs)
+            true to base
+          }
+        if (txRes !is RtdbTxResult.Committed) {
+          val userPatch =
+            JSONObject().apply {
+              put("coins", 0L)
+              put("liveBalance", 0L)
+              put("wallet_coins", 0L)
+              put("balance", 0L)
+              put("livePoints", 0L)
+              put("winningCoins", 0L)
+              put("totalWinningCoins", 0L)
+              put("winning_coins", 0L)
+              put("lastSpinWinningCoins", 0L)
+              put("totalWithdrawn", resolvedWithdrawn)
+              put("updatedAt", nowMs)
+            }.toString()
+          httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/users/$safePid.json", userPatch)
+        }
+        val playerPatch =
+          JSONObject().apply {
+            put("coins", 0L)
+            put("liveBalance", 0L)
+            put("wallet_coins", 0L)
+            put("balance", 0L)
+            put("livePoints", 0L)
+            put("winningCoins", 0L)
+            put("totalWinningCoins", 0L)
+            put("winning_coins", 0L)
+            put("lastSpinWinningCoins", 0L)
+            put("totalWithdrawn", resolvedWithdrawn)
+            put("updatedAt", nowMs)
+          }.toString()
+        httpWriteJsonQueued("PATCH", "${ReferralInviteHelper.RTDB_BASE_URL}/players/$safePid.json", playerPatch)
+      }
+      clearLocalBalanceCacheAsync()
+      _uiState.update { current ->
+        val updatedPlayers =
+          current.lmPlayers.map {
+            if (it.id == playerId) it.copy(balance = 0L, totalWithdrawn = resolvedWithdrawn) else it
+          }
+        val formattedPaid = RouletteRules.formatRupees(settledAmt).removePrefix("₹")
+        val isSelf = current.effectivePlayerId == playerId || sanitizeRtdbKey(current.effectivePlayerId) == safePid
+        current.copy(
+          isLedgerBusy = false,
+          lmPlayers = updatedPlayers,
+          rtdbSyncedLiveBalance = if (isSelf) 0L else current.rtdbSyncedLiveBalance,
+          rtdbSyncedWinningCoins = if (isSelf) 0L else current.rtdbSyncedWinningCoins,
+          rtdbSyncedTotalWithdrawn = if (isSelf) resolvedWithdrawn else current.rtdbSyncedTotalWithdrawn,
+          ledgerNotice = String.format(Locale.US, current.strings.playerSettledTemplate, formattedPaid, username),
+        )
+      }
+    }
   }
 
 

@@ -11,6 +11,7 @@ import com.example.model.InviteSharePayload
 import com.example.model.LastRoundBetSnapshot
 import com.example.model.LiveRoundAnalytics
 import com.example.model.LocalizedStrings
+import com.example.model.OfficialWinningResult
 import com.example.model.ParityType
 import com.example.model.PastResultsStats
 import com.example.model.RangeGroup
@@ -92,12 +93,14 @@ data class RouletteUiState(
   val resultHoldSecondsRemaining: Int = 0,
   val isMonitorBusy: Boolean = false,
   val adminMonitorNotice: String? = null,
-  val isAdminUnlocked: Boolean = false,
+  val isAdminUnlocked: Boolean = true,
   val adminId: String = "admin",
   val isUsingDefaultAdminCreds: Boolean = true,
   val isAdminAuthBusy: Boolean = false,
   val adminAuthNotice: String? = null,
   val isAdminAuthError: Boolean = false,
+  val adminAuthErrorToken: Long = 0L,
+  val latestDeclaredResult: OfficialWinningResult? = null,
   val statusEvaluationEpochMs: Long = System.currentTimeMillis(),
   val playerStatusFilter: PlayerStatusFilter = PlayerStatusFilter.ALL,
   val appRelease: AppReleaseInfo = AppReleaseInfo(),
@@ -144,21 +147,21 @@ data class RouletteUiState(
         ?: currentUserId.ifBlank { "Player" }
 
   val cloudWalletBalance: Long
-    get() = rtdbSyncedLiveBalance ?: activePlayer?.balance ?: profileWalletBalance
+    get() = (rtdbSyncedLiveBalance ?: 0L).coerceAtLeast(0L)
 
   val winningCoins: Long
-    get() = rtdbSyncedWinningCoins ?: 0L
+    get() = (rtdbSyncedWinningCoins ?: 0L).coerceAtLeast(0L)
 
   val totalAddedWalletBalance: Long
-    get() = rtdbSyncedTotalAdded ?: activePlayer?.totalDeposited ?: 0L
+    get() = (rtdbSyncedTotalAdded ?: 0L).coerceAtLeast(0L)
 
   val totalWithdrawnWalletBalance: Long
-    get() = rtdbSyncedTotalWithdrawn ?: activePlayer?.totalWithdrawn ?: 0L
+    get() = (rtdbSyncedTotalWithdrawn ?: 0L).coerceAtLeast(0L)
 
   val totalBet: Long
     get() = numberBets.values.sum() + evenBet + oddBet + redBet + blackBet + rangeBets.values.sum()
 
-  // Live balance in RTDB (users/$userId/liveBalance) is deducted immediately on bet placement.
+  // Live balance in RTDB (users/$userId/coins) is deducted immediately on bet placement.
   val walletBalance: Long
     get() = cloudWalletBalance.coerceAtLeast(0L)
 

@@ -69,4 +69,47 @@ class PlayerAuthRulesTest {
       )
     )
   }
+
+  @Test
+  fun `default PlayerSession starts logged out and rejects empty credentials`() {
+    val emptySession = com.example.data.PlayerSession()
+    assertFalse(emptySession.isLoggedIn)
+    assertEquals(0L, emptySession.initialBalance)
+    assertEquals(0L, emptySession.initialWinningCoins)
+    assertFalse(PlayerAuthRules.verifyPassword("", "hash", "salt", "pass123"))
+    assertTrue(PlayerAuthRules.MISSING_FIELDS_MSG.isNotBlank())
+  }
+
+  @Test
+  fun `RouletteUiState strictly defaults coins and winningCoins to 0 and ignores stale caches`() {
+    val loadingState =
+      com.example.viewmodel.RouletteUiState(
+        profileWalletBalance = 999L,
+        activePlayerId = "p1",
+        lmPlayers = listOf(com.example.data.LmPlayer(id = "p1", username = "Rahul", balance = 500L)),
+        rtdbSyncedLiveBalance = null,
+        rtdbSyncedWinningCoins = null,
+      )
+    assertEquals(0L, loadingState.cloudWalletBalance)
+    assertEquals(0L, loadingState.walletBalance)
+    assertEquals(0L, loadingState.winningCoins)
+
+    val negativeClamped =
+      com.example.viewmodel.RouletteUiState(
+        rtdbSyncedLiveBalance = -250L,
+        rtdbSyncedWinningCoins = -100L,
+      )
+    assertEquals(0L, negativeClamped.cloudWalletBalance)
+    assertEquals(0L, negativeClamped.walletBalance)
+    assertEquals(0L, negativeClamped.winningCoins)
+
+    val liveSynced =
+      com.example.viewmodel.RouletteUiState(
+        rtdbSyncedLiveBalance = 750L,
+        rtdbSyncedWinningCoins = 350L,
+      )
+    assertEquals(750L, liveSynced.cloudWalletBalance)
+    assertEquals(750L, liveSynced.walletBalance)
+    assertEquals(350L, liveSynced.winningCoins)
+  }
 }

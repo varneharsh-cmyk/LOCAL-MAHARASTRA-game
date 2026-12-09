@@ -12,6 +12,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppLanguage
 import com.example.model.ReferralInviteHelper
 import com.example.model.RouletteRules
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
@@ -24,6 +26,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -37,6 +40,7 @@ data class PlayerSession(
   val sessionId: String = "",
   val loginTimestampMs: Long = 0L,
   val initialBalance: Long = 0L,
+  val initialWinningCoins: Long = 0L,
   val initialAdded: Long = 0L,
   val initialWithdrawn: Long = 0L,
   val referralCode: String = "",
@@ -52,8 +56,12 @@ data class PlayerPreferences(
 )
 
 object PlayerAuthRules {
+  const val MISSING_FIELDS_MSG = "Please enter both Login ID / Username and Password."
   const val INVALID_CREDENTIALS_MSG = "Invalid User ID or Password. Contact Admin for an account."
   const val BLOCKED_ACCOUNT_MSG = "Account is Blocked/Inactive! Contact Admin to activate this User ID."
+
+  val COINS_KEYS = arrayOf("coins", "liveBalance", "wallet_coins", "balance", "livePoints")
+  val WINNING_COINS_KEYS = arrayOf("winningCoins", "totalWinningCoins", "winning_coins")
 
   fun derivePlayerId(rawUserId: String): String =
     rawUserId
@@ -121,8 +129,9 @@ object PlayerAuthRules {
     if (pObj == null) return JSONObject(uObj.toString())
     val pUpdated = pObj.optLong("updatedAt", 0L)
     val uUpdated = uObj.optLong("updatedAt", 0L)
-    val base = if (uUpdated > pUpdated) pObj else uObj
-    val overrideObj = if (uUpdated > pUpdated) uObj else pObj
+    // Prefer users/{userId} whenever timestamps tie or users is newer so direct coins updates apply immediately.
+    val base = if (uUpdated >= pUpdated) pObj else uObj
+    val overrideObj = if (uUpdated >= pUpdated) uObj else pObj
     val merged = JSONObject(base.toString())
     val keys = overrideObj.keys()
     while (keys.hasNext()) {
@@ -140,12 +149,36 @@ object PlayerAuthRules {
     }
     return 0L
   }
+
+  fun readFirstLongOrNull(record: JSONObject?, vararg keys: String): Long? {
+    if (record == null) return null
+    for (key in keys) {
+      if (record.has(key) && !record.isNull(key)) {
+        return record.optLong(key, 0L).coerceAtLeast(0L)
+      }
+    }
+    return null
+  }
+
+  fun resolveCoinsBalance(uObj: JSONObject?, pObj: JSONObject?): Long =
+    (readFirstLongOrNull(uObj, *COINS_KEYS)
+      ?: readFirstLongOrNull(pObj, *COINS_KEYS)
+      ?: 0L)
+      .coerceAtLeast(0L)
+
+  fun resolveWinningCoinsBalance(uObj: JSONObject?, pObj: JSONObject?): Long =
+    (readFirstLongOrNull(uObj, *WINNING_COINS_KEYS)
+      ?: readFirstLongOrNull(pObj, *WINNING_COINS_KEYS)
+      ?: 0L)
+      .coerceAtLeast(0L)
 }
 
 class PlayerSessionStore(context: Context) {
-  private val dataStore = context.applicationContext.playerSessionDataStore
+  private val appContext = context.applicationContext
+  private val dataStore = appContext.playerSessionDataStore
   private val random = SecureRandom()
 
+  // Strict mandatory login: never auto-populate a saved logged-in session across app restarts.
   val sessionFlow: Flow<PlayerSession> =
     dataStore.data
       .catch { error ->
@@ -153,14 +186,6 @@ class PlayerSessionStore(context: Context) {
       }
       .map { prefs ->
         PlayerSession(
-          playerId = prefs[KEY_PLAYER_ID].orEmpty(),
-          username = prefs[KEY_PLAYER_NAME].orEmpty(),
-          sessionId = prefs[KEY_SESSION_ID].orEmpty(),
-          loginTimestampMs = prefs[KEY_LOGIN_TIMESTAMP] ?: 0L,
-          initialBalance = prefs[KEY_LAST_LIVE_BALANCE] ?: 0L,
-          initialAdded = prefs[KEY_LAST_TOTAL_ADDED] ?: 0L,
-          initialWithdrawn = prefs[KEY_LAST_TOTAL_WITHDRAWN] ?: 0L,
-          referralCode = prefs[KEY_REFERRAL_CODE].orEmpty(),
           forcedLogoutNotice = prefs[KEY_LOGOUT_NOTICE],
         )
       }
@@ -184,7 +209,7 @@ class PlayerSessionStore(context: Context) {
     withContext(Dispatchers.IO) {
       val trimmedId = rawUserId.trim()
       if (trimmedId.isEmpty() || rawPassword.isEmpty()) {
-        return@withContext Result.failure(IllegalArgumentException(PlayerAuthRules.INVALID_CREDENTIALS_MSG))
+        return@withContext Result.failure(IllegalArgumentException(PlayerAuthRules.MISSING_FIELDS_MSG))
       }
       val derivedPid = PlayerAuthRules.derivePlayerId(trimmedId)
       if (derivedPid.isEmpty()) {
@@ -266,20 +291,38 @@ class PlayerSessionStore(context: Context) {
         merged.optString("username", merged.optString("name", trimmedId))
           .trim()
           .ifBlank { trimmedId }
-      val liveBalance =
-        PlayerAuthRules.readFirstLong(merged, "liveBalance", "livePoints", "balance", "coins")
+      val effectiveUserNode = uObj ?: merged
+      val liveBalance = PlayerAuthRules.resolveCoinsBalance(effectiveUserNode, pObj)
+      val winningCoins = PlayerAuthRules.resolveWinningCoinsBalance(effectiveUserNode, pObj)
       val totalAdded =
-        PlayerAuthRules.readFirstLong(merged, "totalAddedBalance", "totalAddedPoints", "totalDeposited")
+        (PlayerAuthRules.readFirstLongOrNull(effectiveUserNode, "totalAddedBalance", "totalAddedPoints", "totalDeposited")
+          ?: PlayerAuthRules.readFirstLongOrNull(pObj, "totalAddedBalance", "totalAddedPoints", "totalDeposited")
+          ?: 0L)
+          .coerceAtLeast(0L)
       val totalWithdrawn =
-        PlayerAuthRules.readFirstLong(merged, "totalWithdrawn", "totalWithdrawnPoints")
+        (PlayerAuthRules.readFirstLongOrNull(effectiveUserNode, "totalWithdrawn", "totalWithdrawnPoints")
+          ?: PlayerAuthRules.readFirstLongOrNull(pObj, "totalWithdrawn", "totalWithdrawnPoints")
+          ?: 0L)
+          .coerceAtLeast(0L)
       val referralCode =
         merged.optString("referral_code", merged.optString("referralCode", "")).trim()
+
+      // Clear any stale locally cached wallet balance before starting the live session.
+      clearCachedBalancesLocal()
 
       val sessionPatch =
         JSONObject().apply {
           put("userId", merged.optString("userId", resolvedPid).ifBlank { resolvedPid })
           put("name", merged.optString("name", displayName).ifBlank { displayName })
           put("username", displayName)
+          put("coins", liveBalance)
+          put("liveBalance", liveBalance)
+          put("wallet_coins", liveBalance)
+          put("balance", liveBalance)
+          put("livePoints", liveBalance)
+          put("winningCoins", winningCoins)
+          put("totalWinningCoins", winningCoins)
+          put("winning_coins", winningCoins)
           put("role", merged.optString("role", "user").ifBlank { "user" })
           put("is_active", true)
           put("isActive", true)
@@ -312,6 +355,7 @@ class PlayerSessionStore(context: Context) {
           sessionId = newSessionId,
           loginTimestampMs = nowMs,
           initialBalance = liveBalance,
+          initialWinningCoins = winningCoins,
           initialAdded = totalAdded,
           initialWithdrawn = totalWithdrawn,
           referralCode = referralCode,
@@ -321,18 +365,86 @@ class PlayerSessionStore(context: Context) {
       Result.success(session)
     }
 
+  suspend fun clearCachedBalancesLocal() {
+    runCatching {
+      dataStore.edit { prefs ->
+        prefs.remove(KEY_LAST_LIVE_BALANCE)
+        prefs.remove(KEY_LAST_TOTAL_ADDED)
+        prefs.remove(KEY_LAST_TOTAL_WITHDRAWN)
+      }
+    }
+    val prefNames = listOf(
+      "${appContext.packageName}_preferences",
+      "lm_prefs",
+      "app_prefs",
+      "user_prefs",
+      "player_prefs",
+      "auth_prefs",
+      "wallet_prefs",
+    )
+    prefNames.forEach { prefName ->
+      runCatching {
+        appContext.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit().apply {
+          remove("coins")
+          remove("winningCoins")
+          remove("winning_coins")
+          remove("wallet_coins")
+          remove("liveBalance")
+          remove("livePoints")
+          remove("balance")
+          remove("walletBalance")
+          remove("totalWinningCoins")
+          remove("lm_last_live_balance")
+          apply()
+        }
+      }
+    }
+  }
+
+  // Do not persist player login tokens across app restarts; clear any old auto-login state.
   suspend fun saveSession(session: PlayerSession) {
     dataStore.edit { prefs ->
-      prefs[KEY_PLAYER_ID] = session.playerId
-      prefs[KEY_PLAYER_NAME] = session.username
-      prefs[KEY_SESSION_ID] = session.sessionId
-      prefs[KEY_LOGIN_TIMESTAMP] = session.loginTimestampMs
-      prefs[KEY_LAST_LIVE_BALANCE] = session.initialBalance
-      prefs[KEY_LAST_TOTAL_ADDED] = session.initialAdded
-      prefs[KEY_LAST_TOTAL_WITHDRAWN] = session.initialWithdrawn
-      prefs[KEY_REFERRAL_CODE] = session.referralCode
+      prefs.remove(KEY_PLAYER_ID)
+      prefs.remove(KEY_PLAYER_NAME)
+      prefs.remove(KEY_SESSION_ID)
+      prefs.remove(KEY_LOGIN_TIMESTAMP)
+      prefs.remove(KEY_LAST_LIVE_BALANCE)
+      prefs.remove(KEY_LAST_TOTAL_ADDED)
+      prefs.remove(KEY_LAST_TOTAL_WITHDRAWN)
+      prefs.remove(KEY_REFERRAL_CODE)
       prefs.remove(KEY_LOGOUT_NOTICE)
     }
+  }
+
+  suspend fun clearSavedAutoLoginOnLaunch(context: Context): String? {
+    val appCtx = context.applicationContext
+    val notice = runCatching { dataStore.data.first()[KEY_LOGOUT_NOTICE] }.getOrNull()
+    dataStore.edit { prefs ->
+      prefs.remove(KEY_PLAYER_ID)
+      prefs.remove(KEY_PLAYER_NAME)
+      prefs.remove(KEY_SESSION_ID)
+      prefs.remove(KEY_LOGIN_TIMESTAMP)
+      prefs.remove(KEY_LAST_LIVE_BALANCE)
+      prefs.remove(KEY_LAST_TOTAL_ADDED)
+      prefs.remove(KEY_LAST_TOTAL_WITHDRAWN)
+      prefs.remove(KEY_REFERRAL_CODE)
+    }
+    val prefNames = listOf(
+      "${appCtx.packageName}_preferences",
+      "lm_prefs",
+      "app_prefs",
+      "user_prefs",
+      "player_prefs",
+      "auth_prefs",
+      "wallet_prefs",
+    )
+    prefNames.forEach { prefName ->
+      runCatching {
+        appCtx.getSharedPreferences(prefName, Context.MODE_PRIVATE).edit().clear().apply()
+      }
+    }
+    runCatching { Firebase.auth.signOut() }
+    return notice
   }
 
   suspend fun clearSession(notice: String? = null) {
@@ -351,6 +463,8 @@ class PlayerSessionStore(context: Context) {
         prefs.remove(KEY_LOGOUT_NOTICE)
       }
     }
+    clearCachedBalancesLocal()
+    runCatching { Firebase.auth.signOut() }
   }
 
   suspend fun clearLogoutNotice() {

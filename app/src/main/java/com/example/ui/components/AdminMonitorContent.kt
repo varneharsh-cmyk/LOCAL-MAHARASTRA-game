@@ -21,13 +21,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Autorenew
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,11 +63,15 @@ import com.example.data.SpinRecord
 import com.example.model.LiveRoundAnalytics
 import com.example.model.LocalizedStrings
 import com.example.model.NumberBetAggregate
+import com.example.model.OfficialWinningResult
 import com.example.model.RouletteRules
 import com.example.model.SessionBetRecord
 import com.example.model.SessionBetStatus
 import com.example.model.SessionBetTotals
 import com.example.model.TileColor
+import com.example.ui.theme.AnnouncementGreen
+import com.example.ui.theme.AnnouncementRed
+import com.example.ui.theme.AnnouncementViolet
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.CrimsonBright
 import com.example.ui.theme.CrimsonTile
@@ -98,6 +108,8 @@ fun AdminMonitorContent(
   currentSessionId: String = "",
   sessionBets: List<SessionBetRecord> = emptyList(),
   sessionBetTotals: SessionBetTotals = SessionBetTotals(),
+  latestDeclaredResult: OfficialWinningResult? = null,
+  onDeclareLatestResult: (Int) -> Unit = {},
   onLogoutPlayerSession: () -> Unit = {},
   onLockWinningNumber: (String) -> Unit,
   onResetToAutoMode: () -> Unit,
@@ -151,6 +163,13 @@ fun AdminMonitorContent(
         }
       }
     }
+
+    WinningNumberAnnouncementCard(
+      currentRoundNumber = roundNum,
+      latestDeclaredResult = latestDeclaredResult,
+      isBusy = isMonitorBusy,
+      onDeclareLatestResult = onDeclareLatestResult,
+    )
 
     // 1. Top 3 Highest Bet Numbers Card
     Surface(
@@ -893,3 +912,224 @@ private fun SessionStatMiniBox(
     )
   }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun WinningNumberAnnouncementCard(
+  currentRoundNumber: Long,
+  latestDeclaredResult: OfficialWinningResult?,
+  isBusy: Boolean,
+  onDeclareLatestResult: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var selectedNumber by remember { mutableIntStateOf(latestDeclaredResult?.winningNumber?.coerceIn(0, 9) ?: 0) }
+  var dropdownExpanded by remember { mutableStateOf(false) }
+  val mappedColour = RouletteRules.winningColourForDigit(selectedNumber)
+
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = VelvetCard,
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .border(1.2.dp, GoldBright.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+        .testTag("winning_number_announcement_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Campaign,
+            contentDescription = null,
+            tint = GoldBright,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = "Winning Number & Colour Announcement",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = GoldBright,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Text(
+          text = "Period #$currentRoundNumber",
+          style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold),
+          color = EmeraldBright,
+        )
+      }
+
+      // 0-9 Dropdown Selector
+      Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+          onClick = { dropdownExpanded = true },
+          enabled = !isBusy,
+          shape = RoundedCornerShape(12.dp),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = CreamText, containerColor = VelvetElevated),
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("winning_number_dropdown_trigger"),
+        ) {
+          Text(
+            text = "Winning Number: $selectedNumber  ($mappedColour)",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.weight(1f),
+          )
+          Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = null, tint = GoldBright)
+        }
+        DropdownMenu(
+          expanded = dropdownExpanded,
+          onDismissRequest = { dropdownExpanded = false },
+        ) {
+          (0..9).forEach { digit ->
+            val colourLabel = RouletteRules.winningColourForDigit(digit)
+            DropdownMenuItem(
+              text = { Text(text = "$digit — $colourLabel", fontWeight = FontWeight.Bold) },
+              onClick = {
+                selectedNumber = digit
+                dropdownExpanded = false
+              },
+            )
+          }
+        }
+      }
+
+      // Quick 0-9 Chips
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        (0..9).forEach { digit ->
+          val isSelected = digit == selectedNumber
+          val chipBg = announcementPrimaryColor(RouletteRules.winningColourForDigit(digit))
+          Box(
+            modifier =
+              Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (isSelected) chipBg else VelvetElevated)
+                .border(
+                  width = if (isSelected) 2.dp else 1.dp,
+                  color = if (isSelected) GoldBright else chipBg.copy(alpha = 0.7f),
+                  shape = RoundedCornerShape(8.dp),
+                )
+                .clickable(enabled = !isBusy) { selectedNumber = digit }
+                .testTag("winning_digit_chip_$digit"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = digit.toString(),
+              style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.ExtraBold),
+              color = CreamText,
+            )
+          }
+        }
+      }
+
+      // Auto-Mapped Winning Colour Preview Badges (#E53935, #43A047, #8E24AA)
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(VelvetElevated)
+            .border(1.dp, RoyalGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "Auto Winning Colour:",
+          style = MaterialTheme.typography.labelMedium,
+          color = MutedGoldText,
+        )
+        AnnouncementColourBadges(winningColour = mappedColour)
+      }
+
+      Button(
+        onClick = { onDeclareLatestResult(selectedNumber) },
+        enabled = !isBusy,
+        colors = ButtonDefaults.buttonColors(containerColor = GoldBright, contentColor = RoyalVelvetBlack),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("declare_latest_result_button"),
+      ) {
+        Text(
+          text = "📢 Declare Result / Announce Winner",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+        )
+      }
+
+      if (latestDeclaredResult != null) {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(EmeraldFeltDark.copy(alpha = 0.65f))
+              .border(1.dp, EmeraldBright.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+              .padding(horizontal = 10.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "${latestDeclaredResult.announcementTitle} • Period #${latestDeclaredResult.periodId}",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = EmeraldBright,
+            )
+            Text(
+              text = "Number: ${latestDeclaredResult.winningNumber} (${latestDeclaredResult.winningColour})",
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+              color = CreamText,
+            )
+          }
+          AnnouncementColourBadges(winningColour = latestDeclaredResult.winningColour)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun AnnouncementColourBadges(winningColour: String) {
+  val parts = winningColour.split("+").map { it.trim() }.filter { it.isNotEmpty() }
+  Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+    parts.forEach { part ->
+      val bg =
+        when {
+          part.equals("Red", ignoreCase = true) -> AnnouncementRed
+          part.equals("Green", ignoreCase = true) -> AnnouncementGreen
+          part.equals("Violet", ignoreCase = true) -> AnnouncementViolet
+          else -> RoyalGold
+        }
+      Box(
+        modifier =
+          Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+      ) {
+        Text(
+          text = part,
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+          color = CreamText,
+        )
+      }
+    }
+  }
+}
+
+private fun announcementPrimaryColor(winningColour: String) =
+  when {
+    winningColour.startsWith("Red", ignoreCase = true) -> AnnouncementRed
+    winningColour.startsWith("Green", ignoreCase = true) -> AnnouncementGreen
+    else -> AnnouncementViolet
+  }

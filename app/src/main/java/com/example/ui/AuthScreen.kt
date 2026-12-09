@@ -112,7 +112,7 @@ fun AuthScreen(
     onClearNotice()
     val cleanId = userId.trim()
     if (cleanId.isEmpty() || password.isEmpty()) {
-      errorMessage = PlayerAuthRules.INVALID_CREDENTIALS_MSG
+      errorMessage = PlayerAuthRules.MISSING_FIELDS_MSG
       return
     }
     errorMessage = null
@@ -228,8 +228,8 @@ fun AuthScreen(
             userId = it
             if (errorMessage != null) errorMessage = null
           },
-          label = { Text("User ID") },
-          placeholder = { Text("Enter User ID") },
+          label = { Text("Login ID / Username") },
+          placeholder = { Text("Enter Login ID or Username") },
           leadingIcon = {
             Icon(
               imageVector = Icons.Filled.Person,

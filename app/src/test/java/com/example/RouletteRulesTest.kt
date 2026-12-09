@@ -409,4 +409,18 @@ class RouletteRulesTest {
       RouletteRules.validateBetPlacement(0L, 500L, 12, false, false, false, false, 200L).rejection,
     )
   }
+
+  @Test
+  fun winningColourForDigit_mapsAllZeroToNineDigitsCorrectly() {
+    assertEquals("Red + Violet", RouletteRules.winningColourForDigit(0))
+    assertEquals("Green", RouletteRules.winningColourForDigit(1))
+    assertEquals("Red", RouletteRules.winningColourForDigit(2))
+    assertEquals("Green", RouletteRules.winningColourForDigit(3))
+    assertEquals("Red", RouletteRules.winningColourForDigit(4))
+    assertEquals("Green + Violet", RouletteRules.winningColourForDigit(5))
+    assertEquals("Red", RouletteRules.winningColourForDigit(6))
+    assertEquals("Green", RouletteRules.winningColourForDigit(7))
+    assertEquals("Red", RouletteRules.winningColourForDigit(8))
+    assertEquals("Green", RouletteRules.winningColourForDigit(9))
+  }
 }

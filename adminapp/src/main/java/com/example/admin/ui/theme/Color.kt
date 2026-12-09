@@ -26,3 +26,7 @@ val SlateBorder = Color(0xFF334155)
 val CreamText = Color(0xFFF8F4E8)
 val MutedGoldText = Color(0xFFC5B899)
 val SubtleText = Color(0xFF8FA398)
+
+val AnnouncementRed = Color(0xFFE53935)
+val AnnouncementGreen = Color(0xFF43A047)
+val AnnouncementViolet = Color(0xFF8E24AA)

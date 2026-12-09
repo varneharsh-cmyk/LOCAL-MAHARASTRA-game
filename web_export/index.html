@@ -609,6 +609,12 @@
         <span id="announcementText" class="announcement-text"></span>
       </div>
 
+      <!-- Official Winning Number & Colour Announcement Banner -->
+      <div id="officialResultBanner" class="announcement-ticker hidden" role="status" style="justify-content:space-between; gap:8px; background:rgba(17,34,27,0.96); border:1px solid rgba(255,216,107,0.75);">
+        <span id="officialResultText" class="announcement-text" style="font-weight:800;"></span>
+        <span id="officialResultBadges" style="display:inline-flex; gap:4px; align-items:center; flex-shrink:0;"></span>
+      </div>
+
       <!-- 1. Slim Top Bar (Circular Logo + Title & Wallet Balance Left + Settings ⚙️ Right) -->
       <div class="top-bar-slim">
         <div class="header-left-group">
@@ -624,6 +630,7 @@
           </div>
         </div>
         <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
+          <button id="openAdminBtn" class="btn btn-dark settings-icon-btn" title="Admin Panel" aria-label="Open Admin Panel" style="width:auto; padding:4px 8px; font-size:11px;">🛡️ Admin</button>
           <button id="headerSoundBtn" class="btn btn-dark settings-icon-btn" title="Sound On/Off" aria-label="Toggle Sound">🔊</button>
           <button id="openSettingsBtn" class="btn btn-dark settings-icon-btn" title="Settings" aria-label="Settings">⚙️</button>
         </div>
@@ -731,6 +738,8 @@
         <button id="soundToggleBtn" class="btn btn-dark">🔊 Sound</button>
         <button id="openHistoryBtn" class="btn btn-dark">📜 History</button>
       </div>
+
+      <button id="openAdminFromSettingsBtn" class="btn btn-dark" style="width:100%; border-color:rgba(16,185,129,0.6); color:#6ee7b7;">🛡️ Open Super Admin Panel</button>
 
       <div class="invite-box">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -940,6 +949,7 @@
       lockedNumbers: [],
       globalLiveResults: [],
       announcement: "",
+      latestResult: null,
       isOnline: typeof navigator !== "undefined" ? navigator.onLine : true,
       rtdbConnected: true,
       wsDisconnectedAt: 0,
@@ -2140,6 +2150,33 @@
       $("reconnectBanner").classList.toggle("hidden", !disconnected);
       $("announcementBanner").classList.toggle("hidden", !state.announcement);
       if (state.announcement) $("announcementText").textContent = state.announcement;
+      const officialBanner = $("officialResultBanner");
+      if (officialBanner) {
+        const lr = state.latestResult;
+        const hasLr = lr && Number.isInteger(Number(lr.winningNumber));
+        officialBanner.classList.toggle("hidden", !hasLr);
+        if (hasLr) {
+          const title = String(lr.announcementTitle || "Official Winning Result");
+          const pId = toNum(lr.periodId || 1);
+          const wNum = Number(lr.winningNumber);
+          const wCol = String(lr.winningColour || "");
+          $("officialResultText").textContent = `📢 ${title} • Period #${pId} • #${wNum}`;
+          const badgesWrap = $("officialResultBadges");
+          while (badgesWrap.firstChild) badgesWrap.removeChild(badgesWrap.firstChild);
+          wCol.split("+").map((p) => p.trim()).filter(Boolean).forEach((part) => {
+            const pill = document.createElement("span");
+            pill.textContent = part;
+            pill.style.padding = "2px 8px";
+            pill.style.borderRadius = "999px";
+            pill.style.fontSize = "10px";
+            pill.style.fontWeight = "900";
+            pill.style.color = "#fff";
+            const lower = part.toLowerCase();
+            pill.style.background = lower === "red" ? "#E53935" : (lower === "green" ? "#43A047" : "#8E24AA");
+            badgesWrap.appendChild(pill);
+          });
+        }
+      }
       $("soundToggleBtn").textContent = state.soundEnabled ? "🔊 Sound" : "🔇 Muted";
       if ($("headerSoundBtn")) $("headerSoundBtn").textContent = state.soundEnabled ? "🔊" : "🔇";
       if ($("overlaySoundBtn")) $("overlaySoundBtn").textContent = state.soundEnabled ? "🔊" : "🔇";
@@ -3054,6 +3091,16 @@
       }
     }
 
+    if ($("openAdminBtn")) {
+      $("openAdminBtn").onclick = () => {
+        window.location.href = "./admin.html";
+      };
+    }
+    if ($("openAdminFromSettingsBtn")) {
+      $("openAdminFromSettingsBtn").onclick = () => {
+        window.location.href = "./admin.html";
+      };
+    }
     $("openSettingsBtn").onclick = () => {
       const fb = $("settingsInviteFeedback");
       if (fb) fb.classList.add("hidden");
@@ -4624,12 +4671,16 @@
         rtdbRestRequest("GET", "settings/liveRound"),
         rtdbRestRequest("GET", "resultsHistory"),
         rtdbRestRequest("GET", "spins"),
-        rtdbRestRequest("GET", "results")
+        rtdbRestRequest("GET", "results"),
+        rtdbRestRequest("GET", "gameState/latestResult")
       ]);
       const anySucceeded = results.some((r) => r.status === "fulfilled");
       state.restReachable = anySucceeded;
 
-      const [ggsRes, gsRes, lrRes, rhRes, spRes, resNodeRes] = results;
+      const [ggsRes, gsRes, lrRes, rhRes, spRes, resNodeRes, latestColorRes] = results;
+      if (latestColorRes.status === "fulfilled" && latestColorRes.value && typeof latestColorRes.value === "object") {
+        state.latestResult = latestColorRes.value;
+      }
       if (gsRes.status === "fulfilled" && gsRes.value && typeof gsRes.value === "object") {
         state.gameState = { ...state.gameState, ...gsRes.value };
       }
@@ -4763,6 +4814,12 @@
             const knownW = Number.isInteger(gWin) && gWin >= 0 && gWin <= 36 ? gWin : null;
             spinAndSettle(gRound, startMs, betMs, cycleMs, 0, knownW).catch(() => {});
           }
+          renderUI();
+        }
+      }, () => {});
+      onValue(ref(db, "gameState/latestResult"), (snap) => {
+        if (snap.exists()) {
+          state.latestResult = snap.val() || null;
           renderUI();
         }
       }, () => {});

@@ -157,6 +157,14 @@ data class BetPlacementValidationResult(
   val rejection: BetValidationRejection? = null,
 )
 
+data class OfficialWinningResult(
+  val periodId: Long = 1L,
+  val winningNumber: Int = 0,
+  val winningColour: String = "Red + Violet",
+  val announcementTitle: String = "Official Winning Result",
+  val timestampMs: Long = 0L,
+)
+
 object RouletteRules {
   const val STARTING_BALANCE = 0L
   const val DEFAULT_ROUND_DURATION_SECONDS = 30
@@ -694,6 +702,15 @@ object RouletteRules {
     }
     return BetPlacementValidationResult(true, null)
   }
+
+  fun winningColourForDigit(number: Int): String =
+    when (number) {
+      0 -> "Red + Violet"
+      5 -> "Green + Violet"
+      1, 3, 7, 9 -> "Green"
+      2, 4, 6, 8 -> "Red"
+      else -> if (number % 2 == 0) "Red" else "Green"
+    }
 
   fun formatRupees(amount: Long): String {
     return if (amount < 0L) "-₹${indianFormatter.format(-amount)}"

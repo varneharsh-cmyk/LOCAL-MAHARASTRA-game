@@ -1,5 +1,6 @@
 package com.example.admin.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,12 +80,20 @@ fun AdminLoginScreen(
   isUsingDefaultCreds: Boolean,
   isBusy: Boolean,
   errorNotice: String?,
+  errorToken: Long = 0L,
   onUnlock: (adminId: String, password: String) -> Unit,
   onClearNotice: () -> Unit,
 ) {
   var adminIdInput by remember { mutableStateOf("") }
   var passwordInput by remember { mutableStateOf("") }
   var passwordVisible by remember { mutableStateOf(false) }
+  val context = LocalContext.current
+
+  LaunchedEffect(errorNotice, errorToken) {
+    if (!errorNotice.isNullOrBlank()) {
+      Toast.makeText(context, errorNotice, Toast.LENGTH_LONG).show()
+    }
+  }
 
   Box(
     modifier =
@@ -144,44 +155,42 @@ fun AdminLoginScreen(
         )
 
         Text(
-          text = "Super Admin Control App",
+          text = "Super Admin Login",
           style = MaterialTheme.typography.titleMedium,
           color = CreamText,
           textAlign = TextAlign.Center,
         )
 
-        if (isUsingDefaultCreds) {
-          Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = VelvetElevated,
-            modifier =
-              Modifier.fillMaxWidth()
-                .border(1.dp, RoyalGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
-          ) {
-            Text(
-              text =
-                "Default Login — ID: ${AdminCredentialDefaults.FALLBACK_ADMIN_ID} / Pass: ${AdminCredentialDefaults.FALLBACK_ADMIN_PASS} (or ${AdminCredentialDefaults.DEFAULT_ADMIN_ID} / ${AdminCredentialDefaults.DEFAULT_ADMIN_PASS})",
-              style = MaterialTheme.typography.labelMedium,
-              color = GoldBright,
-              textAlign = TextAlign.Center,
-              modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
-          }
+        Surface(
+          shape = RoundedCornerShape(10.dp),
+          color = VelvetElevated,
+          modifier =
+            Modifier.fillMaxWidth()
+              .border(1.dp, RoyalGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+        ) {
+          Text(
+            text =
+              "ID: ${AdminCredentialDefaults.DEFAULT_ADMIN_ID} (or ${AdminCredentialDefaults.FALLBACK_ADMIN_ID})\nPass: ${AdminCredentialDefaults.DEFAULT_ADMIN_PASS} (or ${AdminCredentialDefaults.FALLBACK_ADMIN_PASS})",
+            style = MaterialTheme.typography.labelMedium,
+            color = GoldBright,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+          )
         }
 
         if (!errorNotice.isNullOrBlank()) {
           Surface(
             shape = RoundedCornerShape(10.dp),
-            color = CrimsonTileDark,
+            color = VelvetElevated,
             modifier =
               Modifier.fillMaxWidth()
-                .border(1.dp, CrimsonBright, RoundedCornerShape(10.dp))
+                .border(1.5.dp, CrimsonBright, RoundedCornerShape(10.dp))
                 .testTag("admin_login_error"),
           ) {
             Text(
               text = errorNotice,
-              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-              color = CreamText,
+              style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+              color = CrimsonBright,
               textAlign = TextAlign.Center,
               modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             )
@@ -196,10 +205,10 @@ fun AdminLoginScreen(
               if (errorNotice != null) onClearNotice()
             }
           },
-          label = { Text("Admin Username / ID") },
+          label = { Text("Admin ID (admin@gmail.com or admin)") },
           singleLine = true,
           enabled = !isBusy,
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
           colors = adminFieldColors(),
           shape = RoundedCornerShape(12.dp),
           modifier = Modifier.fillMaxWidth().testTag("admin_login_id_input"),
@@ -213,7 +222,7 @@ fun AdminLoginScreen(
               if (errorNotice != null) onClearNotice()
             }
           },
-          label = { Text("Admin Password") },
+          label = { Text("Admin Password (123456 or admin123)") },
           singleLine = true,
           enabled = !isBusy,
           visualTransformation =
@@ -271,18 +280,27 @@ fun AdminLoginScreen(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-              text = "UNLOCK ADMIN PANEL",
+              text = "LOGIN TO ADMIN PANEL",
               style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
             )
           }
         }
 
-        Text(
-          text = "You can change Admin ID & Password inside Settings after login.",
-          style = MaterialTheme.typography.bodySmall,
-          color = SubtleText,
-          textAlign = TextAlign.Center,
-        )
+        if (!isUsingDefaultCreds) {
+          Text(
+            text = "Both master admin login and your custom Settings credentials are accepted.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SubtleText,
+            textAlign = TextAlign.Center,
+          )
+        } else {
+          Text(
+            text = "You can change custom Admin ID & Password inside Settings after login.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SubtleText,
+            textAlign = TextAlign.Center,
+          )
+        }
       }
     }
   }

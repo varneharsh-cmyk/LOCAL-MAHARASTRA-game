@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -81,7 +83,9 @@ fun CompactPlayerTopBar(
   isMuted: Boolean = false,
   strings: LocalizedStrings,
   onToggleMute: () -> Unit = {},
+  onOpenAdminPanel: () -> Unit = {},
   onOpenSettings: () -> Unit,
+  onLogout: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   Surface(
@@ -97,7 +101,7 @@ fun CompactPlayerTopBar(
         Modifier
           .fillMaxWidth()
           .background(Brush.horizontalGradient(listOf(EmeraldFeltDark.copy(alpha = 0.78f), VelvetCard)))
-          .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+          .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -111,22 +115,23 @@ fun CompactPlayerTopBar(
           contentScale = ContentScale.Crop,
           modifier =
             Modifier
-              .size(34.dp)
+              .size(30.dp)
               .shadow(4.dp, CircleShape)
               .clip(CircleShape)
               .border(1.5.dp, GoldBright, CircleShape)
               .testTag("top_bar_brand_logo"),
         )
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(6.dp))
         Column {
           Text(
             text = "LOCAL MAHARASHTRA",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.6.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp),
             color = GoldBright,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
           Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
@@ -136,35 +141,35 @@ fun CompactPlayerTopBar(
                 MaterialTheme.typography.titleMedium.copy(
                   fontFamily = JetBrainsMonoFontFamily,
                   fontWeight = FontWeight.ExtraBold,
-                  fontSize = 15.sp,
+                  fontSize = 14.sp,
                 ),
               color = if (walletBalance > 0L) GoldBright else MutedGoldText,
               modifier = Modifier.testTag("wallet_balance_text"),
             )
             Text(
               text = "Main: ${RouletteRules.formatRupees(liveBalance)}",
-              style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+              style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
               color = EmeraldBright,
               modifier =
                 Modifier
                   .clip(RoundedCornerShape(6.dp))
                   .background(EmeraldFeltDark)
                   .border(0.8.dp, EmeraldBright.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                  .padding(horizontal = 5.dp, vertical = 1.dp)
+                  .padding(horizontal = 4.dp, vertical = 1.dp)
                   .testTag("main_coins_badge"),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
             Text(
               text = "Win: ${RouletteRules.formatRupees(winningCoins)}",
-              style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+              style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
               color = GoldBright,
               modifier =
                 Modifier
                   .clip(RoundedCornerShape(6.dp))
                   .background(GoldDeep.copy(alpha = 0.25f))
                   .border(0.8.dp, GoldBright.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                  .padding(horizontal = 5.dp, vertical = 1.dp)
+                  .padding(horizontal = 4.dp, vertical = 1.dp)
                   .testTag("winning_coins_text"),
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
@@ -187,6 +192,17 @@ fun CompactPlayerTopBar(
       }
 
       IconButton(
+        onClick = onOpenAdminPanel,
+        modifier = Modifier.minimumInteractiveComponentSize().testTag("open_admin_panel_button"),
+      ) {
+        Icon(
+          imageVector = Icons.Filled.AdminPanelSettings,
+          contentDescription = stringResource(R.string.cd_open_admin_panel),
+          tint = EmeraldBright,
+        )
+      }
+
+      IconButton(
         onClick = onOpenSettings,
         modifier = Modifier.minimumInteractiveComponentSize().testTag("open_settings_button"),
       ) {
@@ -195,6 +211,37 @@ fun CompactPlayerTopBar(
           contentDescription = stringResource(R.string.cd_open_settings),
           tint = GoldBright,
         )
+      }
+
+      Surface(
+        shape = RoundedCornerShape(9.dp),
+        color = CrimsonTile.copy(alpha = 0.28f),
+        modifier =
+          Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(9.dp))
+            .border(1.dp, CrimsonBright.copy(alpha = 0.75f), RoundedCornerShape(9.dp))
+            .clickable(onClick = onLogout)
+            .testTag("game_logout_button"),
+      ) {
+        Row(
+          modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+          Icon(
+            imageVector = Icons.AutoMirrored.Filled.Logout,
+            contentDescription = stringResource(R.string.cd_sign_out),
+            tint = CrimsonBright,
+            modifier = Modifier.size(15.dp),
+          )
+          Text(
+            text = strings.logoutRedButton,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.ExtraBold),
+            color = CreamText,
+            maxLines = 1,
+          )
+        }
       }
     }
   }
@@ -214,6 +261,7 @@ fun PlayerSettingsModalDialog(
   onSelectLanguage: (AppLanguage) -> Unit,
   onToggleMute: () -> Unit,
   onOpenHistory: () -> Unit,
+  onOpenAdminPanel: () -> Unit = {},
   onCopyReferralLink: () -> Unit,
   onShareReferral: () -> Unit,
   onLogout: () -> Unit,
@@ -377,6 +425,30 @@ fun PlayerSettingsModalDialog(
               overflow = TextOverflow.Ellipsis,
             )
           }
+        }
+
+        OutlinedButton(
+          onClick = {
+            onDismiss()
+            onOpenAdminPanel()
+          },
+          shape = RoundedCornerShape(10.dp),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = EmeraldBright),
+          contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+          modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize().testTag("settings_open_admin_button"),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.AdminPanelSettings,
+            contentDescription = stringResource(R.string.cd_open_admin_panel),
+            modifier = Modifier.size(18.dp),
+          )
+          Spacer(modifier = Modifier.width(8.dp))
+          Text(
+            text = "🛡️ Open Super Admin Panel",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
         }
 
         // Language Toggle inside Settings

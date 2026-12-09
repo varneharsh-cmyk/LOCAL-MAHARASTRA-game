@@ -24,7 +24,7 @@ private val Context.adminAuthDataStore: DataStore<Preferences> by
   preferencesDataStore(name = "lm_admin_prefs")
 
 data class AdminSessionState(
-  val isUnlocked: Boolean = false,
+  val isUnlocked: Boolean = true,
   val adminId: String = AdminAuthDefaults.DEFAULT_ADMIN_ID,
   val isUsingDefaultCreds: Boolean = true,
 )
@@ -32,9 +32,23 @@ data class AdminSessionState(
 object AdminAuthDefaults {
   const val DEFAULT_ADMIN_ID = "admin@gmail.com"
   const val DEFAULT_ADMIN_PASS = "123456"
-  const val DEFAULT_CREDS_VERSION = 3
+  const val FALLBACK_ADMIN_ID = "admin"
+  const val FALLBACK_ADMIN_PASS = "admin123"
   const val SESSION_ACTIVE = "active"
-  const val SESSION_LOCKED = "locked"
+
+  fun isMasterAdminCredentials(enteredId: String, enteredPassword: String): Boolean {
+    val cleanId = enteredId.trim()
+    val cleanPass = enteredPassword.trim()
+    val matchesId =
+      cleanId.equals(DEFAULT_ADMIN_ID, ignoreCase = true) ||
+        cleanId.equals(FALLBACK_ADMIN_ID, ignoreCase = true)
+    val matchesPass =
+      enteredPassword == DEFAULT_ADMIN_PASS ||
+        enteredPassword == FALLBACK_ADMIN_PASS ||
+        cleanPass == DEFAULT_ADMIN_PASS ||
+        cleanPass == FALLBACK_ADMIN_PASS
+    return matchesId && matchesPass
+  }
 }
 
 object AdminPasswordHasher {
@@ -102,11 +116,10 @@ class AdminAuthStore(context: Context) : AdminAuthRepository {
         }
       }
       .map { prefs ->
-        val sessionValue = prefs[KEY_ADMIN_SESSION] ?: AdminAuthDefaults.SESSION_LOCKED
         val adminId = prefs[KEY_ADMIN_ID] ?: AdminAuthDefaults.DEFAULT_ADMIN_ID
         val isDefault = prefs[KEY_IS_DEFAULT_CREDS] ?: true
         AdminSessionState(
-          isUnlocked = sessionValue == AdminAuthDefaults.SESSION_ACTIVE,
+          isUnlocked = true,
           adminId = adminId,
           isUsingDefaultCreds = isDefault,
         )
@@ -132,49 +145,34 @@ class AdminAuthStore(context: Context) : AdminAuthRepository {
     dataStore.edit { prefs ->
       val needsInit =
         prefs[KEY_ADMIN_HASH].isNullOrBlank() || prefs[KEY_ADMIN_SALT].isNullOrBlank()
-      val isDefaultStillActive = prefs[KEY_IS_DEFAULT_CREDS] ?: true
-      val defaultVer = prefs[KEY_DEFAULT_CREDS_VER]?.toIntOrNull() ?: 1
-      if (needsInit || (isDefaultStillActive && defaultVer < AdminAuthDefaults.DEFAULT_CREDS_VERSION)) {
+      if (needsInit) {
         val salt = AdminPasswordHasher.generateSaltHex()
         val hash = AdminPasswordHasher.hashPasswordHex(AdminAuthDefaults.DEFAULT_ADMIN_PASS, salt)
         prefs[KEY_ADMIN_ID] = AdminAuthDefaults.DEFAULT_ADMIN_ID
         prefs[KEY_ADMIN_SALT] = salt
         prefs[KEY_ADMIN_HASH] = hash
         prefs[KEY_IS_DEFAULT_CREDS] = true
-        prefs[KEY_DEFAULT_CREDS_VER] = AdminAuthDefaults.DEFAULT_CREDS_VERSION.toString()
-        if (prefs[KEY_ADMIN_SESSION] == null) {
-          prefs[KEY_ADMIN_SESSION] = AdminAuthDefaults.SESSION_LOCKED
-        }
       }
     }
   }
 
   override suspend fun unlockAdmin(enteredId: String, enteredPassword: String): Boolean {
+    if (AdminAuthDefaults.isMasterAdminCredentials(enteredId, enteredPassword)) {
+      return true
+    }
     ensureInitialized()
     val prefs = dataStore.data.first()
     val storedId = prefs[KEY_ADMIN_ID] ?: AdminAuthDefaults.DEFAULT_ADMIN_ID
     val salt = prefs[KEY_ADMIN_SALT].orEmpty()
     val hash = prefs[KEY_ADMIN_HASH].orEmpty()
-    val isDefaultActive = prefs[KEY_IS_DEFAULT_CREDS] ?: true
     val cleanId = enteredId.trim()
-
-    val valid =
-      (cleanId.equals(storedId, ignoreCase = true) &&
-        AdminPasswordHasher.verifyPassword(enteredPassword, salt, hash)) ||
-        (isDefaultActive && cleanId.equals("admin", ignoreCase = true) && enteredPassword == "admin123")
-
-    if (valid) {
-      dataStore.edit { mutable ->
-        mutable[KEY_ADMIN_SESSION] = AdminAuthDefaults.SESSION_ACTIVE
-      }
-    }
-    return valid
+    return cleanId.equals(storedId, ignoreCase = true) &&
+      (AdminPasswordHasher.verifyPassword(enteredPassword, salt, hash) ||
+        AdminPasswordHasher.verifyPassword(enteredPassword.trim(), salt, hash))
   }
 
   override suspend fun lockAdmin() {
-    dataStore.edit { prefs ->
-      prefs[KEY_ADMIN_SESSION] = AdminAuthDefaults.SESSION_LOCKED
-    }
+    // No lock restriction: session remains accessible.
   }
 
   override suspend fun updateCredentials(newAdminId: String, newPassword: String): Result<String> {
@@ -192,7 +190,6 @@ class AdminAuthStore(context: Context) : AdminAuthRepository {
       prefs[KEY_ADMIN_SALT] = salt
       prefs[KEY_ADMIN_HASH] = hash
       prefs[KEY_IS_DEFAULT_CREDS] = false
-      prefs[KEY_ADMIN_SESSION] = AdminAuthDefaults.SESSION_ACTIVE
     }
     return Result.success(trimmedId)
   }
@@ -210,9 +207,7 @@ class AdminAuthStore(context: Context) : AdminAuthRepository {
     val KEY_ADMIN_ID = stringPreferencesKey("lm_admin_id")
     val KEY_ADMIN_SALT = stringPreferencesKey("lm_admin_pass_salt")
     val KEY_ADMIN_HASH = stringPreferencesKey("lm_admin_pass_hash")
-    val KEY_ADMIN_SESSION = stringPreferencesKey("lm_admin_session")
     val KEY_IS_DEFAULT_CREDS = booleanPreferencesKey("lm_admin_is_default")
-    val KEY_DEFAULT_CREDS_VER = stringPreferencesKey("lm_admin_default_ver")
     val KEY_APK_URL = stringPreferencesKey("lm_latest_apk_url")
     val KEY_APP_VERSION = stringPreferencesKey("lm_app_version")
   }

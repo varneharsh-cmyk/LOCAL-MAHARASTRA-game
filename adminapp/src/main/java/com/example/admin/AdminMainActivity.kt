@@ -55,6 +55,7 @@ class AdminMainActivity : ComponentActivity() {
             isUsingDefaultCreds = state.isUsingDefaultCreds,
             isBusy = state.isAuthBusy,
             errorNotice = state.loginNotice,
+            errorToken = state.loginErrorToken,
             onUnlock = viewModel::unlock,
             onClearNotice = viewModel::clearLoginNotice,
           )

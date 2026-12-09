@@ -84,4 +84,41 @@ class AdminSelfHealingPolicyTest {
     assertEquals(2, queue.size)
     assertEquals(listOf("a3", "a4"), queue.map { it.id })
   }
+
+  @Test
+  fun enrichPlayersWithBetAnalytics_respectsExplicitZeroResetAfterWithdrawalOrLoss() {
+    val player =
+      com.example.admin.data.AdminPlayer(
+        id = "rahul_99",
+        username = "Rahul99",
+        balance = 0L,
+        liveBalance = 0L,
+        totalWinningCoins = 0L,
+        hasExplicitWinningCoins = true,
+        lastSpinWinningCoins = 0L,
+      )
+    val oldSettledWin =
+      com.example.admin.data.AdminLiveBet(
+        betId = "b1",
+        userId = "rahul_99",
+        username = "Rahul99",
+        target = "7",
+        targetType = "NUM",
+        selectedNumber = 7,
+        amount = 10L,
+        winAmount = 350L,
+        roundId = 12L,
+        status = "settled",
+      )
+    val enriched =
+      com.example.admin.data.AdminDomainRules.enrichPlayersWithBetAnalytics(
+        players = listOf(player),
+        liveBets = emptyList(),
+        betHistoryEntries = listOf(oldSettledWin),
+        currentRoundNumber = 13L,
+      )
+    assertEquals(1, enriched.size)
+    assertEquals(0L, enriched.first().totalWinningCoins)
+    assertEquals(0L, enriched.first().lastSpinWinningCoins)
+  }
 }

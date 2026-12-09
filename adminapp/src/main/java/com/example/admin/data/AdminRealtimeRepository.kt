@@ -71,6 +71,7 @@ data class AdminPlayer(
   val totalCoinsBet: Long = 0L,
   val settledCoinsBet: Long = totalCoinsBet,
   val totalWinningCoins: Long = 0L,
+  val hasExplicitWinningCoins: Boolean = false,
   val lastSpinWinningCoins: Long? = null,
   val lastSpinRoundId: Long = 0L,
   val lastActiveMs: Long = 0L,
@@ -178,10 +179,19 @@ data class AdminAnalyticsSummary(
     get() = totalCollectedTodayCoins - totalPaidOutTodayCoins
 }
 
+data class LatestColorResult(
+  val periodId: Long = 1L,
+  val winningNumber: Int = 0,
+  val winningColour: String = "Red + Violet",
+  val announcementTitle: String = "Official Winning Result",
+  val timestampMs: Long = 0L,
+)
+
 data class AdminSnapshot(
   val settings: AdminGameSettings = AdminGameSettings(),
   val appRelease: AdminAppRelease = AdminAppRelease(),
   val paymentInfo: AdminPaymentInfo = AdminPaymentInfo(),
+  val latestResult: LatestColorResult? = null,
   val players: List<AdminPlayer> = emptyList(),
   val roundBets: List<AdminRoundBet> = emptyList(),
   val liveBets: List<AdminLiveBet> = emptyList(),
@@ -202,6 +212,15 @@ object AdminDomainRules {
       number == 0 -> NumberColor.GREEN
       number in RED_NUMBERS -> NumberColor.RED
       else -> NumberColor.BLACK
+    }
+
+  fun winningColourForDigit(number: Int): String =
+    when (number) {
+      0 -> "Red + Violet"
+      5 -> "Green + Violet"
+      1, 3, 7, 9 -> "Green"
+      2, 4, 6, 8 -> "Red"
+      else -> if (number % 2 == 0) "Red" else "Green"
     }
 
   fun formatRupees(amount: Long): String {
@@ -472,10 +491,13 @@ object AdminDomainRules {
       val pending = pendingByUser[uid] ?: pendingByUser[p.id] ?: 0L
       val settledBet = maxOf(p.settledCoinsBet, settledBetByUser[uid] ?: settledBetByUser[p.id] ?: 0L)
       val totalBet = settledBet + pending
-      val totalWin = maxOf(p.totalWinningCoins, settledWinByUser[uid] ?: settledWinByUser[p.id] ?: 0L)
+      val totalWin =
+        if (p.hasExplicitWinningCoins) p.totalWinningCoins.coerceAtLeast(0L)
+        else maxOf(p.totalWinningCoins, settledWinByUser[uid] ?: settledWinByUser[p.id] ?: 0L).coerceAtLeast(0L)
       val histLatestRound = latestRoundByUser[uid] ?: latestRoundByUser[p.id] ?: 0L
       val resolvedLastWin =
         when {
+          p.liveBalance <= 0L && totalWin == 0L -> 0L
           p.lastSpinRoundId > 0L && p.lastSpinRoundId >= histLatestRound -> p.lastSpinWinningCoins
           histLatestRound > 0L -> latestWinByUser[uid] ?: latestWinByUser[p.id] ?: 0L
           else -> p.lastSpinWinningCoins
@@ -792,6 +814,27 @@ class AdminRealtimeRepository(
       }
     }
 
+  suspend fun pushLatestColorResult(
+    dbUrl: String,
+    authToken: String,
+    result: LatestColorResult,
+  ): Result<Unit> =
+    withContext(Dispatchers.IO) {
+      runCatching {
+        if (dbUrl.isBlank()) return@runCatching
+        val payload =
+          JSONObject().apply {
+            put("periodId", result.periodId)
+            put("winningNumber", result.winningNumber)
+            put("winningColour", result.winningColour)
+            put("announcementTitle", result.announcementTitle)
+            put("timestamp", result.timestampMs)
+          }.toString()
+        httpRequest("PUT", buildEndpoint(dbUrl, "gameState/latestResult", authToken), payload)
+        Unit
+      }
+    }
+
   suspend fun checkPlayerExists(
     dbUrl: String,
     authToken: String,
@@ -1055,6 +1098,7 @@ class AdminRealtimeRepository(
             put("amount", amount)
             put("previousBalance", previousBalance)
             put("balanceAfter", balanceAfter)
+            put("coins", balanceAfter)
             put("liveBalance", balanceAfter)
             put("totalAddedBalance", totalAddedBalance)
             put("totalWithdrawn", totalWithdrawn)
@@ -1518,7 +1562,27 @@ class AdminRealtimeRepository(
         else -> ""
       }
     val sObj = settingsRoot?.optJSONObject("liveRound") ?: settingsRoot
-    val gsObj = root.optJSONObject("gameState")?.optJSONObject("currentRound")
+    val gameStateRoot = root.optJSONObject("gameState")
+    val gsObj = gameStateRoot?.optJSONObject("currentRound")
+    val latestResObj = gameStateRoot?.optJSONObject("latestResult")
+    val parsedLatestResult =
+      latestResObj?.let { lr ->
+        val num = lr.optInt("winningNumber", -1)
+        if (num in 0..9) {
+          LatestColorResult(
+            periodId = lr.optLong("periodId", 1L).coerceAtLeast(1L),
+            winningNumber = num,
+            winningColour =
+              lr.safeOptString("winningColour", "").trim().ifBlank {
+                AdminDomainRules.winningColourForDigit(num)
+              },
+            announcementTitle =
+              lr.safeOptString("announcementTitle", "Official Winning Result")
+                .ifBlank { "Official Winning Result" },
+            timestampMs = lr.optLong("timestamp", 0L).coerceAtLeast(0L),
+          )
+        } else null
+      }
     val globalGsObj = root.optJSONObject("global_game_state")
     fun parseLockedList(obj: JSONObject?): List<Int> {
       if (obj == null || !obj.has("locked_numbers") || obj.isNull("locked_numbers")) return emptyList()
@@ -1696,6 +1760,16 @@ class AdminRealtimeRepository(
             u.opt(uk)?.let { combined.put(uk, it) }
           }
           mergedRawPlayers[id] = combined
+        } else {
+          // Even if players/{id} has a newer updatedAt, preserve direct Console edits on users/{id}/coins or winningCoins.
+          val combined = JSONObject(prev.toString())
+          if (u.has("coins") && !u.isNull("coins")) {
+            combined.put("coins", u.optLong("coins", 0L).coerceAtLeast(0L))
+          }
+          if (u.has("winningCoins") && !u.isNull("winningCoins")) {
+            combined.put("winningCoins", u.optLong("winningCoins", 0L).coerceAtLeast(0L))
+          }
+          mergedRawPlayers[id] = combined
         }
       }
     }
@@ -1714,11 +1788,23 @@ class AdminRealtimeRepository(
         else p.optLong("totalWithdrawn", 0L)).coerceAtLeast(0L)
       val liveVal =
         when {
-          p.has("livePoints") -> p.optLong("livePoints", 0L)
-          p.has("liveBalance") -> p.optLong("liveBalance", 0L)
-          p.has("balance") -> p.optLong("balance", 0L)
-          p.has("coins") -> p.optLong("coins", 0L)
-          else -> AdminDomainRules.computeLiveBalance(addedVal, withdrawnVal)
+          p.has("coins") && !p.isNull("coins") -> p.optLong("coins", 0L)
+          p.has("liveBalance") && !p.isNull("liveBalance") -> p.optLong("liveBalance", 0L)
+          p.has("wallet_coins") && !p.isNull("wallet_coins") -> p.optLong("wallet_coins", 0L)
+          p.has("balance") && !p.isNull("balance") -> p.optLong("balance", 0L)
+          p.has("livePoints") && !p.isNull("livePoints") -> p.optLong("livePoints", 0L)
+          else -> 0L
+        }.coerceAtLeast(0L)
+      val hasExplicitWin =
+        (p.has("winningCoins") && !p.isNull("winningCoins")) ||
+          (p.has("totalWinningCoins") && !p.isNull("totalWinningCoins")) ||
+          (p.has("winning_coins") && !p.isNull("winning_coins"))
+      val winCoinsVal =
+        when {
+          p.has("winningCoins") && !p.isNull("winningCoins") -> p.optLong("winningCoins", 0L)
+          p.has("totalWinningCoins") && !p.isNull("totalWinningCoins") -> p.optLong("totalWinningCoins", 0L)
+          p.has("winning_coins") && !p.isNull("winning_coins") -> p.optLong("winning_coins", 0L)
+          else -> 0L
         }.coerceAtLeast(0L)
       players.add(
         AdminPlayer(
@@ -1735,7 +1821,8 @@ class AdminRealtimeRepository(
           totalAddedBalance = addedVal,
           totalWithdrawn = withdrawnVal,
           totalCoinsBet = p.optLong("totalCoinsBet", 0L).coerceAtLeast(0L),
-          totalWinningCoins = p.optLong("totalWinningCoins", 0L).coerceAtLeast(0L),
+          totalWinningCoins = winCoinsVal,
+          hasExplicitWinningCoins = hasExplicitWin,
           lastSpinWinningCoins =
             if (p.has("lastSpinWinningCoins") && !p.isNull("lastSpinWinningCoins")) {
               p.optLong("lastSpinWinningCoins", 0L).coerceAtLeast(0L)
@@ -2105,6 +2192,7 @@ class AdminRealtimeRepository(
       settings = settings,
       appRelease = release,
       paymentInfo = paymentInfo,
+      latestResult = parsedLatestResult,
       players = enrichedPlayers,
       roundBets = roundBets,
       liveBets = liveBetsList,
@@ -2122,19 +2210,24 @@ class AdminRealtimeRepository(
       put("password", p.password)
       put("passwordHash", p.passwordHash)
       put("passwordSalt", p.passwordSalt)
-      put("livePoints", p.liveBalance)
-      put("liveBalance", p.liveBalance)
-      put("balance", p.liveBalance)
-      put("coins", p.liveBalance)
-      put("totalAddedPoints", p.totalAddedBalance)
-      put("totalAddedBalance", p.totalAddedBalance)
-      put("totalDeposited", p.totalAddedBalance)
-      put("totalWithdrawnPoints", p.totalWithdrawn)
-      put("totalWithdrawn", p.totalWithdrawn)
-      put("totalCoinsBet", p.settledCoinsBet)
-      put("totalWinningCoins", p.totalWinningCoins)
+      val safeLive = p.liveBalance.coerceAtLeast(0L)
+      val safeWin = p.totalWinningCoins.coerceAtLeast(0L)
+      put("coins", safeLive)
+      put("livePoints", safeLive)
+      put("liveBalance", safeLive)
+      put("wallet_coins", safeLive)
+      put("balance", safeLive)
+      put("totalAddedPoints", p.totalAddedBalance.coerceAtLeast(0L))
+      put("totalAddedBalance", p.totalAddedBalance.coerceAtLeast(0L))
+      put("totalDeposited", p.totalAddedBalance.coerceAtLeast(0L))
+      put("totalWithdrawnPoints", p.totalWithdrawn.coerceAtLeast(0L))
+      put("totalWithdrawn", p.totalWithdrawn.coerceAtLeast(0L))
+      put("totalCoinsBet", p.settledCoinsBet.coerceAtLeast(0L))
+      put("winningCoins", safeWin)
+      put("totalWinningCoins", safeWin)
+      put("winning_coins", safeWin)
       if (p.lastSpinWinningCoins != null) {
-        put("lastSpinWinningCoins", p.lastSpinWinningCoins)
+        put("lastSpinWinningCoins", p.lastSpinWinningCoins.coerceAtLeast(0L))
       }
       if (p.lastSpinRoundId > 0L) {
         put("lastSpinRoundId", p.lastSpinRoundId)

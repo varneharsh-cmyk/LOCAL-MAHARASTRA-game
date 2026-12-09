@@ -7,6 +7,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
@@ -26,6 +30,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -37,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,9 +62,13 @@ import com.example.admin.data.AdminDomainRules
 import com.example.admin.data.AdminGameSettings
 import com.example.admin.data.AdminSessionBet
 import com.example.admin.data.AdminSpinRecord
+import com.example.admin.data.LatestColorResult
 import com.example.admin.data.NumberBetSummary
 import com.example.admin.data.NumberColor
 import com.example.admin.ui.adminFieldColors
+import com.example.admin.ui.theme.AnnouncementGreen
+import com.example.admin.ui.theme.AnnouncementRed
+import com.example.admin.ui.theme.AnnouncementViolet
 import com.example.admin.ui.theme.CreamText
 import com.example.admin.ui.theme.CrimsonBright
 import com.example.admin.ui.theme.CrimsonTile
@@ -90,6 +101,8 @@ fun AdminMonitorTab(
   selectedSessionPlayerId: String? = null,
   onSelectSessionPlayerFilter: (String?) -> Unit = {},
   recentSpins: List<AdminSpinRecord>,
+  latestResult: LatestColorResult? = null,
+  onDeclareLatestResult: (Int) -> Unit = {},
   onLockWinningNumber: (String) -> Unit,
   onResetToAutoMode: () -> Unit,
   onRemoveLockedNumber: (Int) -> Unit = {},
@@ -105,6 +118,12 @@ fun AdminMonitorTab(
     activeLockedList.isNotEmpty() || (settings.mode == "LOCKED" && settings.forcedWinningNumber != null)
 
   Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    AdminWinningAnnouncementCard(
+      currentPeriodId = displayedRoundNumber,
+      latestResult = latestResult,
+      onDeclareLatestResult = onDeclareLatestResult,
+    )
+
     // Live Round Status Card
     Surface(
       shape = RoundedCornerShape(16.dp),
@@ -836,3 +855,216 @@ fun NumberBadgeCircle(number: Int, sizeDp: Int = 30) {
     )
   }
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun AdminWinningAnnouncementCard(
+  currentPeriodId: Long,
+  latestResult: LatestColorResult?,
+  onDeclareLatestResult: (Int) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  var selectedNumber by remember { mutableIntStateOf(latestResult?.winningNumber?.coerceIn(0, 9) ?: 0) }
+  var dropdownExpanded by remember { mutableStateOf(false) }
+  val mappedColour = AdminDomainRules.winningColourForDigit(selectedNumber)
+
+  Surface(
+    shape = RoundedCornerShape(16.dp),
+    color = VelvetCard,
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .border(1.2.dp, GoldBright.copy(alpha = 0.72f), RoundedCornerShape(16.dp))
+        .testTag("admin_winning_announcement_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          modifier = Modifier.weight(1f),
+        ) {
+          Icon(
+            imageVector = Icons.Filled.Campaign,
+            contentDescription = null,
+            tint = GoldBright,
+            modifier = Modifier.size(18.dp),
+          )
+          Text(
+            text = "Winning Number & Colour Announcement",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+            color = GoldBright,
+          )
+        }
+        Text(
+          text = "Period #$currentPeriodId",
+          style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.Bold),
+          color = EmeraldBright,
+        )
+      }
+
+      Box(modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+          onClick = { dropdownExpanded = true },
+          shape = RoundedCornerShape(12.dp),
+          colors = ButtonDefaults.outlinedButtonColors(contentColor = CreamText, containerColor = VelvetElevated),
+          modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_latest_num_dropdown"),
+        ) {
+          Text(
+            text = "Winning Number: $selectedNumber  ($mappedColour)",
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.weight(1f),
+          )
+          Icon(imageVector = Icons.Filled.ArrowDropDown, contentDescription = null, tint = GoldBright)
+        }
+        DropdownMenu(
+          expanded = dropdownExpanded,
+          onDismissRequest = { dropdownExpanded = false },
+        ) {
+          (0..9).forEach { digit ->
+            val label = AdminDomainRules.winningColourForDigit(digit)
+            DropdownMenuItem(
+              text = { Text(text = "$digit — $label", fontWeight = FontWeight.Bold) },
+              onClick = {
+                selectedNumber = digit
+                dropdownExpanded = false
+              },
+            )
+          }
+        }
+      }
+
+      FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        (0..9).forEach { digit ->
+          val isSelected = digit == selectedNumber
+          val chipBg = primaryColorForDigit(AdminDomainRules.winningColourForDigit(digit))
+          Box(
+            modifier =
+              Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (isSelected) chipBg else VelvetElevated)
+                .border(
+                  width = if (isSelected) 2.dp else 1.dp,
+                  color = if (isSelected) GoldBright else chipBg.copy(alpha = 0.7f),
+                  shape = RoundedCornerShape(8.dp),
+                )
+                .clickable { selectedNumber = digit }
+                .testTag("admin_digit_chip_$digit"),
+            contentAlignment = Alignment.Center,
+          ) {
+            Text(
+              text = digit.toString(),
+              style = MaterialTheme.typography.labelLarge.copy(fontFamily = JetBrainsMonoFontFamily, fontWeight = FontWeight.ExtraBold),
+              color = CreamText,
+            )
+          }
+        }
+      }
+
+      Row(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(VelvetElevated)
+            .border(1.dp, RoyalGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = "Auto Winning Colour:",
+          style = MaterialTheme.typography.labelMedium,
+          color = MutedGoldText,
+        )
+        AdminColourBadges(winningColour = mappedColour)
+      }
+
+      Button(
+        onClick = { onDeclareLatestResult(selectedNumber) },
+        colors = ButtonDefaults.buttonColors(containerColor = GoldBright, contentColor = RoyalVelvetBlack),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().height(48.dp).testTag("admin_declare_latest_result_button"),
+      ) {
+        Text(
+          text = "📢 Declare Result / Announce Winner",
+          style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+        )
+      }
+
+      if (latestResult != null) {
+        Row(
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(10.dp))
+              .background(EmeraldFeltDark.copy(alpha = 0.65f))
+              .border(1.dp, EmeraldBright.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+              .padding(horizontal = 10.dp, vertical = 8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "${latestResult.announcementTitle} • Period #${latestResult.periodId}",
+              style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+              color = EmeraldBright,
+            )
+            Text(
+              text = "Number: ${latestResult.winningNumber} (${latestResult.winningColour})",
+              style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+              color = CreamText,
+            )
+          }
+          AdminColourBadges(winningColour = latestResult.winningColour)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun AdminColourBadges(winningColour: String) {
+  val parts = winningColour.split("+").map { it.trim() }.filter { it.isNotEmpty() }
+  Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+    parts.forEach { part ->
+      val bg =
+        when {
+          part.equals("Red", ignoreCase = true) -> AnnouncementRed
+          part.equals("Green", ignoreCase = true) -> AnnouncementGreen
+          part.equals("Violet", ignoreCase = true) -> AnnouncementViolet
+          else -> RoyalGold
+        }
+      Box(
+        modifier =
+          Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(bg)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+      ) {
+        Text(
+          text = part,
+          style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+          color = CreamText,
+        )
+      }
+    }
+  }
+}
+
+private fun primaryColorForDigit(winningColour: String) =
+  when {
+    winningColour.startsWith("Red", ignoreCase = true) -> AnnouncementRed
+    winningColour.startsWith("Green", ignoreCase = true) -> AnnouncementGreen
+    else -> AnnouncementViolet
+  }

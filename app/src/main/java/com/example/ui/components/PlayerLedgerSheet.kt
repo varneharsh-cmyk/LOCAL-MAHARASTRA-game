@@ -65,6 +65,7 @@ import com.example.data.SpinRecord
 import com.example.model.AppReleaseInfo
 import com.example.model.LiveRoundAnalytics
 import com.example.model.LocalizedStrings
+import com.example.model.OfficialWinningResult
 import com.example.model.RouletteRules
 import com.example.model.SessionBetRecord
 import com.example.model.SessionBetTotals
@@ -102,6 +103,7 @@ fun PlayerLedgerSheet(
   isAdminAuthBusy: Boolean,
   adminAuthNotice: String?,
   isAdminAuthError: Boolean,
+  adminAuthErrorToken: Long = 0L,
   userStatusCounts: UserStatusCounts,
   statusEvaluationEpochMs: Long,
   playerStatusFilter: PlayerStatusFilter,
@@ -131,6 +133,8 @@ fun PlayerLedgerSheet(
   onLockAdminPanel: () -> Unit,
   onUpdateAdminCredentials: (newAdminId: String, newPassword: String) -> Unit,
   onDismissAdminAuthNotice: () -> Unit,
+  latestDeclaredResult: OfficialWinningResult? = null,
+  onDeclareLatestResult: (Int) -> Unit = {},
   onSelectPlayerStatusFilter: (PlayerStatusFilter) -> Unit,
   onSaveApkRelease: (apkUrl: String, appVersion: String) -> Unit,
   onDismissApkNotice: () -> Unit,
@@ -231,6 +235,7 @@ fun PlayerLedgerSheet(
           isBusy = isAdminAuthBusy,
           authNotice = adminAuthNotice,
           isAuthError = isAdminAuthError,
+          authErrorToken = adminAuthErrorToken,
           strings = strings,
           onUnlock = onUnlockAdminPanel,
           onDismissNotice = onDismissAdminAuthNotice,
@@ -289,6 +294,8 @@ fun PlayerLedgerSheet(
             currentSessionId = currentSessionId,
             sessionBets = sessionBets,
             sessionBetTotals = sessionBetTotals,
+            latestDeclaredResult = latestDeclaredResult,
+            onDeclareLatestResult = onDeclareLatestResult,
             onLogoutPlayerSession = onLogoutPlayerSession,
             onLockWinningNumber = onLockWinningNumber,
             onResetToAutoMode = onResetToAutoMode,

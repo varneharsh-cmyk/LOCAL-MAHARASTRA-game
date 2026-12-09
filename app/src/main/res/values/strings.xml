@@ -15,4 +15,5 @@
     <string name="cd_reconnect_banner">Connection offline status banner</string>
     <string name="cd_announcement_ticker">Live admin announcement notice</string>
     <string name="cd_open_settings">Open player settings</string>
+    <string name="cd_open_admin_panel">Open admin panel</string>
 </resources>

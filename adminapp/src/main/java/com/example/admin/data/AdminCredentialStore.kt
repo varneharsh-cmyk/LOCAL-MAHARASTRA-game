@@ -26,14 +26,24 @@ object AdminCredentialDefaults {
   const val DEFAULT_ADMIN_PASS = "123456"
   const val FALLBACK_ADMIN_ID = "admin"
   const val FALLBACK_ADMIN_PASS = "admin123"
-  const val DEFAULT_CREDS_VERSION = 2
-  const val SESSION_ACTIVE = "active"
-  const val SESSION_LOCKED = "locked"
   const val DEFAULT_FIREBASE_DB_URL = "https://local-maharastra-default-rtdb.firebaseio.com"
+
+  fun isMasterAdminCredentials(enteredId: String, enteredPassword: String): Boolean {
+    val cleanId = enteredId.trim()
+    val cleanPass = enteredPassword.trim()
+    val matchesId =
+      cleanId.equals(DEFAULT_ADMIN_ID, ignoreCase = true) ||
+        cleanId.equals(FALLBACK_ADMIN_ID, ignoreCase = true)
+    val matchesPass =
+      enteredPassword == DEFAULT_ADMIN_PASS ||
+        enteredPassword == FALLBACK_ADMIN_PASS ||
+        cleanPass == DEFAULT_ADMIN_PASS ||
+        cleanPass == FALLBACK_ADMIN_PASS
+    return matchesId && matchesPass
+  }
 }
 
 data class StandaloneAdminSession(
-  val isUnlocked: Boolean = false,
   val adminId: String = AdminCredentialDefaults.DEFAULT_ADMIN_ID,
   val isUsingDefaultCreds: Boolean = true,
   val firebaseDbUrl: String = AdminCredentialDefaults.DEFAULT_FIREBASE_DB_URL,
@@ -101,7 +111,6 @@ class AdminCredentialStore(context: Context) {
           if (localOnly) ""
           else savedUrl.ifBlank { AdminCredentialDefaults.DEFAULT_FIREBASE_DB_URL }
         StandaloneAdminSession(
-          isUnlocked = prefs[KEY_SESSION] == AdminCredentialDefaults.SESSION_ACTIVE,
           adminId = prefs[KEY_ADMIN_ID] ?: AdminCredentialDefaults.DEFAULT_ADMIN_ID,
           isUsingDefaultCreds = prefs[KEY_IS_DEFAULT] ?: true,
           firebaseDbUrl = effectiveUrl,
@@ -113,48 +122,39 @@ class AdminCredentialStore(context: Context) {
     dataStore.edit { prefs ->
       val needsInit =
         prefs[KEY_ADMIN_HASH].isNullOrBlank() || prefs[KEY_ADMIN_SALT].isNullOrBlank()
-      val isDefaultStillActive = prefs[KEY_IS_DEFAULT] ?: true
-      val defaultVer = prefs[KEY_DEFAULT_CREDS_VER]?.toIntOrNull() ?: 1
-      if (needsInit || (isDefaultStillActive && defaultVer < AdminCredentialDefaults.DEFAULT_CREDS_VERSION)) {
+      if (needsInit) {
         val salt = StandalonePasswordHasher.generateSaltHex()
         val hash = StandalonePasswordHasher.hashPbkdf2Hex(AdminCredentialDefaults.DEFAULT_ADMIN_PASS, salt)
         prefs[KEY_ADMIN_ID] = AdminCredentialDefaults.DEFAULT_ADMIN_ID
         prefs[KEY_ADMIN_SALT] = salt
         prefs[KEY_ADMIN_HASH] = hash
         prefs[KEY_IS_DEFAULT] = true
-        prefs[KEY_DEFAULT_CREDS_VER] = AdminCredentialDefaults.DEFAULT_CREDS_VERSION.toString()
-        if (prefs[KEY_SESSION] == null) {
-          prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_LOCKED
-        }
       }
     }
   }
 
   suspend fun unlock(enteredId: String, enteredPassword: String): Boolean {
+    if (AdminCredentialDefaults.isMasterAdminCredentials(enteredId, enteredPassword)) {
+      val resolvedId =
+        if (enteredId.trim().equals(AdminCredentialDefaults.FALLBACK_ADMIN_ID, ignoreCase = true)) {
+          AdminCredentialDefaults.FALLBACK_ADMIN_ID
+        } else {
+          AdminCredentialDefaults.DEFAULT_ADMIN_ID
+        }
+      dataStore.edit { prefs ->
+        prefs[KEY_ADMIN_ID] = resolvedId
+      }
+      return true
+    }
     ensureInitialized()
     val prefs = dataStore.data.first()
     val storedId = prefs[KEY_ADMIN_ID] ?: AdminCredentialDefaults.DEFAULT_ADMIN_ID
     val salt = prefs[KEY_ADMIN_SALT].orEmpty()
     val hash = prefs[KEY_ADMIN_HASH].orEmpty()
-    val isDefaultActive = prefs[KEY_IS_DEFAULT] ?: true
     val cleanId = enteredId.trim()
-    val matchesStored =
-      cleanId.equals(storedId, ignoreCase = true) &&
-        StandalonePasswordHasher.verifyPbkdf2(enteredPassword, salt, hash)
-    val matchesFallbackDefault =
-      isDefaultActive &&
-        cleanId.equals(AdminCredentialDefaults.FALLBACK_ADMIN_ID, ignoreCase = true) &&
-        enteredPassword == AdminCredentialDefaults.FALLBACK_ADMIN_PASS
-    val valid = matchesStored || matchesFallbackDefault
-    if (valid) {
-      dataStore.edit { mutable ->
-        mutable[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE
-        if (matchesFallbackDefault) {
-          mutable[KEY_ADMIN_ID] = AdminCredentialDefaults.FALLBACK_ADMIN_ID
-        }
-      }
-    }
-    return valid
+    return cleanId.equals(storedId, ignoreCase = true) &&
+      (StandalonePasswordHasher.verifyPbkdf2(enteredPassword, salt, hash) ||
+        StandalonePasswordHasher.verifyPbkdf2(enteredPassword.trim(), salt, hash))
   }
 
   suspend fun markSessionActiveForVerifiedAdmin(
@@ -162,7 +162,7 @@ class AdminCredentialStore(context: Context) {
     rawPassword: String,
     isDefault: Boolean,
   ) {
-    val cleanId = adminId.trim().ifBlank { AdminCredentialDefaults.FALLBACK_ADMIN_ID }
+    val cleanId = adminId.trim().ifBlank { AdminCredentialDefaults.DEFAULT_ADMIN_ID }
     val salt = StandalonePasswordHasher.generateSaltHex()
     val pbkdf2Hash = StandalonePasswordHasher.hashPbkdf2Hex(rawPassword, salt)
     dataStore.edit { prefs ->
@@ -170,12 +170,7 @@ class AdminCredentialStore(context: Context) {
       prefs[KEY_ADMIN_SALT] = salt
       prefs[KEY_ADMIN_HASH] = pbkdf2Hash
       prefs[KEY_IS_DEFAULT] = isDefault
-      prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE
     }
-  }
-
-  suspend fun lock() {
-    dataStore.edit { prefs -> prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_LOCKED }
   }
 
   suspend fun updateCredentials(newAdminId: String, newPassword: String): Result<String> {
@@ -190,7 +185,6 @@ class AdminCredentialStore(context: Context) {
       prefs[KEY_ADMIN_SALT] = salt
       prefs[KEY_ADMIN_HASH] = hash
       prefs[KEY_IS_DEFAULT] = false
-      prefs[KEY_SESSION] = AdminCredentialDefaults.SESSION_ACTIVE
     }
     return Result.success(cleanId)
   }
@@ -228,9 +222,7 @@ class AdminCredentialStore(context: Context) {
     private val KEY_ADMIN_ID = stringPreferencesKey("admin_id")
     private val KEY_ADMIN_SALT = stringPreferencesKey("admin_salt")
     private val KEY_ADMIN_HASH = stringPreferencesKey("admin_hash")
-    private val KEY_SESSION = stringPreferencesKey("admin_session")
     private val KEY_IS_DEFAULT = booleanPreferencesKey("admin_is_default")
-    private val KEY_DEFAULT_CREDS_VER = stringPreferencesKey("admin_default_ver")
     private val KEY_FIREBASE_DB_URL = stringPreferencesKey("firebase_db_url")
     private val KEY_FIREBASE_AUTH_TOKEN = stringPreferencesKey("firebase_auth_token")
     private val KEY_LOCAL_ONLY_MODE = booleanPreferencesKey("admin_local_only_mode")

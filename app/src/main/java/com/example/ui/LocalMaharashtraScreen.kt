@@ -1,6 +1,8 @@
 package com.example.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -49,6 +51,13 @@ import com.example.data.CasinoFirestoreRepository
 import com.example.data.PlayerSession
 import com.example.data.PlayerSessionStore
 import com.example.model.RouletteRules
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.example.ui.components.AnnouncementColourBadges
 import com.example.ui.components.AnnouncementTickerBanner
 import com.example.ui.components.ChipSelectorSection
 import com.example.ui.components.CompactBettingPanel
@@ -63,11 +72,15 @@ import com.example.ui.components.MaintenanceModeOverlay
 import com.example.ui.components.MyHistoryTransactionsDialog
 import com.example.ui.components.NumberBettingBoard
 import com.example.ui.components.PayoutCalculatorAndSpinFooter
+import com.example.ui.components.PlayerLedgerSheet
 import com.example.ui.components.PlayerSettingsModalDialog
 import com.example.ui.components.ReconnectStatusBanner
 import com.example.ui.components.RouletteWheelSection
 import com.example.ui.components.TopLast10ResultsStrip
 import com.example.ui.components.WalletAndHistorySection
+import com.example.ui.theme.EmeraldBright
+import com.example.ui.theme.GoldBright
+import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.EmeraldFeltDark
 import com.example.ui.theme.RoyalGold
@@ -107,6 +120,7 @@ fun LocalMaharashtraScreen(
               initialSessionId = playerSession.sessionId,
               initialLoginTimestampMs = playerSession.loginTimestampMs,
               initialLiveBalance = playerSession.initialBalance,
+              initialWinningCoins = playerSession.initialWinningCoins,
               initialTotalAdded = playerSession.initialAdded,
               initialTotalWithdrawn = playerSession.initialWithdrawn,
               initialReferralCode = playerSession.referralCode,
@@ -120,6 +134,7 @@ fun LocalMaharashtraScreen(
   val snackbarHostState = remember { SnackbarHostState() }
   var showMyHistoryDialog by remember { mutableStateOf(false) }
   var showSettingsDialog by remember { mutableStateOf(false) }
+  var showAdminPanelSheet by remember { mutableStateOf(false) }
   var holdExpandedRevealOverlay by remember { mutableStateOf(false) }
   var wasSpinningLastFrame by remember { mutableStateOf(false) }
 
@@ -259,7 +274,9 @@ fun LocalMaharashtraScreen(
                 isMuted = state.isMuted,
                 strings = state.strings,
                 onToggleMute = viewModel::toggleMute,
+                onOpenAdminPanel = { showAdminPanelSheet = true },
                 onOpenSettings = { showSettingsDialog = true },
+                onLogout = handleSignOut,
               )
               ReconnectStatusBanner(
                 isOffline = state.isOffline,
@@ -270,6 +287,9 @@ fun LocalMaharashtraScreen(
                 announcementText = state.announcementText,
                 strings = state.strings,
               )
+              state.latestDeclaredResult?.let { official ->
+                OfficialWinningResultStrip(official = official)
+              }
               TopLast10ResultsStrip(
                 history = state.history,
                 strings = state.strings,
@@ -434,7 +454,14 @@ fun LocalMaharashtraScreen(
             strings = state.strings,
           )
 
-          // 1. Slim Top Bar (Wallet Balance Left + Mute + Settings ⚙️ Right)
+          state.latestDeclaredResult?.let { official ->
+            OfficialWinningResultStrip(
+              official = official,
+              modifier = Modifier.widthIn(max = 540.dp),
+            )
+          }
+
+          // 1. Slim Top Bar (Wallet Balance Left + Mute + Admin + Settings ⚙️ Right)
           CompactPlayerTopBar(
             walletBalance = state.walletBalance,
             liveBalance = state.cloudWalletBalance,
@@ -442,7 +469,9 @@ fun LocalMaharashtraScreen(
             isMuted = state.isMuted,
             strings = state.strings,
             onToggleMute = viewModel::toggleMute,
+            onOpenAdminPanel = { showAdminPanelSheet = true },
             onOpenSettings = { showSettingsDialog = true },
+            onLogout = handleSignOut,
             modifier = Modifier.widthIn(max = 540.dp),
           )
 
@@ -536,6 +565,7 @@ fun LocalMaharashtraScreen(
         onSelectLanguage = viewModel::setLanguage,
         onToggleMute = viewModel::toggleMute,
         onOpenHistory = { showMyHistoryDialog = true },
+        onOpenAdminPanel = { showAdminPanelSheet = true },
         onCopyReferralLink = {
           InviteShareDispatcher.copyInviteLinkAndMessage(
             context = context,
@@ -565,6 +595,107 @@ fun LocalMaharashtraScreen(
         strings = state.strings,
         onDismiss = { showMyHistoryDialog = false },
       )
+    }
+
+    if (showAdminPanelSheet) {
+      BackHandler { showAdminPanelSheet = false }
+      PlayerLedgerSheet(
+        players = state.lmPlayers,
+        activePlayerId = state.activePlayerId,
+        isBusy = state.isLedgerBusy,
+        ledgerNotice = state.ledgerNotice,
+        roundAnalytics = state.roundAnalytics,
+        liveRoundSettings = state.liveRoundSettings,
+        recentSpins = state.recentSpins,
+        roundSecondsRemaining = state.roundSecondsRemaining,
+        isSpinning = state.isSpinning,
+        isMonitorBusy = state.isMonitorBusy,
+        monitorNotice = state.adminMonitorNotice,
+        isAdminUnlocked = state.isAdminUnlocked,
+        currentAdminId = state.adminId,
+        isUsingDefaultAdminCreds = state.isUsingDefaultAdminCreds,
+        isAdminAuthBusy = state.isAdminAuthBusy,
+        adminAuthNotice = state.adminAuthNotice,
+        isAdminAuthError = state.isAdminAuthError,
+        adminAuthErrorToken = state.adminAuthErrorToken,
+        userStatusCounts = state.userStatusCounts,
+        statusEvaluationEpochMs = state.statusEvaluationEpochMs,
+        playerStatusFilter = state.playerStatusFilter,
+        appRelease = state.appRelease,
+        isApkSettingsBusy = state.isApkSettingsBusy,
+        apkSettingsNotice = state.apkSettingsNotice,
+        isApkSettingsError = state.isApkSettingsError,
+        isGameSettingsBusy = state.isGameSettingsBusy,
+        gameSettingsNotice = state.gameSettingsNotice,
+        isGameSettingsError = state.isGameSettingsError,
+        activePlayerName = state.effectivePlayerName,
+        currentSessionId = state.currentSessionId,
+        sessionBets = state.sessionBets,
+        sessionBetTotals = state.sessionBetTotals,
+        latestDeclaredResult = state.latestDeclaredResult,
+        onDeclareLatestResult = viewModel::declareLatestColorResult,
+        onLogoutPlayerSession = handleSignOut,
+        strings = state.strings,
+        onCreatePlayer = viewModel::createPlayerInLedger,
+        onSelectActivePlayer = viewModel::selectActivePlayer,
+        onDeposit = viewModel::depositToPlayer,
+        onWithdraw = viewModel::withdrawFromPlayer,
+        onSettleToZero = viewModel::settlePlayerToZero,
+        onDismissNotice = viewModel::clearLedgerNotice,
+        onLockWinningNumber = viewModel::lockWinningNumber,
+        onResetToAutoMode = viewModel::resetToAutoMode,
+        onDismissMonitorNotice = viewModel::clearAdminMonitorNotice,
+        onUnlockAdminPanel = viewModel::unlockAdminPanel,
+        onLockAdminPanel = viewModel::lockAdminPanel,
+        onUpdateAdminCredentials = viewModel::updateAdminCredentials,
+        onDismissAdminAuthNotice = viewModel::clearAdminAuthNotice,
+        onSelectPlayerStatusFilter = viewModel::setPlayerStatusFilter,
+        onSaveApkRelease = viewModel::saveApkReleaseSettings,
+        onDismissApkNotice = viewModel::clearApkSettingsNotice,
+        onSaveGameSettings = viewModel::saveGameControlSettings,
+        onDismissGameSettingsNotice = viewModel::clearGameSettingsNotice,
+        onDismiss = { showAdminPanelSheet = false },
+      )
+    }
+  }
+}
+
+@Composable
+private fun OfficialWinningResultStrip(
+  official: com.example.model.OfficialWinningResult,
+  modifier: Modifier = Modifier,
+) {
+  Surface(
+    shape = RoundedCornerShape(10.dp),
+    color = VelvetCard,
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .border(1.dp, GoldBright.copy(alpha = 0.65f), RoundedCornerShape(10.dp)),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "📢 ${official.announcementTitle} • Period #${official.periodId}",
+          style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+          color = GoldBright,
+        )
+        Text(
+          text = "Winning Number: ${official.winningNumber}",
+          style =
+            androidx.compose.material3.MaterialTheme.typography.labelMedium.copy(
+              fontFamily = JetBrainsMonoFontFamily,
+              fontWeight = FontWeight.ExtraBold,
+              fontSize = 12.sp,
+            ),
+          color = CreamText,
+        )
+      }
+      AnnouncementColourBadges(winningColour = official.winningColour)
     }
   }
 }

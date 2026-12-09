@@ -22,11 +22,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
@@ -186,19 +186,19 @@ fun AdminDashboardScreen(
                   )
                 }
                 OutlinedButton(
-                  onClick = viewModel::lock,
+                  onClick = viewModel::logout,
                   shape = RoundedCornerShape(10.dp),
                   contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                  modifier = Modifier.minimumInteractiveComponentSize().testTag("admin_lock_button"),
+                  modifier = Modifier.minimumInteractiveComponentSize().testTag("admin_logout_button"),
                 ) {
                   Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = stringResource(R.string.cd_lock_admin),
+                    imageVector = Icons.AutoMirrored.Filled.Logout,
+                    contentDescription = "Logout Admin",
                     tint = CrimsonBright,
                     modifier = Modifier.size(16.dp),
                   )
                   Spacer(modifier = Modifier.width(4.dp))
-                  Text("Lock", color = GoldBright, fontWeight = FontWeight.Bold)
+                  Text("Logout", color = CrimsonBright, fontWeight = FontWeight.Bold)
                 }
               }
             }
@@ -336,6 +336,8 @@ fun AdminDashboardScreen(
                 selectedSessionPlayerId = state.selectedSessionPlayerId,
                 onSelectSessionPlayerFilter = viewModel::selectSessionPlayerFilter,
                 recentSpins = state.recentSpins,
+                latestResult = state.latestResult,
+                onDeclareLatestResult = viewModel::declareLatestColorResult,
                 onLockWinningNumber = viewModel::lockWinningNumber,
                 onResetToAutoMode = viewModel::resetToAutoMode,
                 onRemoveLockedNumber = viewModel::removeLockedNumber,
