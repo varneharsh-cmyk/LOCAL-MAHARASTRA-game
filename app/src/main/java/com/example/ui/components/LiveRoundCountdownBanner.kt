@@ -229,23 +229,19 @@ fun LiveRoundCountdownBanner(
               color = MutedGoldText,
             )
             Text(
-              text =
-                when {
-                  isLockedOverride && forcedWinningNumber != null -> "LOCK #$forcedWinningNumber"
-                  else -> "24/7 AUTO"
-                },
+              text = "24/7 AUTO",
               style =
                 MaterialTheme.typography.labelSmall.copy(
                   fontFamily = JetBrainsMonoFontFamily,
                   fontWeight = FontWeight.Bold,
                 ),
-              color = if (isLockedOverride) GoldBright else EmeraldBright,
+              color = EmeraldBright,
               modifier =
                 Modifier.clip(RoundedCornerShape(6.dp))
                   .background(RoyalVelvetBlack.copy(alpha = 0.65f))
                   .border(
                     1.dp,
-                    if (isLockedOverride) GoldBright.copy(alpha = 0.6f) else EmeraldBright.copy(alpha = 0.5f),
+                    EmeraldBright.copy(alpha = 0.5f),
                     RoundedCornerShape(6.dp),
                   )
                   .padding(horizontal = 6.dp, vertical = 1.dp),

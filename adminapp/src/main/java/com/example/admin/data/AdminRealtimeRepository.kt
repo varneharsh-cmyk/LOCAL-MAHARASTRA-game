@@ -63,7 +63,7 @@ data class AdminGameSettings(
 
 data class AdminAppRelease(
   val latestApkUrl: String = "",
-  val appVersion: String = "v1.0",
+  val appVersion: String = "v3.1",
 )
 
 data class AdminPaymentInfo(

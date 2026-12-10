@@ -590,12 +590,9 @@ class AdminViewModel(
   }
 
   fun logout() {
-    globalSseJob?.cancel()
-    globalSseJob = null
-    globalSseConfigKey = ""
     _uiState.update {
       it.copy(
-        isUnlocked = false,
+        isUnlocked = true,
         isAuthBusy = false,
         loginNotice = null,
         dashboardNotice = null,

@@ -200,23 +200,6 @@ fun PlayerLedgerSheet(
           }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-          if (isAdminUnlocked) {
-            OutlinedButton(
-              onClick = {
-                selectedTab = 0
-                onLockAdminPanel()
-              },
-              shape = RoundedCornerShape(10.dp),
-              contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-              modifier = Modifier.minimumInteractiveComponentSize().testTag("admin_lock_logout_button"),
-            ) {
-              Text(
-                text = strings.lockLogoutButton,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = GoldBright,
-              )
-            }
-          }
           IconButton(
             onClick = onDismiss,
             modifier = Modifier.minimumInteractiveComponentSize().testTag("close_ledger_button"),
@@ -230,17 +213,7 @@ fun PlayerLedgerSheet(
         }
       }
 
-      if (!isAdminUnlocked) {
-        AdminLoginGateCard(
-          isBusy = isAdminAuthBusy,
-          authNotice = adminAuthNotice,
-          isAuthError = isAdminAuthError,
-          authErrorToken = adminAuthErrorToken,
-          strings = strings,
-          onUnlock = onUnlockAdminPanel,
-          onDismissNotice = onDismissAdminAuthNotice,
-        )
-      } else {
+      run {
         // Real-Time 3 KPI User Counter Cards at the top of Admin Dashboard
         AdminUserStatusCounterBar(
           counts = userStatusCounts,

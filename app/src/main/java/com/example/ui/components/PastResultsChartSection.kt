@@ -111,22 +111,12 @@ fun PastResultsChartSection(
         )
         Spacer(modifier = Modifier.width(6.dp))
         val roundTag =
-          if (isLockedOverride && forcedWinningNumber != null) {
-            String.format(
-              Locale.US,
-              "R#%d • %02ds • LOCK #%d",
-              currentRoundNumber,
-              roundSecondsRemaining,
-              forcedWinningNumber,
-            )
-          } else {
-            String.format(
-              Locale.US,
-              "R#%d • %02ds • 24/7 AUTO",
-              currentRoundNumber,
-              roundSecondsRemaining,
-            )
-          }
+          String.format(
+            Locale.US,
+            "R#%d • %02ds • 24/7 AUTO",
+            currentRoundNumber,
+            roundSecondsRemaining,
+          )
         Text(
           text = roundTag,
           style =
@@ -134,7 +124,7 @@ fun PastResultsChartSection(
               fontFamily = JetBrainsMonoFontFamily,
               fontWeight = FontWeight.Bold,
             ),
-          color = if (isLockedOverride) GoldBright else EmeraldBright,
+          color = EmeraldBright,
           modifier =
             Modifier.clip(RoundedCornerShape(8.dp))
               .background(EmeraldFeltDark.copy(alpha = 0.85f))

@@ -2,6 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b3b27" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -659,7 +662,6 @@
           </div>
           <div id="spinOutcomeBanner" class="outcome-compact hidden"></div>
           <div class="top-meta-strip">
-            <div id="globalLockedPill" class="global-lock-pill hidden"></div>
             <div id="topLast10Strip" class="top10-inline"></div>
           </div>
         </div>
@@ -740,6 +742,7 @@
       </div>
 
       <button id="openAdminFromSettingsBtn" class="btn btn-dark" style="width:100%; border-color:rgba(16,185,129,0.6); color:#6ee7b7;">🛡️ Open Super Admin Panel</button>
+      <div id="playerAppVersionLabel" style="font-size:11px; color:var(--muted); text-align:center;">App Version: v3.1</div>
 
       <div class="invite-box">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -858,6 +861,108 @@
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
     const DIRECT_APK_DOWNLOAD_URL = "./Local_Maharashtra.apk";
+    const APP_CLIENT_VERSION = "v3.1";
+    const BUILD_VERSION_STORAGE_KEY = "lm_client_build_version";
+    const REMOTE_VERSION_STORAGE_KEY = "lm_remote_app_version";
+    const PRESERVED_SESSION_KEYS = new Set([
+      "lm_logged_player_id",
+      "lm_current_session_id",
+      "lm_login_timestamp",
+      "lm_sound_enabled",
+      "lm_installed_apk",
+      "lm_rtdb_base_url",
+      "lm_rtdb_auth_token",
+      BUILD_VERSION_STORAGE_KEY,
+      REMOTE_VERSION_STORAGE_KEY
+    ]);
+
+    let cacheBustInProgress = false;
+    async function clearCachesAndReloadForVersion(nextVersion, storageKeyToPersist) {
+      if (cacheBustInProgress) return;
+      const cleanVer = String(nextVersion || "").trim();
+      if (!cleanVer) return;
+      try {
+        if (sessionStorage.getItem("lm_reloaded_for_version") === cleanVer) {
+          localStorage.setItem(storageKeyToPersist, cleanVer);
+          return;
+        }
+      } catch (_) {}
+      cacheBustInProgress = true;
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch (_) {}
+      try {
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(
+            regs.map(async (reg) => {
+              try { reg.active?.postMessage({ type: "CLEAR_ALL_CACHES" }); } catch (_) {}
+              try { await reg.update(); } catch (_) {}
+            })
+          );
+        }
+      } catch (_) {}
+      try {
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && !PRESERVED_SESSION_KEYS.has(k)) {
+            toRemove.push(k);
+          }
+        }
+        toRemove.forEach((k) => localStorage.removeItem(k));
+        localStorage.setItem(BUILD_VERSION_STORAGE_KEY, APP_CLIENT_VERSION);
+        localStorage.setItem(storageKeyToPersist, cleanVer);
+        sessionStorage.setItem("lm_reloaded_for_version", cleanVer);
+      } catch (_) {}
+      try {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("v", cleanVer);
+        nextUrl.searchParams.set("_cb", String(Date.now()));
+        window.location.replace(nextUrl.toString());
+      } catch (_) {
+        window.location.reload();
+      }
+    }
+
+    function checkLocalBuildVersionMismatch() {
+      try {
+        const prevBuild = localStorage.getItem(BUILD_VERSION_STORAGE_KEY);
+        if (prevBuild && prevBuild !== APP_CLIENT_VERSION) {
+          clearCachesAndReloadForVersion(APP_CLIENT_VERSION, BUILD_VERSION_STORAGE_KEY);
+          return true;
+        }
+        localStorage.setItem(BUILD_VERSION_STORAGE_KEY, APP_CLIENT_VERSION);
+      } catch (_) {}
+      return false;
+    }
+
+    function handleRemoteVersionUpdate(remoteVerRaw) {
+      const cleanRemote = String(remoteVerRaw || "").trim();
+      if (!cleanRemote) return;
+      const badgeEl = $("playerAppVersionLabel");
+      if (badgeEl) {
+        badgeEl.textContent = `App Version: ${APP_CLIENT_VERSION} (Live: ${cleanRemote})`;
+      }
+      try {
+        const prevRemote = localStorage.getItem(REMOTE_VERSION_STORAGE_KEY);
+        if (!prevRemote) {
+          localStorage.setItem(REMOTE_VERSION_STORAGE_KEY, cleanRemote);
+          if (cleanRemote !== APP_CLIENT_VERSION) {
+            clearCachesAndReloadForVersion(cleanRemote, REMOTE_VERSION_STORAGE_KEY);
+          }
+          return;
+        }
+        if (prevRemote !== cleanRemote) {
+          clearCachesAndReloadForVersion(cleanRemote, REMOTE_VERSION_STORAGE_KEY);
+        }
+      } catch (_) {}
+    }
+
+    checkLocalBuildVersionMismatch();
 
     const firebaseConfig = {
       apiKey: "BEp4dN2ZQsdA1QgxLwHFus15_K2ytVy6RSZNLYgNpWi1um6et10ySTYDrZpyvwbrf7uBXfGB2fJwpTTLXpDNz3w",
@@ -2226,19 +2331,6 @@
         } else {
           confirmBtn.disabled = false;
           confirmBtn.textContent = `✅ Confirm Bet (${formatPts(curBet)})`;
-        }
-      }
-
-      const lockedBadge = $("globalLockedPill");
-      if (lockedBadge) {
-        const lockedList = state.lockedNumbers || [];
-        if (lockedList.length > 0) {
-          lockedBadge.textContent = `🔒 ${lockedList.map((n) => `#${n}`).join(", ")}`;
-          lockedBadge.title = `Global Locked Numbers: ${lockedList.join(", ")}`;
-          lockedBadge.classList.remove("hidden");
-        } else {
-          lockedBadge.textContent = "";
-          lockedBadge.classList.add("hidden");
         }
       }
 
@@ -4672,12 +4764,21 @@
         rtdbRestRequest("GET", "resultsHistory"),
         rtdbRestRequest("GET", "spins"),
         rtdbRestRequest("GET", "results"),
-        rtdbRestRequest("GET", "gameState/latestResult")
+        rtdbRestRequest("GET", "gameState/latestResult"),
+        rtdbRestRequest("GET", "settings/appRelease"),
+        rtdbRestRequest("GET", "settings/appVersion")
       ]);
       const anySucceeded = results.some((r) => r.status === "fulfilled");
       state.restReachable = anySucceeded;
 
-      const [ggsRes, gsRes, lrRes, rhRes, spRes, resNodeRes, latestColorRes] = results;
+      const [ggsRes, gsRes, lrRes, rhRes, spRes, resNodeRes, latestColorRes, appRelRes, appVerRes] = results;
+      if (appRelRes.status === "fulfilled" && appRelRes.value && typeof appRelRes.value === "object") {
+        state.appRelease = appRelRes.value;
+        updateApkBanner();
+        if (appRelRes.value.appVersion) handleRemoteVersionUpdate(appRelRes.value.appVersion);
+      } else if (appVerRes.status === "fulfilled" && appVerRes.value) {
+        handleRemoteVersionUpdate(appVerRes.value);
+      }
       if (latestColorRes.status === "fulfilled" && latestColorRes.value && typeof latestColorRes.value === "object") {
         state.latestResult = latestColorRes.value;
       }
@@ -4871,8 +4972,16 @@
       onValue(ref(db, "settings/appRelease"), (snap) => {
         state.appRelease = snap.exists()
           ? snap.val()
-          : { latestApkUrl: "", appVersion: "v3.0" };
+          : { latestApkUrl: "", appVersion: APP_CLIENT_VERSION };
         updateApkBanner();
+        if (state.appRelease && state.appRelease.appVersion) {
+          handleRemoteVersionUpdate(state.appRelease.appVersion);
+        }
+      }, () => {});
+      onValue(ref(db, "settings/appVersion"), (snap) => {
+        if (snap.exists() && snap.val()) {
+          handleRemoteVersionUpdate(snap.val());
+        }
       }, () => {});
       let initialResultsSnapshotSeen = false;
       onValue(ref(db, "results"), (snap) => {

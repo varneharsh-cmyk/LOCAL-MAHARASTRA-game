@@ -66,6 +66,6 @@ class ApkReleaseHelperTest {
   @Test
   fun formatVersionBadge_usesAdminVersionOrDefault() {
     assertEquals("Version: v3.0 - Latest", ApkReleaseHelper.formatVersionBadge("v3.0"))
-    assertEquals("Version: v1.0 - Latest", ApkReleaseHelper.formatVersionBadge("   "))
+    assertEquals("Version: v3.1 - Latest", ApkReleaseHelper.formatVersionBadge("   "))
   }
 }

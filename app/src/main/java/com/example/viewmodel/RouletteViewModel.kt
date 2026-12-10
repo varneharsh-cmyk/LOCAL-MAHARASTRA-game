@@ -856,7 +856,7 @@ class RouletteViewModel(
       authRepo.sessionState.collect { session ->
         _uiState.update { state ->
           state.copy(
-            isAdminUnlocked = session.isUnlocked,
+            isAdminUnlocked = true,
             adminId = session.adminId,
             isUsingDefaultAdminCreds = session.isUsingDefaultCreds,
           )
@@ -2505,7 +2505,7 @@ class RouletteViewModel(
     soundEngine.playChipClick()
     _uiState.update { current ->
       current.copy(
-        isAdminUnlocked = false,
+        isAdminUnlocked = true,
         adminAuthNotice = null,
         isAdminAuthError = false,
       )

@@ -2,8 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>LOCAL MAHARASHTRA — Admin App</title>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ROYAL CASINO ROULETTE — Admin App</title>
   <style>
     :root {
       --bg: #070b0a;
@@ -18,41 +21,139 @@
       --border: rgba(212, 175, 55, 0.35);
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100vh;
+      height: 100dvh;
+      overflow: hidden;
+    }
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: radial-gradient(circle at top, #103226 0%, var(--bg) 65%);
       color: var(--cream);
-      min-height: 100vh;
-      padding: 14px;
+      padding: 6px;
     }
-    .container { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    .container {
+      max-width: 1180px;
+      height: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+    #adminDashboard {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+    .admin-top-title {
+      font-size: clamp(14px, 2.6vw, 20px);
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      background: linear-gradient(90deg, #f7d774 0%, #d4af37 45%, #fff3b0 75%, #d4af37 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      line-height: 1.1;
+    }
+    .admin-sub-title {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: var(--gold);
+      text-transform: uppercase;
+    }
+    .admin-main-scroll {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+    .admin-board-grid {
+      display: grid;
+      grid-template-columns: repeat(9, minmax(0, 1fr));
+      gap: 4px;
+    }
+    @media (max-width: 640px) {
+      .admin-board-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+    }
+    .admin-num-tile {
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 4px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      color: #fff;
+      font-weight: 900;
+      font-size: 12px;
+      min-height: 36px;
+      position: relative;
+      transition: transform 0.1s ease, box-shadow 0.15s ease;
+    }
+    .admin-num-tile:active { transform: scale(0.95); }
+    .admin-num-tile.red { background: #991b1b; }
+    .admin-num-tile.black { background: #1f2937; }
+    .admin-num-tile.green { background: #15803d; }
+    .admin-num-tile.high-bet {
+      border: 2px solid #facc15;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.55);
+    }
+    .admin-num-tile.safe-zero {
+      border-color: rgba(74, 222, 128, 0.55);
+      opacity: 0.92;
+    }
+    .admin-num-tile.locked-pick {
+      outline: 2px solid #f87171;
+      box-shadow: 0 0 12px rgba(248, 113, 113, 0.7);
+    }
+    .admin-tile-bet {
+      font-size: 9px;
+      font-family: monospace;
+      color: #fef08a;
+      line-height: 1;
+    }
     .hidden { display: none !important; }
     .card {
       background: var(--card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px;
+      border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px;
     }
     h1, h2, h3 { color: var(--gold-bright); }
     .input {
-      width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--elevated); color: var(--cream); padding: 10px 12px; font-size: 14px;
+      width: 100%; min-height: 38px; border-radius: 9px; border: 1px solid var(--border);
+      background: var(--elevated); color: var(--cream); padding: 7px 10px; font-size: 13px;
     }
     .btn {
-      border: none; border-radius: 10px; min-height: 44px; padding: 10px 14px;
-      font-weight: 800; cursor: pointer; font-size: 13px;
+      border: none; border-radius: 9px; min-height: 38px; padding: 7px 11px;
+      font-weight: 800; cursor: pointer; font-size: 12px;
     }
     .btn-sm {
-      border: none; border-radius: 8px; min-height: 36px; padding: 6px 10px;
-      font-weight: 800; cursor: pointer; font-size: 12px;
+      border: none; border-radius: 8px; min-height: 32px; padding: 5px 9px;
+      font-weight: 800; cursor: pointer; font-size: 11px;
     }
     .btn-gold { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #090c0b; }
     .btn-green { background: var(--green); color: #fff; }
     .btn-red { background: var(--red); color: #fff; }
     .btn-dark { background: var(--elevated); color: var(--cream); border: 1px solid var(--border); }
     .btn-dark.active { background: linear-gradient(90deg, var(--gold), var(--gold-bright)); color: #090c0b; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-    .analytics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
-    .kpi { background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; padding: 12px; text-align: center; }
-    .kpi-num { font-family: monospace; font-size: 22px; font-weight: 900; color: var(--gold-bright); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; flex-shrink: 0; }
+    .analytics-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; flex-shrink: 0; }
+    @media (max-width: 720px) {
+      .analytics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .kpi { background: var(--elevated); border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; text-align: center; }
+    .kpi-num { font-family: monospace; font-size: clamp(13px, 2vw, 17px); font-weight: 900; color: var(--gold-bright); }
     .preset-row { display: flex; gap: 4px; margin-bottom: 5px; flex-wrap: wrap; }
     .btn-xs { border: 1px solid var(--border); border-radius: 6px; padding: 3px 7px; font-size: 11px; font-weight: 800; background: #0c1511; color: var(--gold-bright); cursor: pointer; }
     .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -190,57 +291,47 @@
 <body>
   <div class="container">
 
-    <!-- 1. Immediate Admin Login Screen -->
-    <div id="adminLoginScreen" class="card" style="max-width:460px; margin:36px auto; width:100%;">
-      <h1 style="text-align:center;">🔐 Super Admin Login</h1>
-      <p style="text-align:center; font-size:13px; color:var(--muted);">Enter your Admin Username and Password to unlock the dashboard.</p>
-      <p style="text-align:center; font-size:12px; color:var(--gold-bright);">Default: <strong>admin / admin123</strong> or <strong>admin@gmail.com / 123456</strong></p>
-      <div id="loginNotice" class="notice err hidden" role="alert" aria-live="assertive"></div>
-      <input id="loginAdminId" class="input" type="text" autocomplete="username" placeholder="Admin Username (default: admin)" />
-      <input id="loginAdminPass" class="input" type="password" autocomplete="current-password" placeholder="Admin Password (default: admin123)" />
-      <button id="unlockBtn" type="button" class="btn btn-gold">UNLOCK ADMIN PANEL</button>
-      <button id="resetLockBypassBtn" type="button" class="btn btn-dark">🔓 Reset Lock / Quick Open</button>
-    </div>
-
-    <!-- 2. Admin Dashboard -->
-    <div id="adminDashboard" class="hidden" style="display:flex; flex-direction:column; gap:14px;">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;">
-          <div>
-            <h2>LOCAL MAHARASHTRA — Super Admin Panel</h2>
-            <p style="font-size:12px; color:var(--muted);">Real-Time Firebase Sync • Virtual Points Ledger, Passwords & Results</p>
+    <!-- Permanently Unlocked Single-Screen Admin Dashboard -->
+    <div id="adminDashboard">
+      <div class="card" style="padding:8px 12px; flex-shrink:0;">
+        <div class="row" style="justify-content:space-between; gap:6px;">
+          <div style="min-width:0;">
+            <div class="admin-top-title">ROYAL CASINO ROULETTE</div>
+            <div class="admin-sub-title">LOCAL MAHARASHTRA • <span id="adminVersionBadge">v3.1</span> • LIVE RTDB</div>
           </div>
-          <div class="row">
-            <button id="quickSettingsNavBtn" type="button" class="btn btn-dark">⚙️ Settings</button>
-            <button id="lockLogoutBtn" class="btn btn-red">🔒 Lock / Logout</button>
+          <div class="row" style="gap:6px;">
+            <button id="openUserGameNavBtn" type="button" class="btn-sm btn-gold">🎮 User Game</button>
+            <button id="forceSyncAdminBtn" type="button" class="btn-sm btn-dark">🔄 Sync</button>
+            <button id="quickSettingsNavBtn" type="button" class="btn-sm btn-dark">⚙️ Settings</button>
           </div>
         </div>
       </div>
 
-      <div id="rtdbPermissionBanner" class="notice err hidden"></div>
+      <div id="rtdbPermissionBanner" class="notice err hidden" style="flex-shrink:0;"></div>
 
       <!-- 3 Live User Status KPI Cards -->
       <div class="kpi-grid">
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">👥 Total Registered Users</div><div class="kpi-num" id="kpiTotal">0</div></div>
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">🟢 Live Online (≤25s)</div><div class="kpi-num" id="kpiLive" style="color:#4ade80;">0</div></div>
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">⚫ Offline Users</div><div class="kpi-num" id="kpiOffline" style="color:#9ca3af;">0</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">👥 Total Users</div><div class="kpi-num" id="kpiTotal">0</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">🟢 Online (≤25s)</div><div class="kpi-num" id="kpiLive" style="color:#4ade80;">0</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">⚫ Offline</div><div class="kpi-num" id="kpiOffline" style="color:#9ca3af;">0</div></div>
       </div>
 
       <!-- 5 Live Dashboard & Financial Analytics KPI Cards -->
       <div class="analytics-grid">
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">🟢 Online Users Now</div><div class="kpi-num" id="kpiOnlineAnalytics" style="color:#4ade80;">0 / 0</div></div>
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">🪙 Total Coins Bet (Current Round)</div><div class="kpi-num" id="kpiRoundCollected">0 Pts</div></div>
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">📊 Total Coins Bet (All-Time)</div><div class="kpi-num" id="kpiAllTimeBet" style="color:#60a5fa;">0 Pts</div></div>
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">🏆 Total Paid Out Today</div><div class="kpi-num" id="kpiPaidOutToday" style="color:#fca5a5;">0 Pts</div></div>
-        <div class="kpi"><div style="font-size:12px; color:var(--muted);">📈 Net Admin P/L Today</div><div class="kpi-num" id="kpiNetPlToday">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">🟢 Online Now</div><div class="kpi-num" id="kpiOnlineAnalytics" style="color:#4ade80;">0 / 0</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">🪙 Round Bet</div><div class="kpi-num" id="kpiRoundCollected">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">📊 All-Time Bet</div><div class="kpi-num" id="kpiAllTimeBet" style="color:#60a5fa;">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">🏆 Paid Today</div><div class="kpi-num" id="kpiPaidOutToday" style="color:#fca5a5;">0 Pts</div></div>
+        <div class="kpi"><div style="font-size:10px; color:var(--muted);">📈 Net P/L Today</div><div class="kpi-num" id="kpiNetPlToday">0 Pts</div></div>
       </div>
 
-      <div class="tabs">
+      <div class="tabs" style="flex-shrink:0;">
         <button class="btn btn-dark tab active" data-tab="monitor">📊 Live Monitor</button>
         <button class="btn btn-dark tab" data-tab="ledger">👥 Users &amp; Points</button>
         <button class="btn btn-dark tab" data-tab="settings">⚙️ Settings</button>
       </div>
 
+      <div class="admin-main-scroll">
       <!-- Tab 1: Live Monitor & Result Controller -->
       <div id="tabMonitor" class="card">
         <!-- Live 24/7 Synchronized Round & Result Status -->
@@ -266,6 +357,11 @@
           </div>
         </div>
 
+        <div class="row" style="justify-content:space-between;">
+          <h3>🎯 Live Number Board (0–36) • High-Bet &amp; Safe Highlights</h3>
+          <span style="font-size:11px; color:var(--muted);">🔥 Gold = High Bet • 🟢 Green Border = 0 Bet Safe • Tap tile to fill Override</span>
+        </div>
+        <div id="adminLiveBoardGrid" class="admin-board-grid"></div>
         <h3>🔥 Live Top 5 Highest Bet Numbers (Current Round)</h3>
         <div id="top5List" style="display:flex; flex-direction:column; gap:6px; font-size:13px;"></div>
         <div id="safeNumbersText" style="font-size:12px; color:var(--muted);"></div>
@@ -519,9 +615,9 @@
             <input id="apkUrlInput" class="input" type="text" maxlength="512" placeholder="https://... or drive.google.com/... or ./Local_Maharashtra.apk" />
           </div>
           <div class="row">
-            <input id="apkVersionInput" class="input" style="max-width:140px;" type="text" maxlength="32" placeholder="v3.0" />
-            <button id="savePaymentAppBtn" type="button" class="btn btn-gold">💾 Save Payment &amp; App Info</button>
-            <button id="saveApkBtn" type="button" class="btn btn-green">✅ Save &amp; Publish APK Link</button>
+            <input id="apkVersionInput" class="input" style="max-width:140px;" type="text" maxlength="32" value="v3.1" placeholder="v3.1" />
+            <button id="savePaymentAppBtn" type="button" class="btn btn-gold">💾 Save &amp; Push Version Reload</button>
+            <button id="saveApkBtn" type="button" class="btn btn-green">✅ Publish APK / Web Version</button>
             <button id="useBundledApkBtn" type="button" class="btn btn-dark">Use Built-in APK</button>
             <button id="testApkDownloadBtn" type="button" class="btn btn-dark">⬇️ Test APK</button>
           </div>
@@ -557,6 +653,7 @@
             <button id="clearAnnouncementBtn" type="button" class="btn btn-dark">Clear Notice</button>
           </div>
         </div>
+      </div>
       </div>
     </div>
   </div>
@@ -646,6 +743,98 @@
     import {
       getDatabase, ref, get, set, update, remove, push, onValue, runTransaction, goOnline, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+
+    const APP_CLIENT_VERSION = "v3.1";
+    const BUILD_VERSION_STORAGE_KEY = "lm_admin_client_build_version";
+    const REMOTE_VERSION_STORAGE_KEY = "lm_admin_remote_app_version";
+    const PRESERVED_ADMIN_KEYS = new Set([
+      "lm_rtdb_base_url",
+      "lm_rtdb_auth_token",
+      "lm_admin_id",
+      "lm_admin_salt",
+      "lm_admin_hash",
+      "lm_admin_custom_set",
+      BUILD_VERSION_STORAGE_KEY,
+      REMOTE_VERSION_STORAGE_KEY
+    ]);
+
+    let adminCacheBustBusy = false;
+    async function clearAdminCachesAndReload(nextVer, persistKey) {
+      if (adminCacheBustBusy) return;
+      const cleanVer = String(nextVer || "").trim();
+      if (!cleanVer) return;
+      try {
+        if (sessionStorage.getItem("lm_admin_reloaded_ver") === cleanVer) {
+          localStorage.setItem(persistKey, cleanVer);
+          return;
+        }
+      } catch (_) {}
+      adminCacheBustBusy = true;
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map((k) => caches.delete(k)));
+        }
+      } catch (_) {}
+      try {
+        if ("serviceWorker" in navigator) {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map(async (r) => {
+            try { r.active?.postMessage({ type: "CLEAR_ALL_CACHES" }); } catch (_) {}
+            try { await r.update(); } catch (_) {}
+          }));
+        }
+      } catch (_) {}
+      try {
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && !PRESERVED_ADMIN_KEYS.has(k)) {
+            toRemove.push(k);
+          }
+        }
+        toRemove.forEach((k) => localStorage.removeItem(k));
+        localStorage.setItem(BUILD_VERSION_STORAGE_KEY, APP_CLIENT_VERSION);
+        localStorage.setItem(persistKey, cleanVer);
+        sessionStorage.setItem("lm_admin_reloaded_ver", cleanVer);
+      } catch (_) {}
+      try {
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("v", cleanVer);
+        nextUrl.searchParams.set("_cb", String(Date.now()));
+        window.location.replace(nextUrl.toString());
+      } catch (_) {
+        window.location.reload();
+      }
+    }
+
+    (function checkAdminLocalBuildVersion() {
+      try {
+        const prev = localStorage.getItem(BUILD_VERSION_STORAGE_KEY);
+        if (prev && prev !== APP_CLIENT_VERSION) {
+          clearAdminCachesAndReload(APP_CLIENT_VERSION, BUILD_VERSION_STORAGE_KEY);
+          return;
+        }
+        localStorage.setItem(BUILD_VERSION_STORAGE_KEY, APP_CLIENT_VERSION);
+      } catch (_) {}
+    })();
+
+    function handleAdminRemoteVersionChange(remoteVerRaw) {
+      const cleanRemote = String(remoteVerRaw || "").trim();
+      if (!cleanRemote) return;
+      const badge = document.getElementById("adminVersionBadge");
+      if (badge) badge.textContent = cleanRemote;
+      try {
+        const prevRemote = localStorage.getItem(REMOTE_VERSION_STORAGE_KEY);
+        if (!prevRemote) {
+          localStorage.setItem(REMOTE_VERSION_STORAGE_KEY, cleanRemote);
+          return;
+        }
+        if (prevRemote !== cleanRemote) {
+          clearAdminCachesAndReload(cleanRemote, REMOTE_VERSION_STORAGE_KEY);
+        }
+      } catch (_) {}
+    }
 
     const DEFAULT_ADMIN_ID = "admin";
     const DEFAULT_ADMIN_PASS = "admin123";
@@ -1279,9 +1468,9 @@
       resetPassTargetId: "",
       deleteUserTargetId: "",
       adminSession: {
-        unlocked: safeStorageGet("lm_admin_session") === "active",
+        unlocked: true,
         adminId: safeStorageGet("lm_admin_session_id") || safeStorageGet("lm_admin_id") || DEFAULT_ADMIN_ID,
-        loggedInAt: Number(safeStorageGet("lm_admin_session_at") || 0)
+        loggedInAt: Date.now()
       }
     };
 
@@ -1835,214 +2024,34 @@
     }
 
     function renderLockState() {
-      const storedSession = safeStorageGet("lm_admin_session");
-      const unlocked = Boolean(adminState.adminSession?.unlocked) || storedSession === "active";
-      if (unlocked && !adminState.adminSession.unlocked) {
-        adminState.adminSession = {
-          unlocked: true,
-          adminId: safeStorageGet("lm_admin_session_id") || getActiveAdminUsername(),
-          loggedInAt: Number(safeStorageGet("lm_admin_session_at") || Date.now())
-        };
-      }
-      $("adminLoginScreen").classList.toggle("hidden", unlocked);
-      $("adminDashboard").classList.toggle("hidden", !unlocked);
-      if (unlocked) {
-        refreshAdminSecurityDisplay();
-      }
+      adminState.adminSession = {
+        unlocked: true,
+        adminId: safeStorageGet("lm_admin_session_id") || getActiveAdminUsername() || DEFAULT_ADMIN_ID,
+        loggedInAt: adminState.adminSession?.loggedInAt || Date.now()
+      };
+      persistAdminSessionActive(adminState.adminSession.adminId);
+      if ($("adminDashboard")) $("adminDashboard").classList.remove("hidden");
+      refreshAdminSecurityDisplay();
     }
 
-    function showLoginError(msg) {
-      const notice = $("loginNotice");
-      if (!notice) return;
-      notice.textContent = msg;
-      notice.classList.add("err");
-      notice.classList.remove("hidden");
+    if ($("openUserGameNavBtn")) {
+      $("openUserGameNavBtn").onclick = () => {
+        window.location.href = "./index.html";
+      };
     }
 
-    function extractRtdbAdminRecord(settingsRoot) {
-      if (!settingsRoot || typeof settingsRoot !== "object") return null;
-      const candidates = [
-        settingsRoot.adminSecurity,
-        settingsRoot.admin,
-        settingsRoot.adminCredentials,
-        settingsRoot
-      ];
-      for (const node of candidates) {
-        if (!node || typeof node !== "object") continue;
-        const username = String(node.adminUsername || node.username || node.adminId || "").trim();
-        const salt = String(node.passwordSalt || node.salt || "").trim();
-        const hash = String(node.passwordHash || node.hash || "").trim();
-        const plain = String(node.adminPassword ?? node.password ?? "").trim();
-        if (username && (hash || plain)) {
-          return { username, salt, hash, plain, hasHash: Boolean(hash), hasPlain: Boolean(plain) };
-        }
-      }
-      return null;
-    }
-
-    async function fetchRtdbSettingsSafe(timeoutMs = 3500) {
-      const fetchTask = (async () => {
+    if ($("forceSyncAdminBtn")) {
+      $("forceSyncAdminBtn").onclick = () => {
         if (getSavedRtdbToken()) {
-          return await rtdbRestRequest("GET", "settings").catch(() => null);
-        }
-        try {
-          const snap = await get(ref(db, "settings"));
-          if (snap.exists()) return snap.val();
-        } catch (_) {}
-        return await rtdbRestRequest("GET", "settings").catch(() => null);
-      })();
-      return await Promise.race([
-        fetchTask,
-        new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
-      ]);
-    }
-
-    $("unlockBtn").onclick = async () => {
-      const id = $("loginAdminId").value.trim();
-      const pass = $("loginAdminPass").value;
-      if (!id || !pass) {
-        return showLoginError("❌ Please enter both Admin Username and Password.");
-      }
-      const btn = $("unlockBtn");
-      const prevBtnText = btn ? btn.textContent : "UNLOCK ADMIN PANEL";
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = "Verifying...";
-      }
-      if ($("loginNotice")) $("loginNotice").classList.add("hidden");
-
-      try {
-        const settingsRoot = await fetchRtdbSettingsSafe(3500);
-        const rtdbRecord = extractRtdbAdminRecord(settingsRoot);
-        let ok = false;
-        let matchedAdminId = id;
-
-        if (rtdbRecord) {
-          const idMatches = id.toLowerCase() === rtdbRecord.username.toLowerCase();
-          if (idMatches) {
-            if (rtdbRecord.hasHash) {
-              const candidateHash = rtdbRecord.salt
-                ? await sha256Hex(`${rtdbRecord.salt}:${pass}`)
-                : await sha256Hex(pass);
-              ok = candidateHash.toLowerCase() === rtdbRecord.hash.toLowerCase();
-            } else if (rtdbRecord.hasPlain) {
-              ok = pass === rtdbRecord.plain;
-            }
-          }
-          if (ok) {
-            matchedAdminId = rtdbRecord.username;
-            const localSalt = rtdbRecord.salt || generateAdminSaltHex();
-            const localHash = rtdbRecord.hasHash ? rtdbRecord.hash : await sha256Hex(`${localSalt}:${pass}`);
-            safeStorageSet("lm_admin_custom_set", "1");
-            safeStorageSet("lm_admin_id", matchedAdminId);
-            safeStorageSet("lm_admin_salt", localSalt);
-            safeStorageSet("lm_admin_hash", localHash);
-            saveAdminSettingsLocal({ adminUsername: matchedAdminId });
-          }
+          refreshSnapshotViaRestToken();
         } else {
-          // No admin credentials in Firebase /settings yet: check local custom credentials first, else default accounts
-          const customSet = safeStorageGet("lm_admin_custom_set") === "1";
-          const storedId = String(safeStorageGet("lm_admin_id") || "").trim();
-          const storedSalt = String(safeStorageGet("lm_admin_salt") || "");
-          const storedHash = String(safeStorageGet("lm_admin_hash") || "");
-
-          if (customSet && storedId && storedHash) {
-            const idMatches = id.toLowerCase() === storedId.toLowerCase();
-            if (idMatches && (await sha256Hex(`${storedSalt}:${pass}`)).toLowerCase() === storedHash.toLowerCase()) {
-              ok = true;
-              matchedAdminId = storedId;
-              // Sync local custom credentials into /settings/adminSecurity
-              Promise.race([
-                rtdbUpdateVal("settings/adminSecurity", {
-                  adminUsername: matchedAdminId,
-                  passwordSalt: storedSalt,
-                  passwordHash: storedHash,
-                  updatedAt: Date.now()
-                }),
-                new Promise((r) => setTimeout(r, 2500))
-              ]).catch(() => {});
-            }
-          } else {
-            const matchedDefault = DEFAULT_ADMIN_ACCOUNTS.find(
-              (acc) => id.toLowerCase() === acc.id.toLowerCase() && pass === acc.pass
-            );
-            if (matchedDefault) {
-              ok = true;
-              matchedAdminId = matchedDefault.id;
-              const initSalt = generateAdminSaltHex();
-              const initHash = await sha256Hex(`${initSalt}:${pass}`);
-              safeStorageSet("lm_admin_custom_set", "1");
-              safeStorageSet("lm_admin_id", matchedAdminId);
-              safeStorageSet("lm_admin_salt", initSalt);
-              safeStorageSet("lm_admin_hash", initHash);
-              saveAdminSettingsLocal({ adminUsername: matchedAdminId });
-              // Save initial default credentials cleanly to /settings/adminSecurity so Firebase RTDB has them immediately
-              Promise.race([
-                rtdbUpdateVal("settings/adminSecurity", {
-                  adminUsername: matchedAdminId,
-                  passwordSalt: initSalt,
-                  passwordHash: initHash,
-                  isDefault: true,
-                  updatedAt: Date.now()
-                }),
-                new Promise((r) => setTimeout(r, 2500))
-              ]).catch(() => {});
-            }
-          }
+          attachAdminRealtimeListeners();
         }
-
-        if (ok) {
-          persistAdminSessionActive(matchedAdminId);
-          if ($("loginNotice")) $("loginNotice").classList.add("hidden");
-          if ($("loginAdminPass")) $("loginAdminPass").value = "";
-          renderLockState();
-          renderLiveRoundHeader();
-          renderPlayers();
-          renderMonitor();
-          renderDashboardAnalytics();
-        } else {
-          showLoginError("❌ Invalid Admin Username or Password! Please check and try again.");
-        }
-      } catch (err) {
-        showLoginError(`❌ Login error: ${err?.message || "Unable to verify credentials. Please try again."}`);
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = prevBtnText || "UNLOCK ADMIN PANEL";
-        }
-      }
-    };
-
-    [$("loginAdminId"), $("loginAdminPass")].forEach((el) => {
-      el.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          $("unlockBtn").click();
-        }
-      });
-      el.addEventListener("input", () => {
-        if ($("loginNotice") && !$("loginNotice").classList.contains("hidden")) {
-          $("loginNotice").classList.add("hidden");
-        }
-      });
-    });
-
-    $("lockLogoutBtn").onclick = () => {
-      persistAdminSessionActive(adminState.adminSession?.adminId || DEFAULT_ADMIN_ID);
-      renderLockState();
-      showToast("✅ Admin lock restriction removed — Super Admin stays unlocked.");
-    };
-
-    if ($("resetLockBypassBtn")) {
-      $("resetLockBypassBtn").onclick = () => {
-        persistAdminSessionActive(getActiveAdminUsername() || DEFAULT_ADMIN_ID);
-        if ($("loginNotice")) $("loginNotice").classList.add("hidden");
-        renderLockState();
         renderLiveRoundHeader();
         renderPlayers();
         renderMonitor();
         renderDashboardAnalytics();
-        showToast("🔓 Super Admin lock reset — Panel unlocked!");
+        showToast("🔄 Synced live data with Firebase RTDB!");
       };
     }
 
@@ -2781,6 +2790,38 @@
             chip.onclick = () => removeLockedNumber(n);
             lockedBar.appendChild(chip);
           });
+        }
+      }
+
+      const boardEl = $("adminLiveBoardGrid");
+      if (boardEl) {
+        clearEl(boardEl);
+        const maxBet = Math.max(0, ...Array.from(grouped.values()).map((g) => g.totalCoins));
+        const highThreshold = maxBet > 0 ? Math.max(10, maxBet * 0.5) : Infinity;
+        const lockedSet = new Set(globalLockedList);
+        for (let num = 0; num <= 36; num++) {
+          const entry = grouped.get(num);
+          const amt = entry ? entry.totalCoins : 0;
+          const tile = document.createElement("button");
+          tile.type = "button";
+          const classes = ["admin-num-tile", adminTileColor(num)];
+          if (amt >= highThreshold && amt > 0) classes.push("high-bet");
+          else if (amt === 0) classes.push("safe-zero");
+          if (lockedSet.has(num)) classes.push("locked-pick");
+          tile.className = classes.join(" ");
+          tile.title = amt > 0 ? `#${num}: ${formatPts(amt)} bet` : `#${num}: 0 Pts (Safe)`;
+
+          const numSpan = document.createElement("span");
+          numSpan.textContent = String(num);
+          const betSpan = document.createElement("span");
+          betSpan.className = "admin-tile-bet";
+          betSpan.textContent = amt > 0 ? `${Math.round(amt)}` : "SAFE";
+          tile.append(numSpan, betSpan);
+          tile.onclick = () => {
+            if ($("forcedNumInput")) $("forcedNumInput").value = String(num);
+            showToast(`Selected #${num} — Tap "Lock Winning Number" to lock.`);
+          };
+          boardEl.appendChild(tile);
         }
       }
     }
@@ -4139,7 +4180,7 @@
       const apkCheck = normalizeDirectApkUrl($("apkUrlInput").value);
       if (!apkCheck.ok) return showBanner("settingsNotice", apkCheck.error || "Invalid APK link.", true);
 
-      const ver = $("apkVersionInput").value.trim().slice(0, 32) || "v3.0";
+      const ver = $("apkVersionInput").value.trim().slice(0, 32) || APP_CLIENT_VERSION;
       const now = Date.now();
       const paymentPayload = {
         upiId: upiCheck.upiId,
@@ -4158,6 +4199,8 @@
         latestApkUrl: apkCheck.url,
         appVersion: ver
       });
+      try { localStorage.setItem(REMOTE_VERSION_STORAGE_KEY, ver); } catch (_) {}
+      if ($("adminVersionBadge")) $("adminVersionBadge").textContent = ver;
       $("upiIdInput").value = upiCheck.upiId;
       $("qrCodeUrlInput").value = qrCheck.url;
       $("apkUrlInput").value = apkCheck.url;
@@ -4166,9 +4209,10 @@
       try {
         await rtdbUpdateVal("settings", {
           payment: paymentPayload,
-          appRelease: releasePayload
+          appRelease: releasePayload,
+          appVersion: ver
         });
-        showBanner("settingsNotice", `✅ Settings Saved Successfully — Payment & App Info updated (${ver})!`);
+        showBanner("settingsNotice", `✅ Settings Saved — Version ${ver} pushed to Firebase RTDB (all connected apps will clear cache & reload)!`);
       } catch (e) {
         showBanner("settingsNotice", formatPermissionError(e, "Saved to LocalStorage, but Firebase RTDB sync failed."), true);
       }
@@ -4205,7 +4249,7 @@
         $("apkUrlInput").value = String(stored.latestApkUrl || "");
       }
       if ($("apkVersionInput") && stored.appVersion !== undefined && document.activeElement !== $("apkVersionInput")) {
-        $("apkVersionInput").value = String(stored.appVersion || "v3.0");
+        $("apkVersionInput").value = String(stored.appVersion || APP_CLIENT_VERSION);
       }
       if ($("announcementInput") && stored.announcementText !== undefined && document.activeElement !== $("announcementInput")) {
         $("announcementInput").value = String(stored.announcementText || "");
@@ -4342,10 +4386,11 @@
       }
       if (settingsObj.appRelease) {
         const apk = String(settingsObj.appRelease.latestApkUrl || "");
-        const ver = String(settingsObj.appRelease.appVersion || "v3.0");
+        const ver = String(settingsObj.appRelease.appVersion || APP_CLIENT_VERSION);
         if (document.activeElement !== $("apkUrlInput")) $("apkUrlInput").value = apk;
         if (document.activeElement !== $("apkVersionInput")) $("apkVersionInput").value = ver;
         saveAdminSettingsLocal({ latestApkUrl: apk, appVersion: ver });
+        handleAdminRemoteVersionChange(ver);
       }
       if (settingsObj.announcement !== undefined) {
         const ann = settingsObj.announcement;

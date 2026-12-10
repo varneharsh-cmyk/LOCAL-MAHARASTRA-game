@@ -5,7 +5,7 @@ data class AppReleaseInfo(
   val appVersion: String = DEFAULT_APP_VERSION,
 ) {
   companion object {
-    const val DEFAULT_APP_VERSION = "v1.0"
+    const val DEFAULT_APP_VERSION = "v3.1"
   }
 }
 
