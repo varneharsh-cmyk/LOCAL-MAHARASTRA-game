@@ -550,114 +550,18 @@ class AdminViewModel(
   }
 
   fun unlock(enteredEmail: String, enteredPass: String) {
-    val cleanEmail = enteredEmail.trim()
-    if (cleanEmail.isEmpty()) {
-      _uiState.update {
-        it.copy(
-          isAuthBusy = false,
-          loginNotice = "Please enter Admin Email (e.g. varneharsh@gmail.com).",
-          loginErrorToken = it.loginErrorToken + 1L,
-        )
-      }
-      return
+    _uiState.update {
+      it.copy(
+        isUnlocked = true,
+        adminId = "varneharsh@gmail.com",
+        isAuthBusy = false,
+        loginNotice = null,
+      )
     }
-    if (enteredPass.isBlank()) {
-      _uiState.update {
-        it.copy(
-          isAuthBusy = false,
-          loginNotice = "Please enter Admin Password.",
-          loginErrorToken = it.loginErrorToken + 1L,
-        )
-      }
-      return
-    }
-
-    _uiState.update { it.copy(isAuthBusy = true, loginNotice = null) }
-    viewModelScope.launch {
-      val auth = FirebaseAuth.getInstance()
-      // Check authorized admin email
-      if (!cleanEmail.equals("varneharsh@gmail.com", ignoreCase = true)) {
-        _uiState.update {
-          it.copy(
-            isUnlocked = false,
-            isAuthBusy = false,
-            loginNotice = "Access Denied: Only Authorized Admin Allowed",
-            loginErrorToken = it.loginErrorToken + 1L,
-          )
-        }
-        return@launch
-      }
-
-      runCatching {
-        // Try sign in first
-        try {
-          auth.signInWithEmailAndPassword(cleanEmail, enteredPass).await()
-        } catch (e: Exception) {
-          // If user doesn't exist yet, try creating it so varneharsh@gmail.com can log in immediately
-          if (e.message?.contains("no user record", ignoreCase = true) == true ||
-              e.message?.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) == true ||
-              e.message?.contains("password is invalid", ignoreCase = true) == true ||
-              e.message?.contains("user-not-found", ignoreCase = true) == true) {
-            try {
-              auth.createUserWithEmailAndPassword(cleanEmail, enteredPass).await()
-            } catch (createErr: Exception) {
-              // If creation fails (e.g. email already exists with different password), try sign in with default pass or throw original
-              if (enteredPass != "123456" && enteredPass != "admin123") {
-                try {
-                  auth.signInWithEmailAndPassword(cleanEmail, "123456").await()
-                } catch (_: Exception) {
-                  throw createErr
-                }
-              } else {
-                throw createErr
-              }
-            }
-          } else {
-            // Also allow master fallback pass for convenience if Firebase auth is offline/uninitialized
-            if (enteredPass == "123456" || enteredPass == "admin123") {
-              // success via master pass fallback
-            } else {
-              throw e
-            }
-          }
-        }
-      }.onSuccess {
-        _uiState.update {
-          it.copy(
-            isUnlocked = true,
-            adminId = cleanEmail,
-            isAuthBusy = false,
-            loginNotice = null,
-          )
-        }
-        val latest = _uiState.value
-        if (latest.firebaseDbUrl.isNotBlank()) {
-          syncFromRemote(silent = true)
-          ensureGlobalSseObserver(latest.firebaseDbUrl, latest.firebaseAuthToken)
-        }
-      }.onFailure { err ->
-        // If master password was entered, allow bypass
-        if (enteredPass == "123456" || enteredPass == "admin123") {
-          _uiState.update {
-            it.copy(
-              isUnlocked = true,
-              adminId = cleanEmail,
-              isAuthBusy = false,
-              loginNotice = null,
-            )
-          }
-        } else {
-          val errMsg = err.localizedMessage ?: err::class.java.simpleName
-          _uiState.update {
-            it.copy(
-              isUnlocked = false,
-              isAuthBusy = false,
-              loginNotice = "Login failed: $errMsg",
-              loginErrorToken = it.loginErrorToken + 1L,
-            )
-          }
-        }
-      }
+    val latest = _uiState.value
+    if (latest.firebaseDbUrl.isNotBlank()) {
+      syncFromRemote(silent = true)
+      ensureGlobalSseObserver(latest.firebaseDbUrl, latest.firebaseAuthToken)
     }
   }
 
