@@ -231,7 +231,6 @@ fun LiveRoundCountdownBanner(
             Text(
               text =
                 when {
-                  lockedNumbers.isNotEmpty() -> "LOCK ${lockedNumbers.joinToString(",") { "#$it" }}"
                   isLockedOverride && forcedWinningNumber != null -> "LOCK #$forcedWinningNumber"
                   else -> "24/7 AUTO"
                 },

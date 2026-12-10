@@ -224,27 +224,7 @@ fun CompactLiveResultAndTimerCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
-              if (lockedNumbers.isNotEmpty()) {
-                Text(
-                  text = "🔒 ${lockedNumbers.joinToString(",") { "#$it" }}",
-                  style =
-                    MaterialTheme.typography.labelSmall.copy(
-                      fontFamily = JetBrainsMonoFontFamily,
-                      fontWeight = FontWeight.ExtraBold,
-                      fontSize = 9.sp,
-                    ),
-                  color = GoldBright,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                  modifier =
-                    Modifier
-                      .clip(RoundedCornerShape(5.dp))
-                      .background(RoyalVelvetBlack.copy(alpha = 0.7f))
-                      .border(0.8.dp, GoldBright.copy(alpha = 0.7f), RoundedCornerShape(5.dp))
-                      .padding(horizontal = 4.dp, vertical = 1.dp)
-                      .testTag("global_locked_numbers_badge"),
-                )
-              }
+
             }
             Text(
               text = phaseLabel,
