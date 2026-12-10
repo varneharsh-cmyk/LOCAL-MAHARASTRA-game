@@ -574,7 +574,7 @@ fun AdminPlayersTab(
               }
             }
 
-            // 3 Points Metrics: Total Added | Total Withdrawn | Live Balance
+            // 3 Points Metrics: Total Added | Total Withdrawn | Main Coins
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -592,20 +592,20 @@ fun AdminPlayersTab(
                 modifier = Modifier.weight(1f),
               )
               BalanceStatCell(
-                label = "Live Balance",
+                label = "Main Coins",
                 value = AdminDomainRules.formatRupees(player.liveBalance),
                 valueColor = GoldBright,
                 modifier = Modifier.weight(1f),
               )
             }
 
-            // 3 Bet & Winning Metrics: Total Coins Bet | Winning Coins | All-Time Won
+            // 3 Bet & Winning Metrics: Coins Bet | Last Round Win | Winning Coins
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               BalanceStatCell(
-                label = "Total Coins Bet",
+                label = "Coins Bet",
                 value = AdminDomainRules.formatPts(player.totalCoinsBet),
                 valueColor = CreamText,
                 modifier = Modifier.weight(1f).testTag("player_total_bet_${player.id}"),
@@ -624,16 +624,16 @@ fun AdminPlayersTab(
                   else -> MutedGoldText
                 }
               BalanceStatCell(
-                label = "Winning Coins",
+                label = "Last Round Win",
                 value = winText,
                 valueColor = winColor,
-                modifier = Modifier.weight(1f).testTag("player_winning_coins_${player.id}"),
+                modifier = Modifier.weight(1f).testTag("player_last_round_win_${player.id}"),
               )
               BalanceStatCell(
-                label = "All-Time Won",
+                label = "Winning Coins",
                 value = AdminDomainRules.formatPts(player.totalWinningCoins),
                 valueColor = if (player.totalWinningCoins > 0L) EmeraldBright else MutedGoldText,
-                modifier = Modifier.weight(1f).testTag("player_all_time_won_${player.id}"),
+                modifier = Modifier.weight(1f).testTag("player_winning_coins_${player.id}"),
               )
             }
 

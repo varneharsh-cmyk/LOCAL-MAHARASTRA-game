@@ -218,7 +218,7 @@ fun CompactLiveResultAndTimerCard(
               horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
               Text(
-                text = "Round #$currentRoundNumber • 24/7 AUTO",
+                text = "24/7 AUTO",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                 color = MutedGoldText,
                 maxLines = 1,

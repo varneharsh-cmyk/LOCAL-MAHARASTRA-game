@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.model.AppLanguage
 import com.example.model.LocalizedStrings
@@ -98,39 +99,74 @@ fun CasinoTopHeader(
       ) {
         Box(
           modifier =
-            Modifier.size(38.dp)
-              .clip(CircleShape)
-              .background(Brush.linearGradient(listOf(GoldBright, RoyalGold, GoldDeep)))
-              .border(1.5.dp, CreamText.copy(alpha = 0.6f), CircleShape),
-          contentAlignment = Alignment.Center,
+            Modifier
+              .clip(RoundedCornerShape(14.dp))
+              .background(
+                Brush.verticalGradient(
+                  listOf(Color(0xFF2A0808), Color(0xFF140404))
+                )
+              )
+              .border(
+                1.5.dp,
+                Brush.horizontalGradient(listOf(GoldBright, RoyalGold, GoldDeep)),
+                RoundedCornerShape(14.dp),
+              )
+              .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-          Icon(
-            imageVector = Icons.Filled.Casino,
-            contentDescription = null,
-            tint = RoyalVelvetBlack,
-            modifier = Modifier.size(22.dp),
-          )
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column {
-          Text(
-            text = strings.brandTitle,
-            style =
-              MaterialTheme.typography.titleLarge.copy(
-                fontFamily = CinzelFontFamily,
-                letterSpacing = 1.2.sp,
-              ),
-            color = GoldBright,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-            text = strings.brandSubtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MutedGoldText,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Box(
+                modifier =
+                  Modifier.size(24.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(GoldBright, RoyalGold, GoldDeep)))
+                    .border(1.dp, CreamText.copy(alpha = 0.8f), CircleShape),
+                contentAlignment = Alignment.Center,
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.Casino,
+                  contentDescription = null,
+                  tint = RoyalVelvetBlack,
+                  modifier = Modifier.size(14.dp),
+                )
+              }
+              Text(
+                text = strings.brandTitle,
+                style =
+                  MaterialTheme.typography.headlineSmall.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 17.sp,
+                    letterSpacing = 2.sp,
+                  ),
+                color = GoldBright,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Surface(
+              shape = RoundedCornerShape(6.dp),
+              color = RoyalVelvetBlack.copy(alpha = 0.85f),
+              modifier = Modifier.border(0.8.dp, GoldBright.copy(alpha = 0.6f), RoundedCornerShape(6.dp)),
+            ) {
+              Text(
+                text = "★ ${strings.brandSubtitle.uppercase()} ★",
+                style =
+                  MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 1.5.sp,
+                  ),
+                color = GoldBright,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+              )
+            }
+          }
         }
       }
 

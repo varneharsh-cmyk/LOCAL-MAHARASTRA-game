@@ -30,6 +30,22 @@ enum class NumberColor {
   BLACK,
 }
 
+enum class AdminRoundPhase {
+  BETTING_OPEN,
+  BETS_LOCKED,
+  SPINNING,
+  PAUSED,
+}
+
+data class AdminRoundCycleState(
+  val roundNumber: Long,
+  val bettingSecondsRemaining: Int,
+  val spinSecondsRemaining: Int,
+  val phase: AdminRoundPhase,
+  val betDurationSeconds: Int,
+  val spinDurationSeconds: Int = 8,
+)
+
 data class AdminGameSettings(
   val gameEnabled: Boolean = true,
   val maintenanceMode: Boolean = false,
@@ -233,15 +249,43 @@ object AdminDomainRules {
     return if (amount < 0L) "-${formatter.format(-amount)} Pts" else "${formatter.format(amount)} Pts"
   }
 
-  fun computeEffectiveRoundNumber(settings: AdminGameSettings, nowMs: Long): Long {
+  fun computeRoundCycleState(settings: AdminGameSettings, nowMs: Long): AdminRoundCycleState {
     val dur = settings.roundDurationSeconds.coerceIn(10, 300)
-    val cycleSec = dur + 8
+    val phase2Sec = 8
+    val cycleSec = dur + phase2Sec
     val rawDiffMs = nowMs - settings.roundStartedAtMs
-    val isPreNextCycle = rawDiffMs < 0L && -rawDiffMs <= 8_000L
+    val isPreNextCycle = rawDiffMs < 0L && -rawDiffMs <= phase2Sec * 1000L
     val elapsedSec = (rawDiffMs.coerceAtLeast(0L) / 1000L).toInt()
     val cyclesPassed = if (isPreNextCycle) 0 else elapsedSec / cycleSec
-    return (settings.roundNumber + cyclesPassed).coerceAtLeast(1L)
+    val posInCycle = if (isPreNextCycle) dur else (elapsedSec % cycleSec)
+    val effectiveRound = (settings.roundNumber + cyclesPassed).coerceAtLeast(1L)
+    val isPhase2 = isPreNextCycle || posInCycle >= dur
+    val bettingRemaining = if (isPhase2) 0 else (dur - posInCycle).coerceIn(1, dur)
+    val spinRemaining =
+      when {
+        isPreNextCycle -> ((-rawDiffMs + 999L) / 1000L).toInt().coerceIn(1, phase2Sec)
+        isPhase2 -> (cycleSec - posInCycle).coerceIn(1, phase2Sec)
+        else -> 0
+      }
+    val phase =
+      when {
+        !settings.gameEnabled || settings.maintenanceMode -> AdminRoundPhase.PAUSED
+        isPhase2 -> AdminRoundPhase.SPINNING
+        bettingRemaining <= 5 -> AdminRoundPhase.BETS_LOCKED
+        else -> AdminRoundPhase.BETTING_OPEN
+      }
+    return AdminRoundCycleState(
+      roundNumber = effectiveRound,
+      bettingSecondsRemaining = bettingRemaining,
+      spinSecondsRemaining = spinRemaining,
+      phase = phase,
+      betDurationSeconds = dur,
+      spinDurationSeconds = phase2Sec,
+    )
   }
+
+  fun computeEffectiveRoundNumber(settings: AdminGameSettings, nowMs: Long): Long =
+    computeRoundCycleState(settings, nowMs).roundNumber
 
   fun derivePlayerId(username: String): String {
     return username
@@ -1677,11 +1721,15 @@ class AdminRealtimeRepository(
             ?: gsObj?.takeIf { it.has("winningNumber") && !it.isNull("winningNumber") }
               ?.optInt("winningNumber", -1)
               ?.takeIf { it in 0..36 }
+            ?: sObj?.takeIf { it.has("winningNumber") && !it.isNull("winningNumber") }
+              ?.optInt("winningNumber", -1)
+              ?.takeIf { it in 0..36 }
         val lastWinRound =
           maxOf(
             globalGsObj?.optLong("winningRoundNumber", 0L)?.coerceAtLeast(0L) ?: 0L,
             globalLiveRes?.optLong("roundNumber", 0L)?.coerceAtLeast(0L) ?: 0L,
             gsObj?.optLong("winningRoundNumber", 0L)?.coerceAtLeast(0L) ?: 0L,
+            sObj?.optLong("winningRoundNumber", 0L)?.coerceAtLeast(0L) ?: 0L,
           )
         AdminGameSettings(
           gameEnabled =
@@ -2277,6 +2325,12 @@ class AdminRealtimeRepository(
         put("roundNumber", snapshot.settings.roundNumber)
         put("roundStartedAt", snapshot.settings.roundStartedAtMs)
         put("locked_numbers", JSONArray().apply { snapshot.settings.lockedNumbers.forEach { put(it) } })
+        if (snapshot.settings.lastWinningNumber != null) {
+          put("winningNumber", snapshot.settings.lastWinningNumber)
+        }
+        if (snapshot.settings.lastWinningRoundNumber > 0L) {
+          put("winningRoundNumber", snapshot.settings.lastWinningRoundNumber)
+        }
       }
     val appRelObj =
       JSONObject().apply {

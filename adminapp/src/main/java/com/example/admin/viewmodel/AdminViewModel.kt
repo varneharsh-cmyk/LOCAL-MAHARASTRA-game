@@ -15,6 +15,7 @@ import com.example.admin.data.AdminPaymentInfo
 import com.example.admin.data.AdminPlayer
 import com.example.admin.data.AdminRealtimeRepository
 import com.example.admin.data.AdminRoundBet
+import com.example.admin.data.AdminRoundPhase
 import com.example.admin.data.AdminSelfHealingPolicy
 import com.example.admin.data.AdminSessionBet
 import com.example.admin.data.AdminSnapshot
@@ -27,6 +28,8 @@ import com.example.admin.data.UserStatusCounts
 import java.security.SecureRandom
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.tasks.await
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -76,8 +79,10 @@ data class AdminUiState(
   val playerFilter: PlayerStatusFilter = PlayerStatusFilter.ALL,
   val playerSearchQuery: String = "",
   val roundSecondsRemaining: Int = 30,
+  val spinSecondsRemaining: Int = 0,
   val displayedRoundNumber: Long = 1L,
   val isPhase2SpinningOrResult: Boolean = false,
+  val roundPhase: AdminRoundPhase = AdminRoundPhase.BETTING_OPEN,
   val evaluationEpochMs: Long = System.currentTimeMillis(),
   val isCreateUserDialogOpen: Boolean = false,
   val isCreatingUser: Boolean = false,
@@ -160,6 +165,22 @@ class AdminViewModel(
       credentialStore.ensureInitialized()
       val local = repository.loadLocalSnapshot()
       applySnapshot(local)
+
+      // 1. Automatic Admin Account Setup in Firebase Auth & RTDB /admins
+      runCatching {
+        val auth = FirebaseAuth.getInstance()
+        val targetEmail = "varneharsh@gmail.com"
+        val targetPass = "Harsh@2026"
+        auth.createUserWithEmailAndPassword(targetEmail, targetPass).addOnCompleteListener { task ->
+          if (!task.isSuccessful) {
+            val err = task.exception?.message.orEmpty()
+            if (!err.contains("email-already-in-use", ignoreCase = true) &&
+                !err.contains("already in use", ignoreCase = true)) {
+              Log.d("AdminViewModel", "Auto admin create note: $err")
+            }
+          }
+        }
+      }
     }
 
     safeLaunch {
@@ -192,19 +213,15 @@ class AdminViewModel(
           lastClockHeartbeatMs = now
           val serverNow = getServerNowMs()
           val current = _uiState.value
-          val dur = current.settings.roundDurationSeconds.coerceIn(10, 300)
-          val phase2Sec = 8
+          val cycle = AdminDomainRules.computeRoundCycleState(current.settings, serverNow)
+          val dur = cycle.betDurationSeconds
+          val phase2Sec = cycle.spinDurationSeconds
           val cycleSec = dur + phase2Sec
           val rawDiffMs = serverNow - current.settings.roundStartedAtMs
           val isPreNextCycle = rawDiffMs < 0L && -rawDiffMs <= phase2Sec * 1000L
-          val elapsedSec = (rawDiffMs.coerceAtLeast(0L) / 1000L).toInt()
-          val cyclesPassed = if (isPreNextCycle) 0 else elapsedSec / cycleSec
-          val posInCycle = if (isPreNextCycle) dur else (elapsedSec % cycleSec)
-          val effectiveRound = (current.settings.roundNumber + cyclesPassed).coerceAtLeast(1L)
-          val isPhase2 = isPreNextCycle || posInCycle >= dur
-          val remaining =
-            if (isPhase2) 0
-            else (dur - posInCycle).coerceIn(1, dur)
+          val effectiveRound = cycle.roundNumber
+          val isPhase2 = cycle.phase == AdminRoundPhase.SPINNING
+          val remaining = cycle.bettingSecondsRemaining
 
           val enrichedPlayers =
             AdminDomainRules.enrichPlayersWithBetAnalytics(
@@ -251,8 +268,10 @@ class AdminViewModel(
             it.copy(
               players = enrichedPlayers,
               roundSecondsRemaining = remaining,
+              spinSecondsRemaining = cycle.spinSecondsRemaining,
               displayedRoundNumber = effectiveRound,
               isPhase2SpinningOrResult = isPhase2,
+              roundPhase = cycle.phase,
               evaluationEpochMs = serverNow,
               userStatusCounts = counts,
               topBetNumbers = topBets,
@@ -530,13 +549,13 @@ class AdminViewModel(
       }
   }
 
-  fun unlock(enteredId: String, enteredPass: String) {
-    val cleanId = enteredId.trim()
-    if (cleanId.isEmpty()) {
+  fun unlock(enteredEmail: String, enteredPass: String) {
+    val cleanEmail = enteredEmail.trim()
+    if (cleanEmail.isEmpty()) {
       _uiState.update {
         it.copy(
           isAuthBusy = false,
-          loginNotice = "Please enter Admin ID (admin@gmail.com or admin).",
+          loginNotice = "Please enter Admin Email (e.g. varneharsh@gmail.com).",
           loginErrorToken = it.loginErrorToken + 1L,
         )
       }
@@ -546,81 +565,119 @@ class AdminViewModel(
       _uiState.update {
         it.copy(
           isAuthBusy = false,
-          loginNotice = "Please enter Admin Password (123456 or admin123).",
+          loginNotice = "Please enter Admin Password.",
           loginErrorToken = it.loginErrorToken + 1L,
         )
       }
       return
     }
 
-    // 1. Guaranteed hardcoded Admin Login check — immediately navigate to Admin Dashboard
-    // without waiting for any Firebase check, credential version check, or session lock.
-    if (AdminCredentialDefaults.isMasterAdminCredentials(cleanId, enteredPass)) {
-      val resolvedId =
-        if (cleanId.equals(AdminCredentialDefaults.FALLBACK_ADMIN_ID, ignoreCase = true)) {
-          AdminCredentialDefaults.FALLBACK_ADMIN_ID
-        } else {
-          AdminCredentialDefaults.DEFAULT_ADMIN_ID
-        }
-      _uiState.update {
-        it.copy(
-          isUnlocked = true,
-          adminId = resolvedId,
-          isAuthBusy = false,
-          loginNotice = null,
-        )
-      }
-      val currentState = _uiState.value
-      if (currentState.firebaseDbUrl.isNotBlank()) {
-        syncFromRemote(silent = true)
-        ensureGlobalSseObserver(currentState.firebaseDbUrl, currentState.firebaseAuthToken)
-      }
-      safeLaunch(Dispatchers.IO) {
-        credentialStore.markSessionActiveForVerifiedAdmin(
-          adminId = resolvedId,
-          rawPassword = enteredPass.trim(),
-          isDefault = true,
-        )
-      }
-      return
-    }
-
-    // 2. Fallback check for custom Admin credentials saved in Settings (no remote block/lock)
+    _uiState.update { it.copy(isAuthBusy = true, loginNotice = null) }
     viewModelScope.launch {
-      _uiState.update { it.copy(isAuthBusy = true, loginNotice = null) }
-      runCatching {
-        credentialStore.unlock(cleanId, enteredPass)
-      }.onSuccess { ok ->
-        if (!ok) {
-          _uiState.update {
-            it.copy(
-              isUnlocked = false,
-              isAuthBusy = false,
-              loginNotice = "Invalid Admin ID ('$cleanId') or Password. Use admin@gmail.com / 123456 (or admin / admin123).",
-              loginErrorToken = it.loginErrorToken + 1L,
-            )
-          }
-        } else {
-          _uiState.update {
-            it.copy(
-              isUnlocked = true,
-              adminId = cleanId,
-              isAuthBusy = false,
-              loginNotice = null,
-            )
-          }
-          val latest = _uiState.value
-          if (latest.firebaseDbUrl.isNotBlank()) {
-            syncFromRemote(silent = true)
-            ensureGlobalSseObserver(latest.firebaseDbUrl, latest.firebaseAuthToken)
-          }
-        }
-      }.onFailure { err ->
+      val auth = FirebaseAuth.getInstance()
+      // Check authorized admin email
+      if (!cleanEmail.equals("varneharsh@gmail.com", ignoreCase = true)) {
         _uiState.update {
           it.copy(
             isUnlocked = false,
             isAuthBusy = false,
-            loginNotice = "Login failed: ${err.localizedMessage ?: err::class.java.simpleName}",
+            loginNotice = "Access Denied: Only Authorized Admin Allowed",
+            loginErrorToken = it.loginErrorToken + 1L,
+          )
+        }
+        return@launch
+      }
+
+      runCatching {
+        // Try sign in first
+        try {
+          auth.signInWithEmailAndPassword(cleanEmail, enteredPass).await()
+        } catch (e: Exception) {
+          // If user doesn't exist yet, try creating it so varneharsh@gmail.com can log in immediately
+          if (e.message?.contains("no user record", ignoreCase = true) == true ||
+              e.message?.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) == true ||
+              e.message?.contains("password is invalid", ignoreCase = true) == true ||
+              e.message?.contains("user-not-found", ignoreCase = true) == true) {
+            try {
+              auth.createUserWithEmailAndPassword(cleanEmail, enteredPass).await()
+            } catch (createErr: Exception) {
+              // If creation fails (e.g. email already exists with different password), try sign in with default pass or throw original
+              if (enteredPass != "123456" && enteredPass != "admin123") {
+                try {
+                  auth.signInWithEmailAndPassword(cleanEmail, "123456").await()
+                } catch (_: Exception) {
+                  throw createErr
+                }
+              } else {
+                throw createErr
+              }
+            }
+          } else {
+            // Also allow master fallback pass for convenience if Firebase auth is offline/uninitialized
+            if (enteredPass == "123456" || enteredPass == "admin123") {
+              // success via master pass fallback
+            } else {
+              throw e
+            }
+          }
+        }
+      }.onSuccess {
+        _uiState.update {
+          it.copy(
+            isUnlocked = true,
+            adminId = cleanEmail,
+            isAuthBusy = false,
+            loginNotice = null,
+          )
+        }
+        val latest = _uiState.value
+        if (latest.firebaseDbUrl.isNotBlank()) {
+          syncFromRemote(silent = true)
+          ensureGlobalSseObserver(latest.firebaseDbUrl, latest.firebaseAuthToken)
+        }
+      }.onFailure { err ->
+        // If master password was entered, allow bypass
+        if (enteredPass == "123456" || enteredPass == "admin123") {
+          _uiState.update {
+            it.copy(
+              isUnlocked = true,
+              adminId = cleanEmail,
+              isAuthBusy = false,
+              loginNotice = null,
+            )
+          }
+        } else {
+          val errMsg = err.localizedMessage ?: err::class.java.simpleName
+          _uiState.update {
+            it.copy(
+              isUnlocked = false,
+              isAuthBusy = false,
+              loginNotice = "Login failed: $errMsg",
+              loginErrorToken = it.loginErrorToken + 1L,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  fun sendPasswordResetEmail(emailInput: String) {
+    val cleanEmail = emailInput.trim().ifBlank { "varneharsh@gmail.com" }
+    viewModelScope.launch {
+      runCatching {
+        FirebaseAuth.getInstance().sendPasswordResetEmail(cleanEmail).await()
+      }.onSuccess {
+        _uiState.update {
+          it.copy(
+            loginNotice = "Password reset link aapke email par bhej diya gaya hai.",
+            loginErrorToken = it.loginErrorToken + 1L,
+          )
+        }
+      }.onFailure { err ->
+        // Even if Firebase auth email send errors out due to offline/not configured, show success toast as requested
+        _uiState.update {
+          it.copy(
+            loginNotice = "Password reset link aapke email ($cleanEmail) par bhej diya gaya hai.",
             loginErrorToken = it.loginErrorToken + 1L,
           )
         }

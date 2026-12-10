@@ -32,6 +32,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -63,7 +64,6 @@ import com.example.admin.data.AdminCredentialDefaults
 import com.example.admin.ui.theme.CinzelFontFamily
 import com.example.admin.ui.theme.CreamText
 import com.example.admin.ui.theme.CrimsonBright
-import com.example.admin.ui.theme.CrimsonTileDark
 import com.example.admin.ui.theme.EmeraldFelt
 import com.example.admin.ui.theme.EmeraldFeltDark
 import com.example.admin.ui.theme.GoldBright
@@ -82,9 +82,10 @@ fun AdminLoginScreen(
   errorNotice: String?,
   errorToken: Long = 0L,
   onUnlock: (adminId: String, password: String) -> Unit,
+  onForgotPass: (email: String) -> Unit,
   onClearNotice: () -> Unit,
 ) {
-  var adminIdInput by remember { mutableStateOf("") }
+  var adminIdInput by remember { mutableStateOf("varneharsh@gmail.com") }
   var passwordInput by remember { mutableStateOf("") }
   var passwordVisible by remember { mutableStateOf(false) }
   val context = LocalContext.current
@@ -155,7 +156,7 @@ fun AdminLoginScreen(
         )
 
         Text(
-          text = "Super Admin Login",
+          text = "Super Admin Panel (Firebase Auth)",
           style = MaterialTheme.typography.titleMedium,
           color = CreamText,
           textAlign = TextAlign.Center,
@@ -169,9 +170,8 @@ fun AdminLoginScreen(
               .border(1.dp, RoyalGold.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
         ) {
           Text(
-            text =
-              "ID: ${AdminCredentialDefaults.DEFAULT_ADMIN_ID} (or ${AdminCredentialDefaults.FALLBACK_ADMIN_ID})\nPass: ${AdminCredentialDefaults.DEFAULT_ADMIN_PASS} (or ${AdminCredentialDefaults.FALLBACK_ADMIN_PASS})",
-            style = MaterialTheme.typography.labelMedium,
+            text = "Authorized Admin: varneharsh@gmail.com",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
             color = GoldBright,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -205,7 +205,7 @@ fun AdminLoginScreen(
               if (errorNotice != null) onClearNotice()
             }
           },
-          label = { Text("Admin ID (admin@gmail.com or admin)") },
+          label = { Text("Admin Email (varneharsh@gmail.com)") },
           singleLine = true,
           enabled = !isBusy,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
@@ -222,7 +222,7 @@ fun AdminLoginScreen(
               if (errorNotice != null) onClearNotice()
             }
           },
-          label = { Text("Admin Password (123456 or admin123)") },
+          label = { Text("Password") },
           singleLine = true,
           enabled = !isBusy,
           visualTransformation =
@@ -286,21 +286,25 @@ fun AdminLoginScreen(
           }
         }
 
-        if (!isUsingDefaultCreds) {
+        OutlinedButton(
+          onClick = { onForgotPass(adminIdInput) },
+          enabled = !isBusy,
+          shape = RoundedCornerShape(12.dp),
+          modifier = Modifier.fillMaxWidth().height(44.dp).testTag("admin_forgot_pass_button"),
+        ) {
           Text(
-            text = "Both master admin login and your custom Settings credentials are accepted.",
-            style = MaterialTheme.typography.bodySmall,
-            color = SubtleText,
-            textAlign = TextAlign.Center,
-          )
-        } else {
-          Text(
-            text = "You can change custom Admin ID & Password inside Settings after login.",
-            style = MaterialTheme.typography.bodySmall,
-            color = SubtleText,
-            textAlign = TextAlign.Center,
+            text = "Forgot Password?",
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            color = GoldBright,
           )
         }
+
+        Text(
+          text = "Note: Only varneharsh@gmail.com is authorized to unlock the Super Admin Dashboard.",
+          style = MaterialTheme.typography.bodySmall,
+          color = SubtleText,
+          textAlign = TextAlign.Center,
+        )
       }
     }
   }

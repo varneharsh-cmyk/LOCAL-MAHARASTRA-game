@@ -57,6 +57,7 @@ class AdminMainActivity : ComponentActivity() {
             errorNotice = state.loginNotice,
             errorToken = state.loginErrorToken,
             onUnlock = viewModel::unlock,
+            onForgotPass = viewModel::sendPasswordResetEmail,
             onClearNotice = viewModel::clearLoginNotice,
           )
         } else {

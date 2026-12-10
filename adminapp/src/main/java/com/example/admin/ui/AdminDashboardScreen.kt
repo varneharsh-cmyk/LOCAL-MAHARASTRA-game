@@ -328,8 +328,10 @@ fun AdminDashboardScreen(
               AdminMonitorTab(
                 settings = state.settings,
                 roundSecondsRemaining = state.roundSecondsRemaining,
+                spinSecondsRemaining = state.spinSecondsRemaining,
                 displayedRoundNumber = state.displayedRoundNumber,
                 isPhase2SpinningOrResult = state.isPhase2SpinningOrResult,
+                roundPhase = state.roundPhase,
                 topBetNumbers = state.topBetNumbers,
                 excludedBetNumbers = state.excludedBetNumbers,
                 activeSessionHistories = state.activeSessionHistories,
