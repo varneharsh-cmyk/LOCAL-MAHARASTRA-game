@@ -46,7 +46,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class AdminUiState(
-  val isUnlocked: Boolean = false,
+  val isUnlocked: Boolean = true,
   val adminId: String = AdminCredentialDefaults.DEFAULT_ADMIN_ID,
   val isUsingDefaultCreds: Boolean = true,
   val firebaseDbUrl: String = "",

@@ -50,22 +50,10 @@ class AdminMainActivity : ComponentActivity() {
           )
         val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-        if (!state.isUnlocked) {
-          AdminLoginScreen(
-            isUsingDefaultCreds = state.isUsingDefaultCreds,
-            isBusy = state.isAuthBusy,
-            errorNotice = state.loginNotice,
-            errorToken = state.loginErrorToken,
-            onUnlock = viewModel::unlock,
-            onForgotPass = viewModel::sendPasswordResetEmail,
-            onClearNotice = viewModel::clearLoginNotice,
-          )
-        } else {
-          AdminDashboardScreen(
-            state = state,
-            viewModel = viewModel,
-          )
-        }
+        AdminDashboardScreen(
+          state = state,
+          viewModel = viewModel,
+        )
       }
     }
   }
